@@ -5,7 +5,8 @@
  * 没过就把问题原样回给它再改（最多 maxFix 次）。人看了不满意，写一句修改意见再来一轮（带上上一版）。
  *
  * 说明书太长时走「按需查资料」（AI-LOOKUP.md）：给的是速览版 + `lookup` 工具，
- * 模型先回 `{ "lookup": [...] }` 要细节，我们查完发回去，它接着写。查询轮数和改稿轮数分开算。
+ * 模型先回 `{ "lookup": [...] }` 要细节（或者直接调函数），我们查完发回去，它接着写。查询轮数和改稿轮数分开算。
+ * 每一轮实际发了什么、回了什么，通过 `onTrace` 交出去（界面上的「看请求 / 返回」）。
  * 纯逻辑：怎么调接口（chat）、怎么检查（check）、怎么查（lookup）由调用方给。
  */
 import type { ParsedMonster } from '../bridge/from-monster';
@@ -65,7 +66,25 @@ export interface DatafyInput {
   /** 最多查几轮（缺省 6，和改稿轮数分开算） */
   maxLookup?: number;
   onStep?: (msg: string) => void;
+  /** 每一轮的实际请求 / 返回（界面上的「看请求 / 返回」用它） */
+  onTrace?: (round: TraceRound) => void;
   signal?: AbortSignal;
+}
+
+/** 一轮对话的记录：发出去什么、模型回什么、我们往对话里加了什么 */
+export interface TraceRound {
+  /** 第几次问模型（从 1 开始） */
+  n: number;
+  /** 这一轮走的是函数调用还是文字协议 */
+  via: 'tools' | 'text';
+  /** 发出去的完整对话 */
+  sent: ChatMsg[];
+  /** 模型回来的内容（函数调用也在里面） */
+  reply: { content: string; toolCalls: ToolCall[] };
+  /** 我们追加进对话的消息（查询结果、检查问题、催它交卷…） */
+  appended: ChatMsg[];
+  /** 这一轮的额外说明（比如接口不认 tools） */
+  note?: string;
 }
 
 export interface DatafyResult {
@@ -90,8 +109,9 @@ export function parseAnswer(text: string): unknown {
 export const isSkip = (a: unknown): a is { skip: string } =>
   !!a && typeof a === 'object' && 'skip' in (a as object) && Object.keys(a as object).length === 1;
 
-export async function datafy(input: DatafyInput): Promise<DatafyResult> {
-  const msgs: ChatMsg[] = [
+/** 开跑前要发出去的对话（说明书 / 例子 / 任务）。界面上的「先看要发什么」用它 */
+export function datafyMessages(input: Pick<DatafyInput, 'spec' | 'examples' | 'task' | 'previous' | 'feedback'>): ChatMsg[] {
+  return [
     { role: 'system', content: input.spec },
     // 例子可以不给（整理自制书那一步：说明书里已经有格式）
     ...(input.examples.trim() ? [
@@ -105,6 +125,10 @@ export async function datafy(input: DatafyInput): Promise<DatafyResult> {
         : ''),
     },
   ];
+}
+
+export async function datafy(input: DatafyInput): Promise<DatafyResult> {
+  const msgs = datafyMessages(input);
   const maxFix = input.maxFix ?? 2;
   const maxLookup = input.maxLookup ?? 6;
   const lookup = input.lookup;
@@ -120,8 +144,16 @@ export async function datafy(input: DatafyInput): Promise<DatafyResult> {
   let stale = 0;      // 连续几轮查的全是查过的
   const seen = new Set<string>();
 
+  // 一轮的记录：等下一轮开始（或结束时）再交出去，这样「我们追加的消息」也齐了
+  let trace: TraceRound | null = null;
+  const flush = () => { if (trace) input.onTrace?.(trace); trace = null; };
+  const say = (...list: ChatMsg[]) => { for (const m of list) { msgs.push(m); trace?.appended.push(m); } };
+  const done = (r: DatafyResult): DatafyResult => { flush(); return r; };
+
   for (;;) {
+    flush();
     input.onStep?.(fixes ? `检查没过，让它改（第 ${fixes} 次）…` : '等模型回答…');
+    trace = { n: chats + 1, via: useTools ? 'tools' : 'text', sent: msgs.slice(), reply: { content: '', toolCalls: [] }, appended: [] };
     let calls: ToolCall[] = [];
     if (useTools) {
       // 原生 tool calling：接口认 tools 就用它；不认就退回文字协议（这次请求没进历史）
@@ -133,14 +165,16 @@ export async function datafy(input: DatafyInput): Promise<DatafyResult> {
       } catch (e) {
         if (!(e instanceof ToolsUnsupported)) throw e;
         useTools = false;
+        trace.note = `接口不认 tools：${e.message}`;
         input.onStep?.('这个接口不支持函数调用，改用文字查询…');
-        msgs.push({ role: 'user', content: '这个接口不支持函数调用：要资料时只回一个 JSON 查询请求 `{"lookup":[…]}`（照速览第 0 节），不要调用函数。' });
+        say({ role: 'user', content: '这个接口不支持函数调用：要资料时只回一个 JSON 查询请求 `{"lookup":[…]}`（照速览第 0 节），不要调用函数。' });
         continue;
       }
     } else {
       raw = await input.chat(msgs, input.signal);
       chats++;
     }
+    trace.reply = { content: raw, toolCalls: calls };
 
     let parsed: unknown;
     let badJson: string | null = null;
@@ -157,7 +191,7 @@ export async function datafy(input: DatafyInput): Promise<DatafyResult> {
         // 说过不能再查了还查：按答卷处理，交给检查去报，不再陪它兜圈
         answer = parsed ?? null;
         problems = [...await safeCheck(input.check, answer), '这是查询请求，不是答卷'];
-        return { answer, problems, raw, rounds: chats };
+        return done({ answer, problems, raw, rounds: chats });
       }
       const sig = reqs.map((r) => `${r.tool}:${String(r.q ?? '')}`);
       const fresh = sig.filter((s) => !seen.has(s));
@@ -166,7 +200,7 @@ export async function datafy(input: DatafyInput): Promise<DatafyResult> {
       if (queries >= maxLookup) {
         closed = true;
         // 不带 toolCalls 的助手消息：API 要求 tool_calls 后面必须跟 tool 回执，这里干脆只发一条 user
-        msgs.push({ role: 'user', content: '查询轮数已经用完了，不能再查了。照速览直接输出答卷（做不到的部分写 skip / manual）。' });
+        say({ role: 'user', content: '查询轮数已经用完了，不能再查了。照速览直接输出答卷（做不到的部分写 skip / manual）。' });
         continue;
       }
       queries++;
@@ -175,13 +209,13 @@ export async function datafy(input: DatafyInput): Promise<DatafyResult> {
         // 函数调用：一条助手消息带全部调用，每个调用各回一条 tool 结果
         const results: string[] = [];
         for (const r of reqs) results.push(await lookup.run([r], { check: input.check }));
-        msgs.push({ role: 'assistant', content: raw, toolCalls: calls });
-        results.forEach((text, i) => msgs.push({ role: 'tool', toolCallId: calls[i].id, content: text }));
-        if (stale >= 2) msgs.push({ role: 'user', content: '这些你查过了，没有新东西。别再查了，照现在知道的直接写答卷。' });
+        say({ role: 'assistant', content: raw, toolCalls: calls });
+        results.forEach((text, i) => say({ role: 'tool', toolCallId: calls[i].id, content: text }));
+        if (stale >= 2) say({ role: 'user', content: '这些你查过了，没有新东西。别再查了，照现在知道的直接写答卷。' });
       } else {
         const text = await lookup.run(reqs, { check: input.check });
-        msgs.push({ role: 'assistant', content: raw });
-        msgs.push({
+        say({ role: 'assistant', content: raw });
+        say({
           role: 'user',
           content: `## 查询结果\n\n${text}\n\n`
             + (stale >= 2 ? '这些你查过了，没有新东西。别再查了，照现在知道的直接写答卷。\n' : '接着写。要更多细节就再查，够了就输出答卷。\n'),
@@ -199,10 +233,10 @@ export async function datafy(input: DatafyInput): Promise<DatafyResult> {
       answer = parsed;
       problems = await safeCheck(input.check, parsed);
     }
-    if (!problems.length || fixes >= maxFix) return { answer, problems, raw, rounds: chats };
+    if (!problems.length || fixes >= maxFix) return done({ answer, problems, raw, rounds: chats });
     fixes++;
-    msgs.push({ role: 'assistant', content: raw });
-    msgs.push({ role: 'user', content: `检查没过：\n${problems.map((p) => `- ${p}`).join('\n')}\n\n改好后输出完整的 JSON（只输出 JSON）。` });
+    say({ role: 'assistant', content: raw });
+    say({ role: 'user', content: `检查没过：\n${problems.map((p) => `- ${p}`).join('\n')}\n\n改好后输出完整的 JSON（只输出 JSON）。` });
   }
 }
 

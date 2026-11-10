@@ -80,6 +80,9 @@
 - [x] 4. 界面（`app/components/AiDatafy.tsx`）：AI 设置里一个「让 AI 按需查资料（推荐）」开关，缺省开（`AiSettings.lookup`）；
   关掉就是老办法。对话框的 `mode`（`combat` / `both`）代替原来的 `spec` + `examples` 属性；
   自己给说明书（整理自制书那种）时不走查询。进度里显示「查资料（第 N 轮）：node zone、example summon」。
+  **「看请求 / 返回」**（`app/components/AiTrace.tsx`）：开跑前先看要发出去的说明书 / 例子 / 任务（带字数），
+  跑起来每轮记下发了多少字、模型回了什么（含函数调用）、我们往对话里加了什么（查询结果、检查没过的问题、催交卷），
+  出错时自动摊开；都能一键复制。
   `app/lib/ai.ts` 的 `aiBrief` / `aiBriefExamples` / `aiLookup` 是浏览器侧的那一份，`tests/app/ai-lookup.test.ts` 查它接的数据源对不对。
 - [x] 5. 对比考试（`tools/factory/exam-run.ts`）：同一张卷子跑两遍，`--mode brief` 用速览 + 查询、`--mode full` 用出卷时的整份说明书和例子；
   答案分别写进 `answers-brief/` / `answers-full/`，`exam.ts grade <卷> <答案目录>` 能指定阅卷目录。

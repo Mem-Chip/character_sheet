@@ -6,8 +6,9 @@
  * 关掉那个开关（或这个流程自己给了说明书）就是老办法：一次把说明书和全部例子给全。
  */
 import { useEffect, useRef, useState } from 'react';
-import { datafy } from '../../src/factory/ai';
+import { datafy, datafyMessages, type ChatMsg, type TraceRound } from '../../src/factory/ai';
 import { AI_PRESETS, aiBy, aiRunInput, makeChat, setAiSettings, useAiSettings, type AiJob, type AiSettings } from '../lib/ai';
+import { AiTrace } from './AiTrace';
 import { Dialog, Field } from './ui';
 
 export function AiDatafy(p: {
@@ -36,9 +37,15 @@ export function AiDatafy(p: {
   const [step, setStep] = useState('');
   const [err, setErr] = useState('');
   const [showTask, setShowTask] = useState(false);
+  const [showTrace, setShowTrace] = useState(false);
+  const [rounds, setRounds] = useState<TraceRound[]>([]);
+  /** 上一次开跑时的第一段对话（改了说明书 / 例子之后，「看请求」要显示真的是发出去的那份） */
+  const [sent, setSent] = useState<ChatMsg[] | null>(null);
   const abort = useRef<AbortController | null>(null);
   const running = !!step;
   const mode = p.mode ?? 'combat';
+  /** 这次会用的说明书和例子（还没跑也能先看要发什么） */
+  const planned = job ? aiRunInput({ mode, spec: p.spec, examples: p.examples, lookup: settings?.lookup }) : null;
 
   useEffect(() => {
     p.prepare().then(setJob, (e: Error) => setPrepErr(e.message));
@@ -51,23 +58,32 @@ export function AiDatafy(p: {
   const run = async (revise: boolean) => {
     if (!job || !settings) return;
     setErr('');
+    setRounds([]);
     abort.current = new AbortController();
     try {
       const input = aiRunInput({ mode, spec: p.spec, examples: p.examples, lookup: settings.lookup });
+      setSent(datafyMessages({
+        spec: input.spec, examples: input.examples, task: job.task,
+        ...(revise ? { previous: parsed(), feedback } : {}),
+      }));
       const r = await datafy({
         chat: makeChat(settings),
         spec: input.spec, examples: input.examples,
         task: job.task, check: job.check,
         ...(input.lookup ? { lookup: input.lookup } : {}),
         ...(revise ? { previous: parsed(), feedback } : {}),
-        onStep: setStep, signal: abort.current.signal,
+        onStep: setStep, onTrace: (t) => setRounds((list) => [...list, t]), signal: abort.current.signal,
       });
       setText(r.answer === null ? r.raw : JSON.stringify(r.answer, null, 1));
       setProblems(r.problems);
       setChecked(true);
       if (revise) setFeedback('');
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setErr((e as Error).message);
+      if ((e as Error).name !== 'AbortError') {
+        setErr((e as Error).message);
+        // 出错时自动摊开请求 / 返回：多半是接口地址、密钥、或者返回的形状不对
+        setShowTrace(true);
+      }
     } finally {
       setStep('');
       abort.current = null;
@@ -111,10 +127,15 @@ export function AiDatafy(p: {
               ? <button className="btn primary sm" disabled={running} onClick={() => void run(false)}>开始</button>
               : <button className="btn sm" disabled={running} onClick={() => { if (confirm('从头重写？现在的结果会被替换')) void run(false); }}>从头重写</button>}
             <button className="btn ghost sm" onClick={() => setShowTask(!showTask)}>{showTask ? '收起任务' : '看给模型的任务'}</button>
+            <button className="btn ghost sm" onClick={() => setShowTrace(!showTrace)}>{showTrace ? '收起请求 / 返回' : `看请求 / 返回${rounds.length ? `（${rounds.length} 轮）` : ''}`}</button>
+            <span className="tiny faint">
+              {planned ? `这次要发：说明书 ${planned.spec.length} 字 + 例子 ${planned.examples.length} 字 + 任务 ${job.task.length} 字` : ''}
+            </span>
             <span className="muted">{step}</span>
           </div>
         )}
         {showTask && job && <pre className="json" style={{ maxHeight: 240, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{job.task}</pre>}
+        {showTrace && job && <AiTrace initial={sent ?? (planned ? datafyMessages({ spec: planned.spec, examples: planned.examples, task: job.task }) : [])} rounds={rounds} />}
         {err && <div className="dangerline small">{err}</div>}
         {text.trim() !== '' && <>
           <Field label="结果（可以直接改，改完点「重新检查」）">

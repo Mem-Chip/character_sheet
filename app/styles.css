@@ -1065,3 +1065,11 @@ polyline.erasing { opacity: .25; }
 .manage-hd b { white-space: nowrap; }
 .manage-trig { gap: 6px; padding: 2px 0; }
 .profile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+
+/* AI 对话框的「看请求 / 返回」：每一轮、每条消息摊开看 */
+.trace-round { border: 1px solid var(--line); border-radius: var(--r); padding: 6px 8px; background: var(--panel-2); }
+.trace-msg > summary { cursor: pointer; padding: 2px 0; list-style: none; }
+.trace-msg > summary::-webkit-details-marker { display: none; }
+.trace-msg > summary::before { content: "▸ "; color: var(--ink-3); }
+.trace-msg[open] > summary::before { content: "▾ "; }
+.trace-text { max-height: 260px; white-space: pre-wrap; margin-top: 4px; }
