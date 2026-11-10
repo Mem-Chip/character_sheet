@@ -142,6 +142,16 @@ export function splitTypes(src: string): { decls: Map<string, string>; members: 
     while (j > 0 && /^\s*(\/\*\*|\*|\*\/|\/\/)/.test(lines[j - 1])) j--;
     return j;
   };
+  const braceDelta = (s: string): number => {
+    if (/^\s*(\/\*\*|\*(?!\/)|\/\/)/.test(s)) return 0;
+    const clean = s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/, '').replace(/'[^']*'/g, '');
+    let d = 0;
+    for (const ch of clean) {
+      if (ch === '{') d++;
+      else if (ch === '}') d--;
+    }
+    return d;
+  };
   const isMemberStart = (i: number) => /^\s*\|\s*\(?\{/.test(lines[i]);
   const memberName = (i: number): string | null => {
     for (let k = i; k < Math.min(lines.length, i + 3); k++) {
@@ -166,7 +176,12 @@ export function splitTypes(src: string): { decls: Map<string, string>; members: 
       if (!name) continue;
       const from = commentStart(i);
       let to = i + 1;
-      while (to < lines.length && !isMemberStart(to) && !/^\s*\/\*\*/.test(lines[to]) && /^\s/.test(lines[to]) && lines[to].trim()) to++;
+      let depth = braceDelta(lines[i]);
+      // 按大括号配平走到成员结束（不被成员内部字段上的 /** 注释截断）
+      while (to < lines.length && depth > 0 && !/^export /.test(lines[to])) {
+        depth += braceDelta(lines[to]);
+        to++;
+      }
       // 最后一个成员的 `;` 留着，没关系
       const text = lines.slice(from, to).join('\n').trimEnd();
       members.set(name, [...(members.get(name) ?? []), text]);
@@ -274,9 +289,15 @@ export function createLookup(src: LookupSources): Lookup {
       case 'example': return searchExamples(src.entries, examples(), q, max);
       case 'check': {
         if (!ctx.check) return '这次不能用 check';
-        if (req.draft === undefined) return 'check 要把草稿放在 draft 字段里';
+        let draft = req.draft;
+        if (draft === undefined && q.startsWith('{')) {
+          try { draft = JSON.parse(q); } catch { /* 下面报缺 draft */ }
+        } else if (typeof draft === 'string') {
+          try { draft = JSON.parse(draft); } catch { /* 交给 check 报 */ }
+        }
+        if (draft === undefined) return 'check 要把草稿放在 draft 字段里';
         try {
-          const p = await ctx.check(req.draft);
+          const p = await ctx.check(draft);
           return p.length ? `检查没过：\n${p.map((x) => `- ${x}`).join('\n')}` : '检查通过';
         } catch (e) {
           return `检查出错：${(e as Error).message}`;
@@ -288,7 +309,7 @@ export function createLookup(src: LookupSources): Lookup {
 
   async function run(reqs: unknown, ctx: LookupCtx = {}): Promise<string> {
     const list = Array.isArray(reqs) ? reqs : [reqs];
-    const n = ctx.maxPerRound ?? 6;
+    const n = ctx.maxPerRound ?? 8;
     const parts: string[] = [];
     for (const [i, r] of list.slice(0, n).entries()) {
       const req = (r && typeof r === 'object' ? r : {}) as LookupReq;

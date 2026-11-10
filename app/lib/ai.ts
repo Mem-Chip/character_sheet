@@ -194,6 +194,23 @@ export interface PartsCheckCtx extends CheckCtx {
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 
+const PART_KEYS = new Set(['key', 'name', 'text', 'removed', 'pickable', 'sheet', 'combat']);
+
+/** 从单个 part 里取出它声明的次数池 id（sheet.resources + combat.resources） */
+function partPoolIds(raw: unknown): string[] {
+  if (!isObj(raw)) return [];
+  const out: string[] = [];
+  if (isObj(raw.sheet) && Array.isArray(raw.sheet.resources)) {
+    for (const r of raw.sheet.resources) if (isObj(r) && typeof r.id === 'string' && r.id) out.push(r.id);
+  }
+  const combat = raw.combat;
+  const entry = !isObj(combat) ? null : 'entry' in combat ? combat.entry : ('patch' in combat || 'value' in combat) ? null : combat;
+  if (isObj(entry) && Array.isArray(entry.resources)) {
+    for (const r of entry.resources) if (isObj(r) && typeof r.id === 'string' && r.id) out.push(r.id);
+  }
+  return out;
+}
+
 /**
  * 检查一份双写答卷 `{ parts: [...] }`：卡面走 `lintSheet`，战斗走 `lintEntry` + 试算小遭遇。
  *
@@ -207,9 +224,18 @@ export function checkParts(answer: unknown, c: PartsCheckCtx): string[] {
   if (!answer.parts.length) return [];
   const out: string[] = [];
   const seen = new Set<string>();
+  // 同一份答卷里前面一条声明的资源池，后面那条也能花（比如 3 级声明精魂图腾池、14 级花它）
+  const allPools = answer.parts.flatMap(partPoolIds);
   answer.parts.forEach((raw, i) => {
     const at = `第 ${i + 1} 条`;
     if (!isObj(raw)) { out.push(`${at}：应该是对象`); return; }
+    for (const k of Object.keys(raw)) {
+      if (!PART_KEYS.has(k)) {
+        out.push(k === 'automation'
+          ? `${at}：不认识的字段「automation」（automation 请写在 combat 里面，不在这一层）`
+          : `${at}：不认识的字段「${k}」（可用：${[...PART_KEYS].join(' ')}）`);
+      }
+    }
     const key = String(raw.key ?? '').trim() || c.key;
     if (seen.has(key)) out.push(`${at}：条目键「${key}」和前面重复了`);
     seen.add(key);
@@ -221,14 +247,15 @@ export function checkParts(answer: unknown, c: PartsCheckCtx): string[] {
       return;
     }
     if (sheet === undefined && combat === undefined) { out.push(`${at}：sheet 和 combat 至少要写一个`); return; }
-    const pools = isObj(sheet) && Array.isArray(sheet.resources)
-      ? sheet.resources.map((r) => (isObj(r) ? String(r.id ?? '') : '')).filter(Boolean) : [];
     if (sheet !== undefined) out.push(...lintSheet(sheet, { resolveFormula: c.resolveFormula }).map((m) => `${at} 卡面：${m}`));
+    if (combat !== undefined && !isObj(combat)) { out.push(`${at} 战斗：combat 应该是对象`); return; }
     // combat 要么直接是 Entry，要么是 { entry } / { patch } / { value } 的包装
     const entry = !isObj(combat) ? null
       : 'entry' in combat ? combat.entry
         : ('patch' in combat || 'value' in combat) ? null : combat;
-    if (entry) out.push(...checkEntry(entry, { ...c, resourceIds: [...(c.resourceIds ?? []), ...pools] }).map((m) => `${at} 战斗：${m}`));
+    if (entry !== null && entry !== undefined) {
+      out.push(...checkEntry(entry, { ...c, resourceIds: [...(c.resourceIds ?? []), ...allPools] }).map((m) => `${at} 战斗：${m}`));
+    }
   });
   return out;
 }
@@ -408,6 +435,13 @@ export async function tidyMonsterText(s: AiSettings, template: string, hint: str
 
 /* ───── 拼任务的几种来源 ───── */
 
+export interface AiStep {
+  key: string;
+  label: string;
+  /** 这一步的独立任务（传入前面已完成步骤产出的 parts，把资源/区域/效应名带给后续特性） */
+  prepare: (prevParts: unknown[]) => AiJob | Promise<AiJob>;
+}
+
 export interface AiJob {
   task: string;
   check: (answer: unknown) => string[] | Promise<string[]>;
@@ -415,6 +449,8 @@ export interface AiJob {
   ctx?: CheckCtx;
   /** 要拆成几条（整个子职 = 每级特性一条） */
   split?: Array<{ key: string; name: string }>;
+  /** 多步分批跑（比如子职拆成每级特性一步，避免一个大请求把模型绕晕） */
+  steps?: AiStep[];
 }
 
 /**
@@ -461,19 +497,188 @@ export interface PartsTaskOpts {
   keys?: Array<{ key: string; name: string }>;
   /** 自制书：按它的特性键写（每条特性一个 part） */
   brew?: Brew;
+  /** 只写自制书里的某一条（点单条特性上的 AI 按钮时用） */
+  onlyKey?: string;
   /** 资料库条目记着的职业（自制内容不在站点上时，用它取职业资源；不给就按原文猜） */
   cls?: string | null;
   /** 有真角色就传进来：卡面部分会拿它试算一遍（看数值有没有变） */
   smokeChar?: Json | null;
 }
 
+const entryOfCombat = (combat: unknown): Record<string, unknown> | null => {
+  if (!isObj(combat)) return null;
+  const raw = 'entry' in combat ? combat.entry : ('patch' in combat || 'value' in combat) ? null : combat;
+  return isObj(raw) ? raw : null;
+};
+
+/** 从节点树里递归收集 zone 名字（给后续特性引用同一个区域名） */
+function collectZones(x: unknown, out: Set<string>): void {
+  if (Array.isArray(x)) { for (const v of x) collectZones(v, out); return; }
+  if (!isObj(x)) return;
+  if (x.kind === 'zone' && typeof x.name === 'string' && x.name.trim()) out.add(x.name.trim());
+  for (const v of Object.values(x)) if (v && typeof v === 'object') collectZones(v, out);
+}
+
+/** 汇总前面已写好的特性里定义的资源 / 区域 / 效应 / 动作名，让后续特性引用时保持一致 */
+export function summarizeWrittenParts(parts: unknown[]): string | null {
+  const resources = new Set<string>();
+  const zones = new Set<string>();
+  const effects = new Set<string>();
+  const actions = new Set<string>();
+  for (const p of parts) {
+    if (!isObj(p)) continue;
+    for (const id of partPoolIds(p)) resources.add(id);
+    const entry = entryOfCombat(p.combat);
+    if (!entry) continue;
+    if (isObj(entry.effects)) for (const k of Object.keys(entry.effects)) effects.add(k);
+    if (Array.isArray(entry.actions)) {
+      for (const a of entry.actions) if (isObj(a) && typeof a.id === 'string' && a.id) actions.add(a.id);
+    }
+    collectZones(entry, zones);
+  }
+  const bits: string[] = [];
+  if (resources.size) bits.push(`资源 ${[...resources].map((x) => `\`${x}\``).join('、')}`);
+  if (zones.size) bits.push(`区域 ${[...zones].map((x) => `「${x}」`).join('、')}`);
+  if (effects.size) bits.push(`效应 ${[...effects].map((x) => `「${x}」`).join('、')}`);
+  if (actions.size) bits.push(`动作 ${[...actions].map((x) => `\`${x}\``).join('、')}`);
+  return bits.length ? `前面已写好的子职特性定义了以下名字，本条如要引用请保持一致：${bits.join('；')}。` : null;
+}
+
+const commonPartsFormat = [
+  '- `sheet` 写卡面（第 7 节：mods / grants / choices / resources），`combat` 写战斗（第 2～6 节的 Entry，**直接写**，不要包成 `{ "entry": … }`）。',
+  '- **两边互通**：次数池声明在 `sheet.resources` 里，战斗里用 `cost: [{ resource: \'<id>\' }]` 花它；',
+  '  「带条件才生效」的写 `combat`，「恒定的加值 / 授予 / 池子上限」写 `sheet`。',
+  '- 哪一边确实没有内容就不写那一边；两边都没有就输出 `{ "parts": [] }`。',
+];
+
+function singleStepLines(key: string, label: string): string[] {
+  return [
+    '', '## 输出格式（以这里为准，和上面第 1 节一样）', '',
+    '一个 JSON 对象：`{ "parts": [ … ] }`，每个 part 是 `{ key, name, text, sheet, combat }`。',
+    `- 这一步**只写「${label}」这一条**，\`key\` 原样照抄 \`${key}\`（不要顺带写子职的其他特性）。`,
+    ...commonPartsFormat,
+  ];
+}
+
+async function checkPartsWithSmoke(engine: Engine, a: unknown, ctx: PartsCheckCtx, smokeChar?: Json | null): Promise<string[]> {
+  const problems = checkParts(a, ctx);
+  if (problems.length || !smokeChar) return problems;
+  const out: string[] = [];
+  for (const [i, p] of partsOfAnswer(a).entries()) {
+    if (!isObj(p) || !isObj(p.sheet)) continue;
+    out.push(...(await smokeSheet(engine, smokeChar, p.sheet)).map((m) => `第 ${i + 1} 条 ${m}`));
+  }
+  return out;
+}
+
 export async function partsJobForKey(engine: Engine, cid: string | null | undefined, o: PartsTaskOpts): Promise<AiJob> {
+  const b = taskBuilder(engine, cid);
+  const resolveFormula = (f: unknown, cls?: string) => engine.env.resources.resolveFormula(f, PROBE_SHEET, null, cls);
+
+  // 自制书只写单条特性（点某一条特性上的 AI 按钮）
+  if (o.brew && o.onlyKey) {
+    const feat = o.brew.subclassFeature.find((f) => `${f.source}:${f.className}:${f.name}:${f.level}` === o.onlyKey);
+    if (feat) {
+      const t = await b.brewFeatureTask('AI', o.brew, feat);
+      const ctx: PartsCheckCtx = { key: t.key, resourceIds: Object.keys(t.resources ?? {}), classTableColumns: Object.keys(t.classTable ?? {}), resolveFormula };
+      return {
+        task: renderTask(t) + singleStepLines(t.key, `${feat.level} 级 ${feat.name}`).join('\n'),
+        check: (a) => checkPartsWithSmoke(engine, a, ctx, o.smokeChar),
+        ctx,
+      };
+    }
+  }
+
   const job = await jobForKey(engine, cid, o.key, { name: o.name, text: o.text, houseRule: o.houseRule, cls: o.cls, brew: o.brew });
   const keys = o.keys?.length ? o.keys : job.split;
-  const ctx: PartsCheckCtx = {
-    ...(job.ctx ?? { key: o.key }),
-    resolveFormula: (f, cls) => engine.env.resources.resolveFormula(f, PROBE_SHEET, null, cls),
-  };
+  const ctx: PartsCheckCtx = { ...(job.ctx ?? { key: o.key }), resolveFormula };
+
+  // 自制书多条特性 → 按等级拆成每条特性一步，避免大块请求把模型绕晕
+  if (o.brew && o.brew.subclassFeature.length > 1) {
+    const feats = [...o.brew.subclassFeature].sort((a, x) => (Number(a.level) || 0) - (Number(x.level) || 0));
+    const steps: AiStep[] = feats.map((feat) => {
+      const key = `${feat.source}:${feat.className}:${feat.name}:${feat.level}`;
+      const label = `${feat.level} 级 ${feat.name}`;
+      return {
+        key, label,
+        prepare: async (prevParts) => {
+          const summary = summarizeWrittenParts(prevParts);
+          const t = await b.brewFeatureTask('AI', o.brew!, feat, summary ? [summary] : []);
+          const sctx: PartsCheckCtx = {
+            key,
+            resourceIds: [...Object.keys(t.resources ?? {}), ...prevParts.flatMap(partPoolIds)],
+            classTableColumns: Object.keys(t.classTable ?? {}),
+            resolveFormula,
+          };
+          return {
+            task: renderTask(t) + singleStepLines(key, label).join('\n'),
+            check: async (a) => {
+              const probs = await checkPartsWithSmoke(engine, a, sctx, o.smokeChar);
+              for (const [i, p] of partsOfAnswer(a).entries()) {
+                if (isObj(p) && typeof p.key === 'string' && p.key.trim() && p.key.trim() !== key) {
+                  probs.push(`第 ${i + 1} 条：这一步只写「${key}」，不要写别的键「${p.key}」`);
+                }
+              }
+              return probs;
+            },
+            ctx: sctx,
+          };
+        },
+      };
+    });
+    return {
+      task: job.task,
+      check: (a) => checkPartsWithSmoke(engine, a, ctx, o.smokeChar),
+      ctx, split: job.split, steps,
+    };
+  }
+
+  // 官方子职（没有传 o.keys 指定一次性写时）→ 同样按每级特性拆成多步
+  if (!o.brew && !o.keys && job.split && job.split.length > 1) {
+    const listText = job.split.map((s) => s.name).join('、');
+    const customNote = o.text.trim() ? `备注 / 改版原文参考：${o.text.trim().slice(0, 600)}` : '';
+    const steps: AiStep[] = job.split.map((s) => ({
+      key: s.key,
+      label: s.name,
+      prepare: async (prevParts) => {
+        const summary = summarizeWrittenParts(prevParts);
+        const t0 = await b.buildTask('AI', s.key);
+        const owner = await b.ownerView(s.key).catch(() => null);
+        const extra = [
+          ...(t0.extra ?? []),
+          `本子职全部特性：${listText}（这次**只写「${s.name}」这一条**，不要顺带写别的特性）。`,
+          ...(summary ? [summary] : []),
+          ...(customNote ? [customNote] : []),
+          ...(o.houseRule?.trim() ? [`本团家规改过这条，以家规为准：${o.houseRule.trim()}`] : []),
+        ];
+        const t: Task = { ...t0, extra };
+        const sctx: PartsCheckCtx = {
+          ...checkCtxOf(t, owner),
+          resourceIds: [...Object.keys(t.resources ?? {}), ...prevParts.flatMap(partPoolIds)],
+          resolveFormula,
+        };
+        return {
+          task: renderTask(t) + singleStepLines(s.key, s.name).join('\n'),
+          check: async (a) => {
+            const probs = await checkPartsWithSmoke(engine, a, sctx, o.smokeChar);
+            for (const [i, p] of partsOfAnswer(a).entries()) {
+              if (isObj(p) && typeof p.key === 'string' && p.key.trim() && p.key.trim() !== s.key) {
+                probs.push(`第 ${i + 1} 条：这一步只写「${s.key}」，不要写别的键「${p.key}」`);
+              }
+            }
+            return probs;
+          },
+          ctx: sctx,
+        };
+      },
+    }));
+    return {
+      task: job.task,
+      check: (a) => checkPartsWithSmoke(engine, a, ctx, o.smokeChar),
+      ctx, split: job.split, steps,
+    };
+  }
+
   const lines = [
     '', '## 输出格式（以这里为准，和上面第 1 节一样）', '',
     '一个 JSON 对象：`{ "parts": [ … ] }`，每个 part 是 `{ key, name, text, sheet, combat }`。',
@@ -481,25 +686,12 @@ export async function partsJobForKey(engine: Engine, cid: string | null | undefi
       ? `- 下面每一条各写一个 part，\`key\` 原样照抄：\n${keys.map((p) => `  - \`${p.key}\`（${p.name}）`).join('\n')}`
         + '\n- 原文里有、上面却没有对应键的特性（改版新加的）：并进同等级（没有就更低一级）的那条里写。**不要**另起不带 key 的 part：不带 key 的新内容对团里每张卡都生效，不管是不是这个子职。'
         + '\n- 上面有、原文里却没有的（改版删掉的）：写 `{ "key": "<那个键>", "name": "…", "removed": true }`，官方那条就从卡面和战斗里拿掉了。'
-      :`- 这一条写一个 part；覆盖官方就写 \`key: "${o.key}"\`，新内容就**不写 key**。`,
-    '- `sheet` 写卡面（第 7 节：mods / grants / choices / resources），`combat` 写战斗（第 2～6 节的 Entry，**直接写**，不要包成 `{ "entry": … }`）。',
-    '- **两边互通**：次数池声明在 `sheet.resources` 里，战斗里用 `cost: [{ resource: \'<id>\' }]` 花它；',
-    '  「带条件才生效」的写 `combat`，「恒定的加值 / 授予 / 池子上限」写 `sheet`。',
-    '- 哪一边确实没有内容就不写那一边；两边都没有就别写这个 part。',
+      : `- 这一条写一个 part；覆盖官方就写 \`key: "${o.key}"\`，新内容就**不写 key**。`,
+    ...commonPartsFormat,
   ];
   return {
     task: job.task + lines.join('\n'),
-    check: async (a) => {
-      const problems = checkParts(a, ctx);
-      if (problems.length || !o.smokeChar) return problems;
-      // 结构没问题再试算：拿真角色算一遍，看关键数值有没有变
-      const out: string[] = [];
-      for (const [i, p] of partsOfAnswer(a).entries()) {
-        if (!isObj(p) || !isObj(p.sheet)) continue;
-        out.push(...(await smokeSheet(engine, o.smokeChar, p.sheet)).map((m) => `第 ${i + 1} 条 ${m}`));
-      }
-      return out;
-    },
+    check: (a) => checkPartsWithSmoke(engine, a, ctx, o.smokeChar),
     ctx,
   };
 }

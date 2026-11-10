@@ -224,6 +224,7 @@ export function LibraryEditor(p: {
       {aiPart !== null && (() => {
         const raw = d.parts[aiPart];
         const key = raw.key.trim() || `HR:${raw.id}`;
+        const ownBrew = !!db.brew && key.startsWith(`${brewSource(d.id)}:`);
         // 已经写过的内容当「上一版」：在里面改比从零写稳
         let initial: unknown;
         try {
@@ -239,7 +240,10 @@ export function LibraryEditor(p: {
             initial={initial}
             saveLabel="填进这条"
             mode="both"
-            prepare={() => partsJobForKey(p.engine, p.cid ?? null, { key, name: raw.name || d.name, text: raw.text || d.text, cls: p.item?.ref?.cls })}
+            prepare={() => partsJobForKey(p.engine, p.cid ?? null, {
+              key, name: raw.name || d.name, text: raw.text || d.text, cls: p.item?.ref?.cls,
+              ...(ownBrew && db.brew ? { brew: db.brew, onlyKey: key } : {}),
+            })}
             onSave={async (a, by) => {
               const parts = partsFromAnswer(a, { key });
               if (!parts.length) return ['AI 没给出内容（parts 是空的）'];

@@ -50,6 +50,13 @@ describe.skipIf(!hasLocalData())('子职 / 自制内容的任务', () => {
     const md = renderTask(t);
     expect(md).toContain('【3 级：精魂图腾】');
     expect(md).toContain('不要**再在 grants 里授予');
+
+    // 单条特性任务：只含这一条原文，但带上全部特性清单，避免大子职一锅端把模型绕晕
+    const single = await b.brewFeatureTask('AI', brew, brew.subclassFeature[0], ['前面已写好的特性：无']);
+    expect(single.key).toBe('HB-TEST:德鲁伊:精魂图腾:3');
+    expect(single.kind).toBe('subclassFeature');
+    expect(renderTask(single)).toContain('只写「3 级 精魂图腾」这一条');
+    expect(renderTask(single)).toContain('前面已写好的特性：无');
   });
 
   it('站点上没有的自制内容：按原文猜出德鲁伊，给上荒野形态', async () => {

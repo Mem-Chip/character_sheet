@@ -34,6 +34,9 @@ describe('查询函数', () => {
     expect(zone).toContain('在地图上留下一个持续的区域');
     expect(await lk.one({ tool: 'type', q: 'TargetPick' })).toContain('within');
     expect(await lk.one({ tool: 'node', q: 'nope' })).toContain('可以查的');
+    // 成员内部字段上带 /** 注释的不能被截断（damage 的 ignoreResist、applyEffect 的 whileInZone）
+    expect(await lk.one({ tool: 'node', q: 'damage' })).toContain('ignoreResist');
+    expect(await lk.one({ tool: 'node', q: 'applyEffect' })).toContain('whileInZone');
   });
 
   it('window / expr', async () => {

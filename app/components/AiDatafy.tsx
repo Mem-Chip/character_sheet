@@ -6,10 +6,44 @@
  * 关掉那个开关（或这个流程自己给了说明书）就是老办法：一次把说明书和全部例子给全。
  */
 import { useEffect, useRef, useState } from 'react';
-import { datafy, datafyMessages, type ChatMsg, type TraceRound } from '../../src/factory/ai';
-import { AI_PRESETS, aiBy, aiRunInput, makeChat, setAiSettings, useAiSettings, type AiJob, type AiSettings } from '../lib/ai';
+import { datafy, datafyMessages, isSkip, type ChatMsg, type TraceRound } from '../../src/factory/ai';
+import { AI_PRESETS, aiBy, aiRunInput, makeChat, setAiSettings, useAiSettings, type AiJob, type AiSettings, type AiStep } from '../lib/ai';
 import { AiTrace } from './AiTrace';
 import { Dialog, Field } from './ui';
+
+interface StepRun {
+  key: string;
+  label: string;
+  status: 'pending' | 'running' | 'done' | 'warn' | 'error';
+  rounds: TraceRound[];
+  sent: ChatMsg[] | null;
+  task: string;
+  problems: string[];
+  totalRounds?: number;
+}
+
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+
+function partsListOf(val: unknown): Array<Record<string, unknown>> {
+  return isObj(val) && Array.isArray(val.parts) ? val.parts.filter(isObj) : [];
+}
+
+/** 把单步的答卷并入整份 parts 数组，保持和 steps 同样的顺序 */
+function mergeStepParts(
+  cur: Array<Record<string, unknown>>,
+  stepKey: string,
+  answer: unknown,
+  steps: AiStep[],
+): Array<Record<string, unknown>> {
+  const incoming = isSkip(answer) ? [] : partsListOf(answer);
+  const dropKeys = new Set([stepKey, ...incoming.map((p) => String(p.key ?? '').trim()).filter(Boolean)]);
+  const rest = cur.filter((p) => !dropKeys.has(String(p.key ?? '').trim()));
+  const merged = [...rest, ...incoming];
+  const order = new Map(steps.map((s, i) => [s.key, i]));
+  return merged.sort((a, b) => (order.get(String(a.key ?? '').trim()) ?? 999) - (order.get(String(b.key ?? '').trim()) ?? 999));
+}
+
+const STATUS_ICON: Record<StepRun['status'], string> = { pending: '○', running: '⏳', done: '✓', warn: '⚠', error: '✕' };
 
 export function AiDatafy(p: {
   title: string;
@@ -41,22 +75,125 @@ export function AiDatafy(p: {
   const [rounds, setRounds] = useState<TraceRound[]>([]);
   /** 上一次开跑时的第一段对话（改了说明书 / 例子之后，「看请求」要显示真的是发出去的那份） */
   const [sent, setSent] = useState<ChatMsg[] | null>(null);
+  /** 分步跑时每一步的运行状态（子职拆成每级特性一步） */
+  const [stepRuns, setStepRuns] = useState<StepRun[]>([]);
+  const [activeIdx, setActiveIdx] = useState(0);
   const abort = useRef<AbortController | null>(null);
   const running = !!step;
   const mode = p.mode ?? 'combat';
   /** 这次会用的说明书和例子（还没跑也能先看要发什么） */
   const planned = job ? aiRunInput({ mode, spec: p.spec, examples: p.examples, lookup: settings?.lookup }) : null;
+  const steps = job?.steps;
 
   useEffect(() => {
-    p.prepare().then(setJob, (e: Error) => setPrepErr(e.message));
+    p.prepare().then((j) => {
+      setJob(j);
+      if (j.steps?.length) {
+        const initKeys = new Set(partsListOf(p.initial).map((x) => String(x.key ?? '').trim()));
+        setStepRuns(j.steps.map((s) => ({
+          key: s.key, label: s.label, status: initKeys.has(s.key) ? 'done' : 'pending',
+          rounds: [], sent: null, task: '', problems: [],
+        })));
+      }
+    }, (e: Error) => setPrepErr(e.message));
     return () => abort.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const parsed = (): unknown => { try { return text.trim() ? JSON.parse(text) : undefined; } catch { return undefined; } };
 
+  const patchStepRun = (idx: number, fn: (cur: StepRun) => StepRun) => {
+    setStepRuns((list) => list.map((item, j) => (j === idx ? fn(item) : item)));
+  };
+
+  /** 分步跑（子职等大块拆成每条特性一次请求） */
+  const runSteps = async (indices: number[], opts: { resetAll?: boolean; revise?: { idx: number; feedback: string } } = {}) => {
+    if (!job || !settings || !steps?.length) return;
+    setErr('');
+    abort.current = new AbortController();
+    const signal = abort.current.signal;
+    const input = aiRunInput({ mode, spec: p.spec, examples: p.examples, lookup: settings.lookup });
+    let curParts = opts.resetAll ? [] : partsListOf(parsed());
+    const localProblems = new Map<number, string[]>();
+    stepRuns.forEach((sr, i) => { if (!indices.includes(i) && sr.problems.length) localProblems.set(i, sr.problems); });
+    if (opts.resetAll) {
+      setStepRuns(steps.map((s) => ({ key: s.key, label: s.label, status: 'pending', rounds: [], sent: null, task: '', problems: [] })));
+    }
+    try {
+      for (let pos = 0; pos < indices.length; pos++) {
+        if (signal.aborted) break;
+        const idx = indices[pos];
+        const st = steps[idx];
+        setActiveIdx(idx);
+        patchStepRun(idx, (c) => ({ ...c, status: 'running', rounds: [], sent: null, problems: [] }));
+        const prevParts = curParts.filter((x) => String(x.key ?? '').trim() !== st.key);
+        const subJob = await st.prepare(prevParts);
+        const prevOne = opts.revise?.idx === idx ? curParts.find((x) => String(x.key ?? '').trim() === st.key) : undefined;
+        const reviseArgs = opts.revise?.idx === idx
+          ? { previous: { parts: prevOne ? [prevOne] : [] }, feedback: opts.revise.feedback }
+          : {};
+        const stepSent = datafyMessages({ spec: input.spec, examples: input.examples, task: subJob.task, ...reviseArgs });
+        patchStepRun(idx, (c) => ({ ...c, task: subJob.task, sent: stepSent }));
+        try {
+          const r = await datafy({
+            chat: makeChat(settings),
+            spec: input.spec, examples: input.examples,
+            task: subJob.task, check: subJob.check,
+            ...(input.lookup ? { lookup: input.lookup } : {}),
+            ...reviseArgs,
+            onStep: (m) => setStep(`[${pos + 1}/${indices.length}] ${st.label}：${m}`),
+            onTrace: (t) => patchStepRun(idx, (c) => ({ ...c, rounds: [...c.rounds, t] })),
+            signal,
+          });
+          if (r.answer !== null) {
+            curParts = mergeStepParts(curParts, st.key, r.answer, steps);
+            setText(JSON.stringify({ parts: curParts }, null, 1));
+          }
+          localProblems.set(idx, r.problems);
+          patchStepRun(idx, (c) => ({
+            ...c,
+            status: r.problems.length ? 'warn' : 'done',
+            problems: r.problems,
+            totalRounds: r.rounds,
+          }));
+        } catch (e) {
+          if ((e as Error).name === 'AbortError') throw e;
+          const msg = (e as Error).message;
+          localProblems.set(idx, [msg]);
+          patchStepRun(idx, (c) => ({ ...c, status: 'error', problems: [msg] }));
+          setErr(`${st.label}：${msg}`);
+          setShowTrace(true);
+          break;
+        }
+      }
+      const stepProbs = [...localProblems.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .flatMap(([idx, ps]) => ps.map((m) => `【${steps[idx].label}】${m}`));
+      const combinedProbs = curParts.length ? await job.check({ parts: curParts }) : [];
+      const finalProbs = stepProbs.length ? stepProbs : combinedProbs;
+      setProblems(finalProbs);
+      setChecked(true);
+      const firstWarn = [...localProblems.entries()].find(([, ps]) => ps.length > 0)?.[0];
+      if (firstWarn !== undefined) setActiveIdx(firstWarn);
+      if (opts.revise) setFeedback('');
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') {
+        setErr((e as Error).message);
+        setShowTrace(true);
+      }
+    } finally {
+      setStep('');
+      abort.current = null;
+    }
+  };
+
   const run = async (revise: boolean) => {
     if (!job || !settings) return;
+    if (steps?.length) {
+      if (revise) await runSteps([activeIdx], { revise: { idx: activeIdx, feedback } });
+      else await runSteps(steps.map((_, i) => i), { resetAll: true });
+      return;
+    }
     setErr('');
     setRounds([]);
     abort.current = new AbortController();
@@ -109,6 +246,14 @@ export function AiDatafy(p: {
 
   if (editSettings) return <AiSettingsDialog onClose={() => (settings ? setEditSettings(false) : p.onClose())} onSaved={() => setEditSettings(false)} />;
 
+  const activeRun = steps?.length ? stepRuns[activeIdx] : null;
+  const activeTask = activeRun?.task || job?.task || '';
+  const traceInitial = steps?.length
+    ? (activeRun?.sent ?? (planned && activeTask ? datafyMessages({ spec: planned.spec, examples: planned.examples, task: activeTask }) : []))
+    : (sent ?? (planned && job ? datafyMessages({ spec: planned.spec, examples: planned.examples, task: job.task }) : []));
+  const traceRounds = steps?.length ? (activeRun?.rounds ?? []) : rounds;
+  const retryIndices = stepRuns.map((sr, i) => (sr.status !== 'done' ? i : -1)).filter((i) => i >= 0);
+
   return (
     <Dialog title={p.title} onClose={p.onClose} footer={<>
       <span className="small muted" style={{ flex: 1 }}>
@@ -124,18 +269,45 @@ export function AiDatafy(p: {
         {job && (
           <div className="row small" style={{ gap: 6, flexWrap: 'wrap' }}>
             {!text.trim()
-              ? <button className="btn primary sm" disabled={running} onClick={() => void run(false)}>开始</button>
+              ? <button className="btn primary sm" disabled={running} onClick={() => void run(false)}>{steps?.length ? `开始（拆成 ${steps.length} 条逐条写）` : '开始'}</button>
               : <button className="btn sm" disabled={running} onClick={() => { if (confirm('从头重写？现在的结果会被替换')) void run(false); }}>从头重写</button>}
+            {steps?.length && retryIndices.length > 0 && retryIndices.length < steps.length && (
+              <button className="btn sm" disabled={running} onClick={() => void runSteps(retryIndices)}>只重跑未通过的（{retryIndices.length} 条）</button>
+            )}
             <button className="btn ghost sm" onClick={() => setShowTask(!showTask)}>{showTask ? '收起任务' : '看给模型的任务'}</button>
-            <button className="btn ghost sm" onClick={() => setShowTrace(!showTrace)}>{showTrace ? '收起请求 / 返回' : `看请求 / 返回${rounds.length ? `（${rounds.length} 轮）` : ''}`}</button>
+            <button className="btn ghost sm" onClick={() => setShowTrace(!showTrace)}>{showTrace ? '收起请求 / 返回' : `看请求 / 返回${traceRounds.length ? `（${traceRounds.length} 轮）` : ''}`}</button>
             <span className="tiny faint">
-              {planned ? `这次要发：说明书 ${planned.spec.length} 字 + 例子 ${planned.examples.length} 字 + 任务 ${job.task.length} 字` : ''}
+              {planned ? `每次发：说明书 ${planned.spec.length} 字 + 例子 ${planned.examples.length} 字${steps?.length ? '' : ` + 任务 ${job.task.length} 字`}` : ''}
             </span>
             <span className="muted">{step}</span>
           </div>
         )}
-        {showTask && job && <pre className="json" style={{ maxHeight: 240, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{job.task}</pre>}
-        {showTrace && job && <AiTrace initial={sent ?? (planned ? datafyMessages({ spec: planned.spec, examples: planned.examples, task: job.task }) : [])} rounds={rounds} />}
+        {steps?.length && stepRuns.length > 0 && (
+          <div className="stack" style={{ gap: 4 }}>
+            <div className="row small" style={{ gap: 4, flexWrap: 'wrap' }}>
+              {stepRuns.map((sr, i) => (
+                <button
+                  key={sr.key}
+                  type="button"
+                  className={`btn sm ${i === activeIdx ? 'primary' : 'ghost'}`}
+                  disabled={running}
+                  onClick={() => setActiveIdx(i)}
+                  title={sr.problems.length ? sr.problems.join('\n') : sr.label}
+                >
+                  {STATUS_ICON[sr.status]} {sr.label}{sr.totalRounds ? ` (${sr.totalRounds}轮)` : ''}
+                </button>
+              ))}
+            </div>
+            {!running && activeRun && (
+              <div className="row small muted" style={{ gap: 6 }}>
+                <span>当前看：{activeRun.label}</span>
+                <button className="btn ghost sm" onClick={() => void runSteps([activeIdx])}>重跑这一条</button>
+              </div>
+            )}
+          </div>
+        )}
+        {showTask && job && <pre className="json" style={{ maxHeight: 240, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{activeTask}</pre>}
+        {showTrace && job && <AiTrace initial={traceInitial} rounds={traceRounds} />}
         {err && <div className="dangerline small">{err}</div>}
         {text.trim() !== '' && <>
           <Field label="结果（可以直接改，改完点「重新检查」）">
@@ -146,10 +318,19 @@ export function AiDatafy(p: {
             {checked && !problems.length && <span className="ok">检查通过（结构、审计、试算）</span>}
           </div>
           {problems.length > 0 && <div className="dangerline small">{problems.map((x, i) => <div key={i}>{x}</div>)}</div>}
-          <Field label="修改意见（写给模型，比如「豁免失败才倒地」「这是附赠动作」）">
+          <Field label={steps?.length ? `修改意见（针对上面选中的「${steps[activeIdx]?.label}」）` : '修改意见（写给模型，比如「豁免失败才倒地」「这是附赠动作」）'}>
             <textarea rows={2} value={feedback} onChange={(e) => setFeedback(e.target.value)} />
           </Field>
-          <div className="row"><button className="btn sm" disabled={running || !feedback.trim()} onClick={() => void run(true)}>按意见再改</button></div>
+          <div className="row" style={{ gap: 6 }}>
+            {steps?.length ? (
+              <select value={activeIdx} disabled={running} onChange={(e) => setActiveIdx(Number(e.target.value))}>
+                {steps.map((s, i) => <option key={s.key} value={i}>{s.label}</option>)}
+              </select>
+            ) : null}
+            <button className="btn sm" disabled={running || !feedback.trim()} onClick={() => void run(true)}>
+              {steps?.length ? `按意见改「${steps[activeIdx]?.label}」` : '按意见再改'}
+            </button>
+          </div>
         </>}
         <div className="tiny faint">AI 写的会标「AI · 未审」。检查只保证写法合法、跑起来不出错，意思对不对要人看。</div>
       </div>

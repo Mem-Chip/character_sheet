@@ -30,7 +30,7 @@ describe('速览版说明书', () => {
   it('讲清楚查询协议：工具表、上限、查过的别再查', () => {
     expect(brief).toContain('{ "lookup": [ { "tool": "node", "q": "zone" }');
     for (const t of ['node', 'type', 'window', 'expr', 'spec', 'example', 'check']) expect(brief).toContain(`| \`${t}\` |`);
-    expect(brief).toContain('一共最多 6 轮');
+    expect(brief).toContain('一共最多 12 轮');
   });
 
   it('节点 kind、修改 op、窗口名都在清单里（细节让它们去查）', () => {

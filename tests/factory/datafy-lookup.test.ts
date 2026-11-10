@@ -104,4 +104,23 @@ describe('按需查资料（datafy 的查询协议）', () => {
     expect(r.answer).toEqual({ ok: true });
     expect(sent[1].map((m) => m.content).join('\n')).toContain('自查：不对');
   });
+
+  it('连着两次 check 不同草稿不算重复查询，且前 3 次纯 check 不占 maxLookup 轮数', async () => {
+    const { chat, sent } = scripted([
+      req('zone'),
+      JSON.stringify({ lookup: [{ tool: 'check', draft: { step: 1 } }] }),
+      JSON.stringify({ lookup: [{ tool: 'check', draft: { step: 2 } }] }),
+      req('summon'),
+      '{"ok":true}',
+    ]);
+    const r = await datafy({
+      ...base, chat, maxLookup: 2,
+      lookup: { run: async (reqs) => `结果：${JSON.stringify(reqs)}` },
+    });
+    expect(r.answer).toEqual({ ok: true });
+    expect(r.rounds).toBe(5);
+    expect(sent[3].map((m) => m.content).join('\n')).not.toContain('这些你查过了');
+    // 第 4 轮（第 2 次查资料）正好到达 maxLookup=2，会提醒下一轮直接交卷
+    expect(sent[4].map((m) => m.content).join('\n')).toContain('这是最后一次查资料了');
+  });
 });

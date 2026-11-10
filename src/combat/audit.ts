@@ -218,6 +218,7 @@ function auditEntry(book: RuleBook, key: string, e: Entry, out: string[]): void 
         for (const w of n.on ?? []) if (!['enter', 'turnStart', 'turnEnd', 'create', 'leave', 'move'].includes(w)) out.push(`${where(at)}：zone 的 on 不认识「${w}」`);
         for (const w of n.while ?? []) if (w.kind !== 'applyEffect') out.push(`${where(at)}：zone 的 while 里只放 applyEffect（「${w.kind}」请写进 do）`);
         nodes(n.do, `${at}.do`);
+        nodes(n.while, `${at}.while`);
         break;
       case 'modify':
         for (const m of n.modify ?? []) {

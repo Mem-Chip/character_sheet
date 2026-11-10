@@ -466,7 +466,7 @@ export function buildBrief(input: SpecInput): string {
 { "lookup": [ { "tool": "node", "q": "zone" }, { "tool": "example", "q": "summon" } ] }
 \`\`\`
 
-我们查完把结果发回给你，你接着写。一轮最多 6 个查询，一共最多 6 轮；查够了就照常输出答卷。
+我们查完把结果发回给你，你接着写。一轮最多 8 个查询，一共最多 12 轮；查够了就照常输出答卷。
 
 | tool | q | 查到 |
 |---|---|---|

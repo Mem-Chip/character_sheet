@@ -167,6 +167,36 @@ export function createTaskBuilder(src: TaskSource) {
     };
   }
 
+  /**
+   * 自制书的**单条特性**任务：一次只写这一条特性（带上职业资源、职业表与同子职其余特性的名字清单），
+   * 避免把整个子职塞进一个大请求里把模型绕晕。
+   */
+  async function brewFeatureTask(
+    id: string,
+    brew: { subclass: Json[]; subclassFeature: Json[] },
+    feat: Json,
+    extra: string[] = [],
+  ): Promise<Task> {
+    const sc = brew.subclass[0];
+    const cls = String(sc.className);
+    const p = await probe(cls).catch(() => null);
+    const key = `${feat.source}:${feat.className}:${feat.name}:${feat.level}`;
+    const list = brew.subclassFeature.map((f) => `${f.level} 级 ${f.name}`).join('、');
+    return {
+      id, key, name: String(feat.name), kind: 'subclassFeature',
+      where: `${cls} ${feat.level} 级（自制子职：${sc.name}）`,
+      text: `【${feat.level} 级：${feat.name}】\n${flattenEntries(feat.entries)}`,
+      resources: p?.resources ?? {}, classTable: p?.classTable,
+      extra: [
+        ...classExtra(cls),
+        ...(sc.additionalSpells ? ['这个子职的法术表已经写在子职数据里（按等级自动「始终准备」），**不要**再在 grants 里授予那些法术。'] : []),
+        `本子职全部特性：${list}（这次**只写「${feat.level} 级 ${feat.name}」这一条**，不要顺带写别的特性）。`,
+        '这条特性的原文已经显示在卡面上；只写引擎要用的数据（加值、授予、资源池、战斗动作 / 触发），纯描述性的可以不写（输出 `{ "parts": [] }`）。',
+        ...extra,
+      ],
+    };
+  }
+
   /** 静态层能力数据：真的算了的（staticPart）和只是文字的备注（staticNotes）分开 */
   function staticOf(key: string): { staticPart: string[]; staticNotes: string[] } {
     const a = src.abilities[key];
@@ -333,5 +363,5 @@ export function createTaskBuilder(src: TaskSource) {
     throw new Error(`找不到专长 / 可选特性 / 种族 / 子职「${name}」`);
   }
 
-  return { buildTask, homebrewTask, brewTask, ownerView, findClassFeature, findSubclass, spellsOf, staticOf };
+  return { buildTask, homebrewTask, brewTask, brewFeatureTask, ownerView, findClassFeature, findSubclass, spellsOf, staticOf };
 }

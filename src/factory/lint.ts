@@ -136,7 +136,7 @@ export function lintShape(entry: unknown): string[] {
     if (!allowed) { out.push(`${at}：未知节点类型「${String(n.kind)}」（可用：${Object.keys(NODE_KEYS).join(' ')}）`); return; }
     keys(n, ['kind', ...allowed], `${at}（${n.kind}）`);
     if (n.attack !== undefined) keys(n.attack, KEYS.attackInfo, `${at}.attack`);
-    for (const f of ['onHit', 'onMiss', 'onFail', 'onSuccess', 'then', 'else', 'do']) nodes(n[f], `${at}.${f}`);
+    for (const f of ['onHit', 'onMiss', 'onFail', 'onSuccess', 'then', 'else', 'do', 'while']) nodes(n[f], `${at}.${f}`);
     if (n.kind === 'choose') list(n.options, `${at}.options`, (o, a) => { if (keys(o, ['label', 'value', 'do', 'when'], a)) nodes((o as Obj).do, `${a}.do`); });
     if (n.kind === 'modify') list(n.modify, `${at}.modify`, modifyItem);
     if (n.kind === 'applyEffect' && n.inline !== undefined) template(n.inline, `${at}.inline`);

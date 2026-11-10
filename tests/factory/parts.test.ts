@@ -2,11 +2,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkItem, homeRulesOf, houseRulesOf, type LibraryItem } from '../../src/library';
-import type { CharData } from '../../src/sheet';
+import { checkItem, homeRulesOf, houseRulesOf, normalizeBrew, type LibraryItem } from '../../src/library';
+import type { CharData, Json } from '../../src/sheet';
 import { createNodeEnv } from '../../src/sheet/node-env';
 import { hasLocalData } from '../../src/sheet/node-provider';
-import { aiSheetExamplesText, aiSpec, checkParts, partsFromAnswer, smokeSheet, type PartsCheckCtx } from '../../app/lib/ai';
+import { aiSheetExamplesText, aiSpec, checkParts, partsFromAnswer, partsJobForKey, smokeSheet, summarizeWrittenParts, type PartsCheckCtx } from '../../app/lib/ai';
 
 const chars = JSON.parse(readFileSync(resolve(import.meta.dirname, '..', 'fixtures', 'chars.json'), 'utf8')) as Array<{ id: string; char: CharData }>;
 const fighter = () => structuredClone(chars.find((c) => c.id === 'fighter5-plate')!.char);
@@ -68,6 +68,34 @@ describe('AI 双写：答卷检查', () => {
   it('空答卷和 skip 都放行（这条确实没内容写）', () => {
     expect(checkParts({ parts: [] }, base)).toEqual([]);
     expect(checkParts({ skip: '纯叙事' }, base)).toEqual([]);
+  });
+
+  it('automation 错放在 part 顶层要报；前面条声明的资源池后面条能花', () => {
+    const misplaced = { parts: [{ key: base.key, automation: 'partial', sheet: { mods: [{ kind: 'note', note: 'x' }] } }] };
+    expect(checkParts(misplaced, base).join('\n')).toContain('automation 请写在 combat 里面');
+
+    const crossPool = {
+      parts: [
+        { key: 'HB:德鲁伊:精魂图腾:3', sheet: { resources: [{ id: '精魂图腾', name: '精魂图腾', formula: '1', recovery: 'long' }] } },
+        { key: 'HB:德鲁伊:忠诚牧畜:14', combat: { name: '忠诚牧畜', actions: [{ id: 'use', name: '用图腾', activation: 'action', cost: [{ resource: '精魂图腾' }], root: [{ kind: 'note', text: 'x' }] }] } },
+      ],
+    };
+    expect(checkParts(crossPool, { key: 'HB:德鲁伊:精魂图腾:3', resourceIds: [] })).toEqual([]);
+  });
+
+  it('汇总前面写好的特性名字（资源 / 区域 / 效应 / 动作）', () => {
+    const s = summarizeWrittenParts([{
+      key: 'HB:德鲁伊:精魂图腾:3',
+      sheet: { resources: [{ id: '精魂图腾', name: '精魂图腾', formula: '1', recovery: 'long' }] },
+      combat: {
+        actions: [{ id: 'totem', name: '精魂图腾', activation: 'bonus', root: [{ kind: 'zone', name: '精魂图腾', while: [] }] }],
+        effects: { '精魂图腾（熊）': { name: '精魂图腾（熊）' } },
+      },
+    }]);
+    expect(s).toContain('`精魂图腾`');
+    expect(s).toContain('区域 「精魂图腾」');
+    expect(s).toContain('效应 「精魂图腾（熊）」');
+    expect(s).toContain('动作 `totem`');
   });
 });
 
@@ -153,5 +181,32 @@ describe.skipIf(!hasLocalData())('AI 双写：卡面试算', () => {
     await smokeSheet({ env } as never, fighter(), { mods: [{ kind: 'ac', bonus: 5 }] });
     const after = await env.compute(fighter());
     expect(after.ac).toBe(before.ac);
+  });
+
+  it('自制书多条特性时 partsJobForKey 按等级拆成 steps，并把前一步的名字传给后一步', async () => {
+    const env = await createNodeEnv();
+    const brew = normalizeBrew({
+      subclass: [{ name: '牧人结社（自制）', className: '德鲁伊' }],
+      subclassFeature: [
+        { name: '精魂守卫', level: 10, entries: ['在光环内恢复。'] },
+        { name: '精魂图腾', level: 3, entries: ['召唤精魂图腾。'] },
+      ],
+    } as Json, 'HB-STEP');
+    const job = await partsJobForKey({ env } as never, null, { key: 'HB-STEP:德鲁伊:精魂图腾:3', name: '牧人结社', text: '', brew });
+    expect(job.steps?.map((s) => s.label)).toEqual(['3 级 精魂图腾', '10 级 精魂守卫']);
+    const step2 = await job.steps![1].prepare([{
+      key: 'HB-STEP:德鲁伊:精魂图腾:3',
+      sheet: { resources: [{ id: '精魂图腾', name: '精魂图腾', formula: '1', recovery: 'long' }] },
+      combat: { effects: { '精魂图腾（熊）': { name: '精魂图腾（熊）' } } },
+    }]);
+    expect(step2.task).toContain('只写「10 级 精魂守卫」这一条');
+    expect(step2.task).toContain('效应 「精魂图腾（熊）」');
+    // 前一步声明的资源池，后一步的 check 里可以花
+    expect(await step2.check({
+      parts: [{
+        key: 'HB-STEP:德鲁伊:精魂守卫:10',
+        combat: { name: '精魂守卫', actions: [{ id: 'x', name: 'x', activation: 'action', cost: [{ resource: '精魂图腾' }], root: [{ kind: 'note', text: 'x' }] }] },
+      }],
+    })).toEqual([]);
   });
 });

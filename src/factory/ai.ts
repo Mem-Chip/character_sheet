@@ -63,7 +63,7 @@ export interface DatafyInput {
   maxFix?: number;
   /** 按需查资料的工具（createLookup 的产物；只用得到 run——检查由 check 提供） */
   lookup?: Pick<Lookup, 'run'>;
-  /** 最多查几轮（缺省 6，和改稿轮数分开算） */
+  /** 最多查几轮（缺省 12，和改稿轮数分开算） */
   maxLookup?: number;
   onStep?: (msg: string) => void;
   /** 每一轮的实际请求 / 返回（界面上的「看请求 / 返回」用它） */
@@ -130,7 +130,7 @@ export function datafyMessages(input: Pick<DatafyInput, 'spec' | 'examples' | 't
 export async function datafy(input: DatafyInput): Promise<DatafyResult> {
   const msgs = datafyMessages(input);
   const maxFix = input.maxFix ?? 2;
-  const maxLookup = input.maxLookup ?? 6;
+  const maxLookup = input.maxLookup ?? 12;
   const lookup = input.lookup;
   const toolChat = input.chat.tools;
   let useTools = !!lookup && !!toolChat;
@@ -140,6 +140,7 @@ export async function datafy(input: DatafyInput): Promise<DatafyResult> {
   let chats = 0;      // 一共问了几次模型
   let fixes = 0;      // 检查没过、让它改了几次
   let queries = 0;    // 查了几轮资料
+  let selfChecks = 0; // 纯自查（check）次数：前几次不占查资料轮数
   let closed = false; // 已经告诉过它「不能再查了」
   let stale = 0;      // 连续几轮查的全是查过的
   const seen = new Set<string>();
@@ -193,18 +194,25 @@ export async function datafy(input: DatafyInput): Promise<DatafyResult> {
         problems = [...await safeCheck(input.check, answer), '这是查询请求，不是答卷'];
         return done({ answer, problems, raw, rounds: chats });
       }
-      const sig = reqs.map((r) => `${r.tool}:${String(r.q ?? '')}`);
+      const sig = reqs.map((r) => (r.tool === 'check' ? `check:${JSON.stringify(r.draft ?? '')}` : `${r.tool}:${String(r.q ?? '')}`));
       const fresh = sig.filter((s) => !seen.has(s));
       for (const s of sig) seen.add(s);
       stale = fresh.length ? 0 : stale + 1;
-      if (queries >= maxLookup) {
-        closed = true;
-        // 不带 toolCalls 的助手消息：API 要求 tool_calls 后面必须跟 tool 回执，这里干脆只发一条 user
-        say({ role: 'user', content: '查询轮数已经用完了，不能再查了。照速览直接输出答卷（做不到的部分写 skip / manual）。' });
-        continue;
+      const pureCheck = reqs.length > 0 && reqs.every((r) => r.tool === 'check');
+      if (pureCheck && selfChecks < 3) {
+        selfChecks++;
+      } else {
+        if (queries >= maxLookup) {
+          closed = true;
+          // 不带 toolCalls 的助手消息：API 要求 tool_calls 后面必须跟 tool 回执，这里干脆只发一条 user
+          say({ role: 'user', content: '查询轮数已经用完了，不能再查了。照速览直接输出答卷（做不到的部分写 skip / manual）。' });
+          continue;
+        }
+        queries++;
       }
-      queries++;
-      input.onStep?.(`查资料（第 ${queries} 轮）：${sig.map((s) => s.replace(':', ' ')).join('、') || '（空）'}`);
+      const lastLookup = !pureCheck && queries >= maxLookup;
+      const label = sig.map((s) => (s.startsWith('check:') ? 'check' : s.replace(':', ' '))).join('、') || '（空）';
+      input.onStep?.(pureCheck ? `自查草稿（第 ${selfChecks} 次）` : `查资料（第 ${queries}/${maxLookup} 轮）：${label}`);
       if (calls.length) {
         // 函数调用：一条助手消息带全部调用，每个调用各回一条 tool 结果
         const results: string[] = [];
@@ -212,14 +220,16 @@ export async function datafy(input: DatafyInput): Promise<DatafyResult> {
         say({ role: 'assistant', content: raw, toolCalls: calls });
         results.forEach((text, i) => say({ role: 'tool', toolCallId: calls[i].id, content: text }));
         if (stale >= 2) say({ role: 'user', content: '这些你查过了，没有新东西。别再查了，照现在知道的直接写答卷。' });
+        else if (lastLookup) say({ role: 'user', content: '这是最后一次查资料了，下一轮请直接输出最终答卷（不要再查）。' });
       } else {
         const text = await lookup.run(reqs, { check: input.check });
         say({ role: 'assistant', content: raw });
-        say({
-          role: 'user',
-          content: `## 查询结果\n\n${text}\n\n`
-            + (stale >= 2 ? '这些你查过了，没有新东西。别再查了，照现在知道的直接写答卷。\n' : '接着写。要更多细节就再查，够了就输出答卷。\n'),
-        });
+        const hint = stale >= 2
+          ? '这些你查过了，没有新东西。别再查了，照现在知道的直接写答卷。\n'
+          : lastLookup
+            ? '这是最后一次查资料了，下一轮请直接输出最终答卷（不要再查）。\n'
+            : '接着写。要更多细节就再查，够了就输出答卷。\n';
+        say({ role: 'user', content: `## 查询结果\n\n${text}\n\n${hint}` });
       }
       continue;
     }
