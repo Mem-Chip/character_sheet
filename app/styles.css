@@ -90,6 +90,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------------- 外框 ---------------- */
 .app { display: grid; grid-template-rows: 44px 1fr; height: 100%; }
+.app.standalone { grid-template-rows: 1fr; }
 .topbar {
   display: flex; align-items: center; gap: 20px; padding: 0 16px;
   background: var(--panel); border-bottom: 3px double var(--line-2); position: relative; z-index: 30;
@@ -1166,17 +1167,35 @@ polyline.erasing { opacity: .25; }
 .nt-secnav { display: flex; justify-content: space-between; gap: 10px; margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); }
 .nt-secnav .btn { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* 悬停预览 */
+/* 悬停预览与固定浮窗 */
 .nt-preview { position: fixed; z-index: 60; width: min(460px, calc(100vw - 16px)); max-height: min(420px, 70vh); display: flex; flex-direction: column; box-shadow: var(--shadow-lg); }
-.nt-preview > header { display: flex; align-items: center; gap: 4px; padding: 5px 8px 5px 12px; border-bottom: 1px solid var(--line); font-family: var(--font-display); font-size: 13.5px; }
+.nt-preview.pinned { border-color: var(--accent-line); }
+.nt-preview > header { display: flex; align-items: center; gap: 4px; padding: 5px 8px 5px 12px; border-bottom: 1px solid var(--line); font-family: var(--font-display); font-size: 13.5px; user-select: none; }
 .nt-preview > header .spacer { flex: 1; }
 .nt-preview-body { overflow: auto; padding: 6px 14px 12px; font-size: 13.5px; line-height: 1.7; }
 .nt-preview-body h1 { font-size: 18px; margin: 4px 0 6px; padding-bottom: 4px; }
 .nt-preview-body h2 { font-size: 15.5px; margin: 12px 0 4px; }
 .nt-preview-body h3 { font-size: 14.5px; margin: 10px 0 4px; }
 
+/* 战斗页备团抽屉 */
+.nt-drawer { max-width: calc(100vw - 16px); display: flex; flex-direction: column; overflow: hidden; }
+.nt-drawer.hud { position: absolute; top: calc(var(--g) * 2 + var(--top)); right: var(--g); bottom: var(--g); z-index: 25; }
+.nt-drawer.fixed { position: fixed; top: 52px; right: 8px; bottom: 8px; z-index: 35; box-shadow: var(--shadow-lg); border-color: var(--line-2); }
+.nt-resizer { position: absolute; top: 0; bottom: 0; left: 0; width: 6px; cursor: ew-resize; z-index: 5; }
+.nt-resizer:hover, .nt-resizer:active { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.nt-center.compact { flex: 1; min-height: 0; position: relative; background: var(--panel); }
+.nt-center.compact:focus { outline: none; }
+.nt-center.compact .nt-body { padding: 14px 16px 40px; }
+.nt-center.compact .nt-tabs-hint { display: none; }
+.nt-compact-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 10px; border-bottom: 1px solid var(--line); background: var(--panel-2); flex: none; }
+.nt-tree-wrap { position: relative; min-width: 0; }
+.nt-tree-wrap > button { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.nt-tree-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; width: min(320px, calc(100vw - 24px)); max-height: 65vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow-lg); }
+.nt-searchbtn.compact { margin: 0; flex: 1; min-width: 72px; height: 24px; font-size: 12px; }
+.nt-welcome.compact { margin: 24px auto; padding: 0 16px; }
+
 /* Ctrl+K */
-.nt-search-wrap { place-items: start center; padding-top: 10vh; }
+.nt-search-wrap { place-items: start center; padding-top: 10vh; z-index: 10050; }
 .nt-search { width: min(680px, 100%); display: flex; flex-direction: column; max-height: 72vh; }
 .nt-search > input { height: 44px; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 0 16px; font-size: 16px; outline: none; }
 .nt-search-list { overflow: auto; flex: 1; padding: 4px 0; }

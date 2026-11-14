@@ -21,6 +21,8 @@ export interface VaultInfo {
   autoLink: boolean;
   /** 打开资料夹时先显示的文件 */
   home?: string;
+  /** 绑定的战役 id（纯本地，进这个战役的遭遇时默认打开它） */
+  campaignId?: string;
 }
 
 /** 一个标签页里的位置：哪个文件、哪个标题；focus = 只看这一节 */
@@ -45,10 +47,11 @@ const DB = 'dnd2024-notes';
 let dbp: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {
   dbp ??= new Promise((ok, bad) => {
-    const r = indexedDB.open(DB, 1);
+    const r = indexedDB.open(DB, 2);
     r.onupgradeneeded = () => {
-      r.result.createObjectStore('vaults', { keyPath: 'id' });
-      r.result.createObjectStore('files');
+      const d = r.result;
+      if (!d.objectStoreNames.contains('vaults')) d.createObjectStore('vaults', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('files')) d.createObjectStore('files');
     };
     r.onsuccess = () => ok(r.result);
     r.onerror = () => bad(r.error);
@@ -103,18 +106,29 @@ export function fileUrl(path: string): string | null {
 function freeUrls() { for (const u of urls.values()) URL.revokeObjectURL(u); urls.clear(); }
 
 let started = false;
-/** 第一次进页面时读出资料夹列表、打开上次那个 */
-export async function initNotes(): Promise<void> {
+let openSeq = 0;
+/** 第一次进页面时读出资料夹列表、打开上次那个（或绑到指定战役的） */
+export async function initNotes(preferredCampaignId?: string): Promise<void> {
   if (started) return;
   started = true;
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.current) {
+        void refreshVault(state.current, { silent: true });
+      }
+    });
+  }
   try {
     const vaults = await idb<VaultInfo[]>('vaults', 'readonly', (s) => s.getAll());
     vaults.sort((a, b) => b.importedAt - a.importedAt);
     let cur: string | null = null;
     try { cur = localStorage.getItem(CUR_KEY); } catch { /* 无 */ }
-    set({ vaults, ready: true });
-    const pick = vaults.find((v) => v.id === cur) ?? vaults[0];
+    set({ vaults });
+    const pick = (preferredCampaignId ? vaults.find((v) => v.campaignId === preferredCampaignId) : undefined)
+      ?? vaults.find((v) => v.id === cur)
+      ?? vaults[0];
     if (pick) await openVault(pick.id);
+    set({ ready: true });
   } catch (e) {
     set({ ready: true, error: '浏览器不让用本地存储（隐私模式？）：' + (e as Error).message });
   }
@@ -123,10 +137,12 @@ export async function initNotes(): Promise<void> {
 export async function openVault(id: string): Promise<void> {
   const info = state.vaults.find((v) => v.id === id);
   if (!info) return;
+  const seq = ++openSeq;
   const files = (await idb<NoteFile[] | undefined>('files', 'readonly', (s) => s.get(id))) ?? [];
+  if (seq !== openSeq) return;
   freeUrls();
   try { localStorage.setItem(CUR_KEY, id); } catch { /* 无 */ }
-  const view = loadView(id);
+  const view = state.current === id ? { ...state.view } : loadView(id);
   const vault = buildVault(files, { autoTypes: info.autoLink ? undefined : [] });
   // 文件没了（刷新后删掉、改名）的位置丢掉；整个标签都没了就关掉
   view.tabs = view.tabs.map((t) => {
@@ -155,10 +171,11 @@ async function saveVault(info: VaultInfo, files: NoteFile[]): Promise<void> {
   await openVault(info.id);
 }
 
-export async function updateVault(id: string, patch: Partial<Pick<VaultInfo, 'name' | 'autoLink' | 'home'>>): Promise<void> {
+export async function updateVault(id: string, patch: Partial<Pick<VaultInfo, 'name' | 'autoLink' | 'home' | 'campaignId'>>): Promise<void> {
   const info = state.vaults.find((v) => v.id === id);
   if (!info) return;
   const next = { ...info, ...patch };
+  if ('campaignId' in patch && !next.campaignId) delete next.campaignId;
   await idb('vaults', 'readwrite', (s) => s.put(next));
   set({ vaults: state.vaults.map((v) => (v.id === id ? next : v)) });
   if ('autoLink' in patch && state.current === id) {
@@ -231,7 +248,7 @@ async function finish(name: string, read: Read, handle?: FileSystemDirectoryHand
   return `${existing ? '刷新' : '导入'}了 ${read.files.length} 个文件` + (read.skipped ? `，跳过 ${read.skipped} 个（格式不认识或超过 5 MB）` : '');
 }
 
-async function run(label: string, fn: () => Promise<string>): Promise<string | null> {
+async function run(label: string, fn: () => Promise<string | null>): Promise<string | null> {
   set({ busy: label, error: '' });
   try { return await fn(); }
   catch (e) {
@@ -297,17 +314,32 @@ export function importDrop(dt: DataTransfer): Promise<string | null> {
   });
 }
 
-/** 刷新关联的文件夹：要用户点一下（浏览器要授权），只重读改过的文件 */
-export function refreshVault(id: string): Promise<string | null> {
-  return run('正在刷新…', async () => {
+/** 刷新关联的文件夹：silent 时只在已授权下静默比对，没授权不弹窗，文件没变就不动 */
+export function refreshVault(id: string, opts?: { silent?: boolean }): Promise<string | null> {
+  const silent = !!opts?.silent;
+  const doRefresh = async (): Promise<string | null> => {
     const info = state.vaults.find((v) => v.id === id);
     const h = info?.handle;
-    if (!info || !h) throw new Error('这个资料夹是一次性导入的，要更新就重新导入');
+    if (!info || !h) {
+      if (silent) return null;
+      throw new Error('这个资料夹是一次性导入的，要更新就重新导入');
+    }
     const ph = h as FileSystemDirectoryHandle & { queryPermission?(o: object): Promise<string>; requestPermission?(o: object): Promise<string> };
-    if ((await ph.queryPermission?.({ mode: 'read' })) !== 'granted' && (await ph.requestPermission?.({ mode: 'read' })) !== 'granted') throw new Error('没拿到读这个文件夹的权限');
+    const granted = (await ph.queryPermission?.({ mode: 'read' })) === 'granted';
+    if (!granted) {
+      if (silent) return null;
+      if ((await ph.requestPermission?.({ mode: 'read' })) !== 'granted') throw new Error('没拿到读这个文件夹的权限');
+    }
     const old = state.current === id ? state.vault?.files : new Map(((await idb<NoteFile[] | undefined>('files', 'readonly', (s) => s.get(id))) ?? []).map((f) => [f.path, f]));
-    return finish(info.name, await readAll(await walkHandle(h), old), h, info);
-  });
+    const read = await readAll(await walkHandle(h), old);
+    if (silent && old && read.files.length === old.size && read.files.every((f) => f === old.get(f.path))) return null;
+    return finish(info.name, read, h, info);
+  };
+  if (silent) {
+    if (state.busy) return Promise.resolve(null);
+    return doRefresh().catch(() => null);
+  }
+  return run('正在刷新…', doRefresh);
 }
 
 // ---------------- 标签页 ----------------

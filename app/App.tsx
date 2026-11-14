@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { AccountButton } from './components/Account';
 import { SettingsButton } from './components/Settings';
 import { TermLayer, setTermEngine } from './components/Term';
@@ -13,6 +14,34 @@ import { useEngine } from './lib/useSheet';
 const NAV: Array<[Page, string]> = [['library', '卡片库'], ['data', '资料库'], ['sheet', '人物卡'], ['combat', '战斗'], ['campaigns', '战役'], ['notes', '备团']];
 
 export function App() {
+  const standaloneNotes = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('notes') === '1';
+  return standaloneNotes ? <StandaloneNotes /> : <MainApp />;
+}
+
+/** 独立备团窗口（/?notes=1，双屏用）：无顶栏、不等规则数据、跟主窗口同步主题配色 */
+function StandaloneNotes() {
+  useEffect(() => {
+    document.title = '备团资料 · DnD 2024';
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'dnd2024-engine:theme' && (e.newValue === 'light' || e.newValue === 'dark')) {
+        document.documentElement.dataset.theme = e.newValue;
+      } else if (e.key === 'dnd2024-engine:palette' && e.newValue) {
+        document.documentElement.dataset.palette = e.newValue;
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+  return (
+    <div className="app standalone">
+      <main className="main">
+        <NotesPage standalone />
+      </main>
+    </div>
+  );
+}
+
+function MainApp() {
   const app = useApp();
   const { engine, error } = useEngine();
   if (engine) setTermEngine(engine);

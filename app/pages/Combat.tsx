@@ -25,6 +25,9 @@ import { Roster } from './combat/Roster';
 import { MusicBar } from './combat/Music';
 import { Tag } from '../components/ui';
 import { loadMonsters } from '../lib/library';
+import { initNotes, openLoc, openVault, useNotes } from '../lib/notes';
+import { NotesPanel } from './Notes';
+import { NotesPreviewLayer, clearHoverNote } from './notes/Preview';
 
 type Drawer = null | 'roster' | 'detail';
 
@@ -47,6 +50,23 @@ export function CombatPage({ engine }: { engine: Engine }) {
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [logOpen, setLogOpen] = useState(() => { try { return localStorage.getItem('dnd2024-engine:dock:log') !== '0'; } catch { return true; } });
   const [hotOpen, setHotOpen] = useState(() => { try { return localStorage.getItem('dnd2024-engine:dock:hot') !== '0'; } catch { return true; } });
+  const notes = useNotes();
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [notesWidth, setNotesWidth] = useState(() => {
+    try { const w = Number(localStorage.getItem('dnd2024-notes:drawer-width')); return Number.isFinite(w) && w >= 280 ? w : 440; } catch { return 440; }
+  });
+  // 初始化备团资料，进绑了资料夹的战役遭遇时默认切换到那个资料夹
+  useEffect(() => { void initNotes(ui.remote?.campaignId); }, []);
+  const boundRef = useRef<string | null>(null);
+  useEffect(() => {
+    const r = ui.remote;
+    if (!r?.campaignId || !notes.ready) return;
+    const key = `${r.id}:${r.campaignId}`;
+    if (boundRef.current === key) return;
+    boundRef.current = key;
+    const match = notes.vaults.find((v) => v.campaignId === r.campaignId);
+    if (match && notes.current !== match.id) void openVault(match.id);
+  }, [ui.remote?.id, ui.remote?.campaignId, notes.ready, notes.vaults, notes.current]);
   // session 为空就（重新）初始化 —— 开发时热更新会把 combat.ts 的模块状态清掉
   useEffect(() => { if (!ui.session) initCombat(engine); }, [engine, ui.session]);
   // 一进战斗页就把 3D 骰子的分块拉下来：失败能早点在控制台看到，别等到第一次掷骰才发现
@@ -54,7 +74,9 @@ export function CombatPage({ engine }: { engine: Engine }) {
   // Esc：在选目标就取消选目标，否则取消选中的人和标的目标
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (document.querySelector('.nt-preview:not(.pinned), .nt-search-wrap')) return;
+      if (e.target instanceof Element && e.target.closest('.nt-drawer, .nt-preview, .nt-search-wrap')) return;
       if (uiRef.current.aim) { combat.aimCancel(); return; }
       if (uiRef.current.replay !== null) { combat.setReplay(null); return; }
       combat.select(null);
@@ -178,6 +200,38 @@ export function CombatPage({ engine }: { engine: Engine }) {
     {ui.toast && <div className={'toast ' + ui.toast.tone} role="status">{ui.toast.text}</div>}
   </>;
 
+  const startNotesResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const sx = e.clientX, sw = notesWidth;
+    let cur = sw;
+    const onMove = (ev: PointerEvent) => {
+      const max = Math.max(320, window.innerWidth - 60);
+      cur = Math.max(280, Math.min(max, sw + (sx - ev.clientX)));
+      setNotesWidth(cur);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      try { localStorage.setItem('dnd2024-notes:drawer-width', String(cur)); } catch { /* 无所谓 */ }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const notesDrawer = notesOpen && (
+    <div className={'nt-drawer ' + (battle ? 'hud' : 'panel fixed')} style={{ width: notesWidth }}>
+      <div className="nt-resizer" onPointerDown={startNotesResize} title="拖动调整宽度" />
+      <NotesPanel compact active={notesOpen} onClose={() => setNotesOpen(false)} />
+    </div>
+  );
+  const notesPreviews = (
+    <NotesPreviewLayer
+      vault={notes.vault}
+      vaultId={notes.current}
+      onOpen={(t, newTab) => { clearHoverNote(); openLoc({ path: t.path, heading: t.heading?.id }, newTab); setNotesOpen(true); }}
+    />
+  );
+
   if (battle) {
     const toggleLog = () => { setLogOpen(!logOpen); try { localStorage.setItem('dnd2024-engine:dock:log', logOpen ? '0' : '1'); } catch { /* 无所谓 */ } };
     const toggleHot = () => { setHotOpen(!hotOpen); try { localStorage.setItem('dnd2024-engine:dock:hot', hotOpen ? '0' : '1'); } catch { /* 无所谓 */ } };
@@ -206,6 +260,7 @@ export function CombatPage({ engine }: { engine: Engine }) {
           {!remote!.connected && <Tag tone="warn">重连中</Tag>}
           <MusicBar dm={dm} />
           <button className={'btn sm' + (drawer === 'roster' ? ' on' : '')} onClick={() => setDrawer(drawer === 'roster' ? null : 'roster')}>参与者</button>
+          <button className={'btn sm' + (notesOpen ? ' on' : '')} onClick={() => setNotesOpen((v) => !v)}>备团</button>
         </div>
 
         {drawer && (
@@ -228,11 +283,14 @@ export function CombatPage({ engine }: { engine: Engine }) {
           ? <div className="hud hud-log"><Log s={fullS} name={name} onCollapse={toggleLog} /></div>
           : <button className="btn sm hud-log-open" onClick={toggleLog}>日志 · {fullS.transactions.length}</button>}
 
+        {notesDrawer}
+
         <div className="hud hud-hot">
           <Hotbar s={s} ui={ui} engine={engine} name={name} onDetail={() => setDrawer(drawer === 'detail' ? null : 'detail')} turnButton={turnButton} collapsed={!hotShown} onToggle={toggleHot} />
         </div>
         <div className="hud-prompt">{prompts}</div>
         {dialogs}
+        {notesPreviews}
         <DiceCaption />
         <TokenMenu s={s} ui={ui} engine={engine} name={name} />
       </div>
@@ -264,6 +322,7 @@ export function CombatPage({ engine }: { engine: Engine }) {
         )}
         {inCombat && dm && <button className="btn" onClick={() => { if (confirm('结束战斗？')) combat.dispatch({ type: 'endCombat' }); }}>结束战斗</button>}
         {remote && <button className="btn" onClick={() => setShowMap(true)}>地图布局</button>}
+        <button className={'btn' + (notesOpen ? ' on' : '')} onClick={() => setNotesOpen((v) => !v)}>备团</button>
         <button className="btn" onClick={() => setDlg('settings')}>{dm ? '设置' : '我的骰子'}</button>
         {dm && <button className="btn ghost danger" onClick={confirmReset}>{remote ? '清空' : '新遭遇'}</button>}
         {remote
@@ -275,8 +334,10 @@ export function CombatPage({ engine }: { engine: Engine }) {
         <Actor s={s} ui={ui} engine={engine} name={name} />
         <Log s={fullS} name={name} />
       </div>
+      {notesDrawer}
       {prompts}
       {dialogs}
+      {notesPreviews}
       <DiceCaption />
       <TokenMenu s={s} ui={ui} engine={engine} name={name} />
     </div>

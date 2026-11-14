@@ -1,51 +1,80 @@
 /**
- * 「备团」页：DM 的本地备团资料（一个 Markdown 文件夹）在这里看。
+ * 「备团」页与备团面板：DM 的本地备团资料（一个 Markdown 文件夹）在这里看。
  *
- * 左边：资料夹（导入 / 刷新 / 设置）、收藏、最近、目录树；中间：标签页 + 正文；右边：本页大纲。
- * 资料只存在这台电脑的浏览器里，不上传；面板只读，改内容回文件夹改，改完点「刷新」。
+ * - NotesPage：完整三栏（左栏资料夹 + 目录树、中间标签页 + 正文、右栏本页大纲）。
+ * - NotesPanel（compact）：战斗页右侧抽屉用的紧凑版（标签页、正文、搜索、目录收进下拉框）。
+ * - 资料只存在这台电脑的浏览器里，不上传；面板只读，改内容回文件夹改，改完点「刷新」（关联文件夹回到页面时也会自动比对刷新）。
  *
  * 快捷键：Ctrl+K 搜索；Alt+← / Alt+→ 后退前进；「只看这一节」时 ← / → 翻同级的上一节 / 下一节。
- * 链接：点击在当前标签里跳，Ctrl+点击 / 中键在新标签打开，鼠标停一会儿出预览。
+ * 抽屉模式下快捷键只在焦点在抽屉里时生效，不抢战斗页的方向键。
+ * 链接：点击在当前标签里跳，Ctrl+点击 / 中键在新标签打开，鼠标停一会儿出预览，预览开着按 Ctrl 固定成浮窗。
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { baseName, buildTree, findHeading, isImage, isPdf, sectionTokens, siblings, type Doc, type Heading, type Target, type TreeNode } from '../../src/notes';
 import { Markdown, headingDomId, type MdCtx } from '../components/Markdown';
 import { Dialog, Field } from '../components/ui';
+import { api, type Campaign } from '../lib/api';
+import { useSync } from '../lib/sync';
 import {
   activeTab, canLinkFolder, closeTab, fileUrl, goHistory, importDrop, importFileList, initNotes, linkFolder, locOf, openLoc, openVault,
   refreshVault, removeVault, replaceLoc, selectTab, togglePin, toggleStar, updateVault, useNotes, type Loc, type VaultInfo,
 } from '../lib/notes';
-import { Preview, type PreviewAt } from './notes/Preview';
+import { clearHoverNote, hoverNote, NotesPreviewLayer } from './notes/Preview';
 import { SearchBox } from './notes/Search';
 
 const typing = (e: KeyboardEvent) => {
   const el = e.target as HTMLElement | null;
-  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 };
 
-export function NotesPage() {
+/** 弹出成单独窗口（双屏用） */
+export function openNotesWindow(): void {
+  const u = new URL(window.location.href);
+  u.search = '?notes=1';
+  u.hash = '';
+  window.open(u.href, 'dnd2024-notes', 'width=1100,height=800,resizable=yes');
+}
+
+export interface NotesPanelProps {
+  compact?: boolean;
+  standalone?: boolean;
+  /** 抽屉里用：打开时自动聚焦，关掉时不响应快捷键 */
+  active?: boolean;
+  onClose?: () => void;
+}
+
+function useNotesUi({ compact = false, active = true }: { compact?: boolean; active?: boolean }) {
   const n = useNotes();
   const [searching, setSearching] = useState(false);
   const [settings, setSettings] = useState<VaultInfo | null>(null);
   const [msg, setMsg] = useState('');
   const [drag, setDrag] = useState(false);
-  const [preview, setPreview] = useState<PreviewAt | null>(null);
-  const timers = useRef<{ show?: ReturnType<typeof setTimeout>; hide?: ReturnType<typeof setTimeout> }>({});
   const fileInput = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
 
   useEffect(() => { void initNotes(); }, []);
+
+  // 抽屉打开时自动聚焦，打开就能按 Ctrl+K 搜
+  useEffect(() => {
+    if (compact && active) panelRef.current?.focus({ preventScroll: true });
+  }, [compact, active]);
 
   const tab = n.view.tabs.find((t) => t.id === n.view.active);
   const loc = tab ? locOf(tab) : undefined;
   const v = n.vault;
   const doc = loc && v ? v.docs.get(loc.path) : undefined;
   const tree = useMemo(() => (v ? buildTree([...v.files.keys()]) : null), [v]);
+  const info = n.vaults.find((x) => x.id === n.current);
 
   useEffect(() => {
+    if (!active) return;
     const on = (e: KeyboardEvent) => {
+      if (compact) {
+        const el = document.activeElement;
+        if (!panelRef.current || !el || !panelRef.current.contains(el)) return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (v) setSearching(true); return; }
       if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); goHistory(e.key === 'ArrowLeft' ? -1 : 1); return; }
-      if (e.key === 'Escape') setPreview(null);
       if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = activeTab();
       const l = t && locOf(t);
@@ -59,18 +88,10 @@ export function NotesPage() {
     };
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
-  }, [v, n.vault]);
+  }, [v, n.vault, compact, active]);
 
   const say = (p: Promise<string | null>) => { void p.then((m) => { if (m) { setMsg(m); setTimeout(() => setMsg(''), 6000); } }); };
-
-  const open = (t: Target, newTab: boolean) => { setPreview(null); openLoc({ path: t.path, heading: t.heading?.id }, newTab); };
-  const hover = (t: Target | null, el: HTMLElement | null) => {
-    clearTimeout(timers.current.show);
-    if (!t || !el) { clearTimeout(timers.current.hide); timers.current.hide = setTimeout(() => setPreview(null), 250); return; }
-    clearTimeout(timers.current.hide);
-    const box = el.getBoundingClientRect();
-    timers.current.show = setTimeout(() => setPreview({ t, box }), 350);
-  };
+  const open = (t: Target, newTab: boolean) => { clearHoverNote(); openLoc({ path: t.path, heading: t.heading?.id }, newTab); };
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -78,20 +99,43 @@ export function NotesPage() {
     if (e.dataTransfer.items.length) say(importDrop(e.dataTransfer));
   };
 
-  const info = n.vaults.find((x) => x.id === n.current);
+  const dragProps = {
+    onDragOver: (e: DragEvent) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDrag(true); } },
+    onDragLeave: (e: DragEvent) => { if (e.currentTarget === e.target) setDrag(false); },
+    onDrop,
+  };
+
+  const fileInputEl = (
+    <input
+      ref={fileInput} type="file" hidden multiple
+      {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+      onChange={(e) => { if (e.target.files?.length) say(importFileList(e.target.files)); e.target.value = ''; }}
+    />
+  );
+
+  const modals = (
+    <>
+      {drag && <div className="nt-drop">松开鼠标，导入这个文件夹</div>}
+      {searching && v && <SearchBox vault={v} recent={n.view.recent} onOpen={(l, nt) => openLoc(l, nt)} onClose={() => setSearching(false)} />}
+      {settings && <VaultSettings info={settings} files={v ? [...v.docs.keys()] : []} onClose={() => setSettings(null)} />}
+    </>
+  );
+
+  return {
+    n, v, info, tab, loc, doc, tree, msg, drag, fileInput, panelRef,
+    searching, setSearching, setSettings, say, open, dragProps, fileInputEl, modals,
+  };
+}
+
+type NotesUi = ReturnType<typeof useNotesUi>;
+
+export function NotesPage({ standalone = false }: { standalone?: boolean }) {
+  const ui = useNotesUi({ active: true });
+  const { n, v, info, loc, doc, tree, msg, fileInput, setSearching, setSettings, say, open, dragProps, fileInputEl, modals } = ui;
 
   return (
-    <div
-      className={'notes' + (drag ? ' dragging' : '')}
-      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDrag(true); } }}
-      onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false); }}
-      onDrop={onDrop}
-    >
-      <input
-        ref={fileInput} type="file" hidden multiple
-        {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
-        onChange={(e) => { if (e.target.files?.length) say(importFileList(e.target.files)); e.target.value = ''; }}
-      />
+    <div className={'notes' + (ui.drag ? ' dragging' : '')} {...dragProps}>
+      {fileInputEl}
       <aside className="nt-side">
         <div className="nt-vault">
           {n.vaults.length > 0 && (
@@ -105,6 +149,7 @@ export function NotesPage() {
           {info?.handle && <button className="btn sm" disabled={!!n.busy} title="重新读一遍关联的文件夹（只读改过的文件）" onClick={() => say(refreshVault(info.id))}>刷新</button>}
           {canLinkFolder() && <button className="btn sm" disabled={!!n.busy} title="选一个文件夹，浏览器会记住它，之后点「刷新」就能更新" onClick={() => say(linkFolder())}>关联文件夹…</button>}
           <button className="btn sm" disabled={!!n.busy} title="一次性导入：之后文件夹改了要重新导入" onClick={() => fileInput.current?.click()}>导入文件夹…</button>
+          {!standalone && <button className="btn sm" title="弹出成单独窗口（双屏用）" onClick={openNotesWindow}>独立窗口</button>}
         </div>
         {(n.busy || msg || n.error) && <div className={'small ' + (n.error ? 'dangerline' : 'muted')} style={{ padding: '0 10px 6px' }}>{n.busy || n.error || msg}</div>}
         {v && (
@@ -120,62 +165,155 @@ export function NotesPage() {
         )}
       </aside>
 
-      <section className="nt-center">
-        {!n.ready ? <div className="empty">正在读取…</div>
-          : !v ? <Welcome onPick={() => fileInput.current?.click()} onLink={canLinkFolder() ? () => say(linkFolder()) : undefined} />
-            : (
-              <>
-                <Tabs />
-                {tab && loc ? <DocPane key={tab.id} loc={loc} doc={doc} canBack={tab.pos > 0} canFwd={tab.pos < tab.stack.length - 1} starred={n.view.starred.includes(loc.path)}
-                  ctx={doc ? { vault: v, doc, open, hover, url: fileUrl } : null} />
-                  : <div className="empty">左边点一个文件，或者按 Ctrl+K 搜。</div>}
-              </>
-            )}
+      <section ref={ui.panelRef} className="nt-center">
+        <NotesCenter ui={ui} />
       </section>
 
       <aside className="nt-outline">
         {doc && loc && <Outline doc={doc} loc={loc} />}
       </aside>
 
-      {drag && <div className="nt-drop">松开鼠标，导入这个文件夹</div>}
-      {searching && v && <SearchBox vault={v} recent={n.view.recent} onOpen={(l, nt) => openLoc(l, nt)} onClose={() => setSearching(false)} />}
-      {preview && v && (
-        <Preview at={preview} vault={v} onOpen={open}
-          onEnter={() => clearTimeout(timers.current.hide)} onLeave={() => hover(null, null)} />
-      )}
-      {settings && <VaultSettings info={settings} files={v ? [...v.docs.keys()] : []} onClose={() => setSettings(null)} />}
+      {modals}
+      <NotesPreviewLayer vault={v} vaultId={n.current} onOpen={open} />
     </div>
   );
 }
 
-function Welcome({ onPick, onLink }: { onPick: () => void; onLink?: () => void }) {
+/** 抽屉 / 独立面板用的备团视图（不含左栏和右栏大纲；compact 模式把目录树收进下拉框） */
+export function NotesPanel({ compact = false, standalone = false, active = true, onClose }: NotesPanelProps) {
+  const ui = useNotesUi({ compact, active });
   return (
-    <div className="nt-welcome">
+    <section
+      ref={ui.panelRef}
+      tabIndex={compact ? -1 : undefined}
+      className={'nt-center' + (compact ? ' compact' : '') + (ui.drag ? ' dragging' : '')}
+      {...ui.dragProps}
+    >
+      {ui.fileInputEl}
+      {compact && <CompactBar ui={ui} standalone={standalone} onClose={onClose} />}
+      {(ui.n.busy || ui.msg || ui.n.error) && compact && (
+        <div className={'small ' + (ui.n.error ? 'dangerline' : 'muted')} style={{ padding: '4px 10px', borderBottom: '1px solid var(--line)' }}>
+          {ui.n.busy || ui.n.error || ui.msg}
+        </div>
+      )}
+      <NotesCenter ui={ui} compact={compact} />
+      {ui.modals}
+    </section>
+  );
+}
+
+function CompactBar({ ui, standalone, onClose }: { ui: NotesUi; standalone?: boolean; onClose?: () => void }) {
+  const { n, v, info, loc, tree, fileInput, setSearching, setSettings, say } = ui;
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false); } };
+    window.addEventListener('mousedown', off);
+    window.addEventListener('keydown', esc);
+    return () => { window.removeEventListener('mousedown', off); window.removeEventListener('keydown', esc); };
+  }, [open]);
+
+  return (
+    <div className="nt-compact-bar">
+      <div className="nt-tree-wrap" ref={wrap}>
+        <button className={'btn sm' + (open ? ' on' : '')} onClick={() => setOpen((x) => !x)} aria-expanded={open} title="浏览目录与切换资料夹">
+          ▾ {info?.name ?? '目录'}
+        </button>
+        {open && (
+          <div className="nt-tree-pop panel">
+            <div className="nt-vault">
+              {n.vaults.length > 0 && (
+                <select value={n.current ?? ''} onChange={(e) => void openVault(e.target.value)} aria-label="资料夹">
+                  {n.vaults.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              )}
+              {info && <button className="btn ghost sm" onClick={() => { setOpen(false); setSettings(info); }}>设置</button>}
+            </div>
+            <div className="nt-actions">
+              {info?.handle && <button className="btn sm" disabled={!!n.busy} onClick={() => say(refreshVault(info.id))}>刷新</button>}
+              {canLinkFolder() && <button className="btn sm" disabled={!!n.busy} onClick={() => say(linkFolder())}>关联…</button>}
+              <button className="btn sm" disabled={!!n.busy} onClick={() => fileInput.current?.click()}>导入…</button>
+            </div>
+            {v && (
+              <div className="nt-side-scroll">
+                {n.view.starred.length > 0 && <SideList title="收藏" paths={n.view.starred.filter((p) => v.files.has(p))} v={v} cur={loc?.path} onPick={() => setOpen(false)} />}
+                {n.view.recent.length > 0 && <SideList title="最近打开" paths={n.view.recent.filter((p) => v.files.has(p)).slice(0, 6)} v={v} cur={loc?.path} onPick={() => setOpen(false)} />}
+                <div className="nt-side-h">全部文件 <span className="muted">（{v.files.size}）</span></div>
+                {tree && <Tree root={tree} cur={loc?.path} v={v} onPick={() => setOpen(false)} />}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      {v && (
+        <button className="nt-searchbtn compact" onClick={() => setSearching(true)}>
+          <span>搜索…</span><kbd>Ctrl K</kbd>
+        </button>
+      )}
+      {info?.handle && <button className="btn ghost sm" disabled={!!n.busy} title="刷新关联的文件夹" onClick={() => say(refreshVault(info.id))}>刷新</button>}
+      {!standalone && <button className="btn ghost sm" title="弹出成单独窗口（双屏用）" onClick={openNotesWindow}>弹出</button>}
+      {onClose && <button className="btn ghost sm" onClick={onClose}>收起</button>}
+    </div>
+  );
+}
+
+function NotesCenter({ ui, compact = false }: { ui: NotesUi; compact?: boolean }) {
+  const { n, v, tab, loc, doc, fileInput, say, open } = ui;
+  if (!n.ready) return <div className="empty">正在读取…</div>;
+  if (!v) return <Welcome compact={compact} onPick={() => fileInput.current?.click()} onLink={canLinkFolder() ? () => say(linkFolder()) : undefined} />;
+  return (
+    <>
+      <Tabs />
+      {tab && loc ? (
+        <DocPane
+          key={tab.id} loc={loc} doc={doc}
+          canBack={tab.pos > 0} canFwd={tab.pos < tab.stack.length - 1}
+          starred={n.view.starred.includes(loc.path)}
+          ctx={doc ? { vault: v, doc, open, hover: hoverNote, url: fileUrl } : null}
+        />
+      ) : (
+        <div className="empty">{compact ? '点左上角目录选一个文件，或者按 Ctrl+K 搜。' : '左边点一个文件，或者按 Ctrl+K 搜。'}</div>
+      )}
+    </>
+  );
+}
+
+function Welcome({ compact, onPick, onLink }: { compact?: boolean; onPick: () => void; onLink?: () => void }) {
+  return (
+    <div className={'nt-welcome' + (compact ? ' compact' : '')}>
       <h2 className="serif">备团资料</h2>
       <p>把你电脑上放备团资料的文件夹（Markdown 文件，Obsidian 库也行）导进来，在这里看：目录、搜索、标签页、链接预览。</p>
-      <ul className="muted">
-        <li>资料只存在这台电脑的浏览器里，<b>不会上传</b>；换电脑要重新导入。</li>
-        <li>面板只读，不会改你的文件。改了文件回来点「刷新」（关联文件夹才有）或重新导入。</li>
-        <li>认 <code>[[文件名]]</code>、<code>[[文件名#标题]]</code>、普通 Markdown 链接，以及写成 <code>`路径.md`</code> 的引用。</li>
-        <li>点开头的文件夹（<code>.git</code>、<code>.obsidian</code>）不导入；单个文件超过 5 MB 跳过。</li>
-      </ul>
+      {!compact && (
+        <ul className="muted">
+          <li>资料只存在这台电脑的浏览器里，<b>不会上传</b>；换电脑要重新导入。</li>
+          <li>面板只读，不会改你的文件。改了文件回来点「刷新」（关联文件夹才有）或重新导入。</li>
+          <li>认 <code>[[文件名]]</code>、<code>[[文件名#标题]]</code>、普通 Markdown 链接，以及写成 <code>`路径.md`</code> 的引用。</li>
+          <li>点开头的文件夹（<code>.git</code>、<code>.obsidian</code>）不导入；单个文件超过 5 MB 跳过。</li>
+        </ul>
+      )}
       <div className="row" style={{ gap: 8, justifyContent: 'center' }}>
         {onLink && <button className="btn primary" onClick={onLink}>关联文件夹…</button>}
         <button className={'btn' + (onLink ? '' : ' primary')} onClick={onPick}>导入文件夹…</button>
       </div>
-      <p className="muted small">也可以直接把文件夹拖到这个页面上。{onLink ? '「关联」会记住文件夹，之后一键刷新；「导入」是一次性的。' : '这个浏览器不支持关联文件夹（Chrome / Edge 支持），改了文件要重新导入。'}</p>
+      <p className="muted small">也可以直接把文件夹拖进来。{onLink ? '「关联」会记住文件夹，之后一键刷新；「导入」是一次性的。' : '这个浏览器不支持关联文件夹（Chrome / Edge 支持），改了文件要重新导入。'}</p>
     </div>
   );
 }
 
-function SideList({ title, paths, v, cur }: { title: string; paths: string[]; v: NonNullable<ReturnType<typeof useNotes>['vault']>; cur?: string }) {
+function SideList({ title, paths, v, cur, onPick }: {
+  title: string; paths: string[]; v: NonNullable<ReturnType<typeof useNotes>['vault']>; cur?: string; onPick?: () => void;
+}) {
   if (!paths.length) return null;
   return (
     <>
       <div className="nt-side-h">{title}</div>
       {paths.map((p) => (
         <button key={p} className={'nt-file' + (p === cur ? ' cur' : '')} title={p}
-          onClick={(e) => openLoc({ path: p }, e.ctrlKey || e.metaKey)} onAuxClick={(e) => { if (e.button === 1) openLoc({ path: p }, true); }}>
+          onClick={(e) => { openLoc({ path: p }, e.ctrlKey || e.metaKey); onPick?.(); }}
+          onAuxClick={(e) => { if (e.button === 1) { openLoc({ path: p }, true); onPick?.(); } }}>
           {v.docs.get(p)?.title ?? baseName(p)}
         </button>
       ))}
@@ -183,7 +321,9 @@ function SideList({ title, paths, v, cur }: { title: string; paths: string[]; v:
   );
 }
 
-function Tree({ root, cur, v }: { root: TreeNode; cur?: string; v: NonNullable<ReturnType<typeof useNotes>['vault']> }) {
+function Tree({ root, cur, v, onPick }: {
+  root: TreeNode; cur?: string; v: NonNullable<ReturnType<typeof useNotes>['vault']>; onPick?: () => void;
+}) {
   const [shut, setShut] = useState<Set<string>>(() => new Set());
   // 当前文件所在的目录总是展开
   useEffect(() => {
@@ -205,7 +345,8 @@ function Tree({ root, cur, v }: { root: TreeNode; cur?: string; v: NonNullable<R
     const kind = v.docs.has(node.path) ? '' : isImage(node.path) ? ' img' : ' other';
     return (
       <button key={node.path} className={'nt-file' + kind + (node.path === cur ? ' cur' : '')} style={{ paddingLeft: 20 + depth * 12 }} title={node.path}
-        onClick={(e) => openLoc({ path: node.path }, e.ctrlKey || e.metaKey)} onAuxClick={(e) => { if (e.button === 1) openLoc({ path: node.path }, true); }}>
+        onClick={(e) => { openLoc({ path: node.path }, e.ctrlKey || e.metaKey); onPick?.(); }}
+        onAuxClick={(e) => { if (e.button === 1) { openLoc({ path: node.path }, true); onPick?.(); } }}>
         {node.name.replace(/\.(md|markdown)$/i, '')}
       </button>
     );
@@ -327,11 +468,32 @@ function Outline({ doc, loc }: { doc: Doc; loc: Loc }) {
 }
 
 function VaultSettings({ info, files, onClose }: { info: VaultInfo; files: string[]; onClose: () => void }) {
+  const sync = useSync();
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [name, setName] = useState(info.name);
   const [home, setHome] = useState(info.home ?? '');
+  const [campaignId, setCampaignId] = useState(info.campaignId ?? '');
   const [auto, setAuto] = useState(info.autoLink);
   const [sure, setSure] = useState(false);
-  const save = async () => { await updateVault(info.id, { name: name.trim() || info.name, home: home || undefined, autoLink: auto }); onClose(); };
+
+  useEffect(() => {
+    if (!sync.user) { setCampaigns([]); return; }
+    let alive = true;
+    api<{ campaigns: Campaign[] }>('GET', 'campaigns')
+      .then((r) => { if (alive) setCampaigns(r.campaigns ?? []); }, () => { if (alive) setCampaigns([]); });
+    return () => { alive = false; };
+  }, [sync.user]);
+
+  const save = async () => {
+    await updateVault(info.id, {
+      name: name.trim() || info.name,
+      home: home || undefined,
+      autoLink: auto,
+      campaignId: campaignId || undefined,
+    });
+    onClose();
+  };
+
   return (
     <Dialog title="资料夹设置" onClose={onClose} footer={<>
       <button className="btn danger" onClick={() => { if (!sure) { setSure(true); return; } void removeVault(info.id).then(onClose); }}>{sure ? '确定从浏览器里移除？' : '从浏览器里移除'}</button>
@@ -346,6 +508,18 @@ function VaultSettings({ info, files, onClose }: { info: VaultInfo; files: strin
           {files.map((p) => <option key={p} value={p}>{p}</option>)}
         </select>
       </Field>
+      <Field label="绑到战役（进这个战役的遭遇时默认打开它；只存在本机）">
+        <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>
+          <option value="">不绑定</option>
+          {campaignId && !campaigns.some((c) => c.id === campaignId) && (
+            <option value={campaignId}>已绑定的战役（{campaignId}）</option>
+          )}
+          {campaigns.map((c) => (
+            <option key={c.id} value={c.id}>{c.name}{c.role === 'dm' ? '' : '（玩家）'}</option>
+          ))}
+        </select>
+      </Field>
+      {!sync.user && <div className="muted small">登录后可选你加入的战役。</div>}
       <label className="row" style={{ gap: 6 }}>
         <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
         正文里出现人物、地点的名字时自动加链接（看文件头的 <code>type: 人物</code> / <code>地点</code>，和 <code>aliases</code>）
