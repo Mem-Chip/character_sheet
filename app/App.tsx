@@ -1,17 +1,21 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { AccountButton } from './components/Account';
 import { SettingsButton } from './components/Settings';
 import { TermLayer, setTermEngine } from './components/Term';
+import { openLoc, useNotes } from './lib/notes';
+import { actions, useApp, type Page } from './lib/store';
+import { useEngine } from './lib/useSheet';
 import { CampaignsPage } from './pages/Campaigns';
 import { CombatPage } from './pages/Combat';
 import { DataPanel } from './pages/DataPanel';
 import { Library } from './pages/Library';
-import { NotesPage } from './pages/Notes';
+import { NotesPage, NotesPanel } from './pages/Notes';
+import { NotesPreviewLayer, clearHoverNote } from './pages/notes/Preview';
 import { SheetPage } from './pages/Sheet';
-import { actions, useApp, type Page } from './lib/store';
-import { useEngine } from './lib/useSheet';
 
 const NAV: Array<[Page, string]> = [['library', '卡片库'], ['data', '资料库'], ['sheet', '人物卡'], ['combat', '战斗'], ['campaigns', '战役'], ['notes', '备团']];
+const SPLIT_KEY = 'dnd2024-engine:split';
+const SPLIT_RATIO_KEY = 'dnd2024-engine:split-ratio';
 
 export function App() {
   const standaloneNotes = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('notes') === '1';
@@ -44,32 +48,142 @@ function StandaloneNotes() {
 function MainApp() {
   const app = useApp();
   const { engine, error } = useEngine();
+  const notes = useNotes();
   if (engine) setTermEngine(engine);
+
+  const [split, setSplitState] = useState(() => {
+    try { return localStorage.getItem(SPLIT_KEY) === '1'; } catch { return false; }
+  });
+  const [splitRatio, setSplitRatio] = useState(() => {
+    try {
+      const r = Number(localStorage.getItem(SPLIT_RATIO_KEY));
+      return Number.isFinite(r) && r >= 0.2 && r <= 0.8 ? r : 0.5;
+    } catch { return 0.5; }
+  });
+  const [dragging, setDragging] = useState(false);
+  const splitRef = useRef<HTMLDivElement>(null);
+  const lastMain = useRef<Exclude<Page, 'notes'>>(app.page === 'notes' ? 'sheet' : app.page);
+  if (app.page !== 'notes') lastMain.current = app.page;
+
+  const setSplit = (on: boolean) => {
+    setSplitState(on);
+    try { localStorage.setItem(SPLIT_KEY, on ? '1' : '0'); } catch { /* 无所谓 */ }
+  };
+
+  // 分屏模式下左半边不能也是「备团」
+  useEffect(() => {
+    if (split && app.page === 'notes') actions.go(lastMain.current);
+  }, [split, app.page]);
+
+  const toggleSplit = () => {
+    if (!split && app.page === 'notes') actions.go(lastMain.current);
+    setSplit(!split);
+  };
+
+  const navClick = (k: Page) => {
+    if (k === 'notes' && split) setSplit(false);
+    actions.go(k);
+  };
+
+  const startSplitDrag = (e: ReactPointerEvent) => {
+    e.preventDefault();
+    const wrap = splitRef.current;
+    if (!wrap) return;
+    const rect = wrap.getBoundingClientRect();
+    const vertical = window.innerWidth <= 720;
+    setDragging(true);
+    let cur = splitRatio;
+    const onMove = (ev: PointerEvent) => {
+      const total = vertical ? rect.height : rect.width;
+      if (total <= 0) return;
+      const minPx = Math.min(vertical ? 180 : 280, total * 0.25);
+      const pos = vertical ? ev.clientY - rect.top : ev.clientX - rect.left;
+      cur = Math.max(minPx, Math.min(total - minPx, pos)) / total;
+      setSplitRatio(cur);
+    };
+    const onUp = () => {
+      setDragging(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      try { localStorage.setItem(SPLIT_RATIO_KEY, cur.toFixed(4)); } catch { /* 无所谓 */ }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const resetSplit = () => {
+    setSplitRatio(0.5);
+    try { localStorage.setItem(SPLIT_RATIO_KEY, '0.5'); } catch { /* 无所谓 */ }
+  };
+
+  const activePage = split && app.page === 'notes' ? lastMain.current : app.page;
+  const pageContent = activePage === 'notes'
+    ? <NotesPage />
+    : error ? <div className="page dangerline">规则数据装载失败：{error}</div>
+      : !engine ? <div className="page empty">正在装载规则数据…</div>
+        : activePage === 'library' ? <Library />
+          : activePage === 'data' ? <DataPanel engine={engine} />
+            : activePage === 'sheet' ? <SheetPage engine={engine} />
+              : activePage === 'campaigns' ? <CampaignsPage />
+                : <CombatPage engine={engine} inSplit={split} />;
+
   return (
     <div className="app">
       <header className="topbar">
         <div className="brand">DnD 2024<small>人物卡 · 战斗</small></div>
         <nav className="nav">
           {NAV.map(([k, label]) => (
-            <button key={k} aria-current={app.page === k ? 'page' : undefined} onClick={() => actions.go(k)}>{label}</button>
+            <button key={k} aria-current={app.page === k ? 'page' : undefined} onClick={() => navClick(k)}>{label}</button>
           ))}
         </nav>
         <div className="spacer" />
+        <button
+          className={'btn sm' + (split ? ' on' : '')}
+          onClick={toggleSplit}
+          title="左右分屏：左边看人物卡 / 战斗，右边常驻备团资料，中间可拖动调节"
+        >
+          分屏
+        </button>
         {engine?.problems.length ? <span className="warnline" title={engine.problems.join('\n')}>数据有 {engine.problems.length} 处问题</span> : null}
         <SettingsButton />
         <AccountButton />
       </header>
-      <main className="main">
-        {/* 备团页不用规则数据，不等它装载 */}
-        {app.page === 'notes' ? <NotesPage />
-          : error ? <div className="page dangerline">规则数据装载失败：{error}</div>
-          : !engine ? <div className="page empty">正在装载规则数据…</div>
-            : app.page === 'library' ? <Library />
-              : app.page === 'data' ? <DataPanel engine={engine} />
-                : app.page === 'sheet' ? <SheetPage engine={engine} />
-                  : app.page === 'campaigns' ? <CampaignsPage />
-                    : <CombatPage engine={engine} />}
-      </main>
+
+      {split ? (
+        <div
+          ref={splitRef}
+          className={'split-wrap' + (dragging ? ' dragging' : '')}
+          style={{ '--split': `${(splitRatio * 100).toFixed(2)}%` } as CSSProperties}
+        >
+          <main className="main split-left">
+            {pageContent}
+          </main>
+          <div
+            className="split-handle"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="拖动调整分屏比例（双击恢复均分）"
+            title="拖动调整左右比例（双击恢复 50%）"
+            onPointerDown={startSplitDrag}
+            onDoubleClick={resetSplit}
+          />
+          <aside className="split-right" aria-label="备团分屏">
+            <NotesPanel compact active autoFocus={false} onClose={() => setSplit(false)} />
+          </aside>
+        </div>
+      ) : (
+        <main className="main">
+          {pageContent}
+        </main>
+      )}
+
+      {split && (
+        <NotesPreviewLayer
+          vault={notes.vault}
+          vaultId={notes.current}
+          onOpen={(t, newTab) => { clearHoverNote(); openLoc({ path: t.path, heading: t.heading?.id }, newTab); }}
+        />
+      )}
       <TermLayer />
     </div>
   );

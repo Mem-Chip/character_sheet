@@ -38,12 +38,14 @@ export function openNotesWindow(): void {
 export interface NotesPanelProps {
   compact?: boolean;
   standalone?: boolean;
-  /** 抽屉里用：打开时自动聚焦，关掉时不响应快捷键 */
+  /** 抽屉或分屏里用：false 时不响应快捷键 */
   active?: boolean;
+  /** 面板变成可见时是否自动聚焦（抽屉打开时默认 true；分屏时 false 免得抢左半边焦点） */
+  autoFocus?: boolean;
   onClose?: () => void;
 }
 
-function useNotesUi({ compact = false, active = true }: { compact?: boolean; active?: boolean }) {
+function useNotesUi({ compact = false, active = true, autoFocus = compact && active }: { compact?: boolean; active?: boolean; autoFocus?: boolean }) {
   const n = useNotes();
   const [searching, setSearching] = useState(false);
   const [settings, setSettings] = useState<VaultInfo | null>(null);
@@ -56,8 +58,8 @@ function useNotesUi({ compact = false, active = true }: { compact?: boolean; act
 
   // 抽屉打开时自动聚焦，打开就能按 Ctrl+K 搜
   useEffect(() => {
-    if (compact && active) panelRef.current?.focus({ preventScroll: true });
-  }, [compact, active]);
+    if (compact && active && autoFocus) panelRef.current?.focus({ preventScroll: true });
+  }, [compact, active, autoFocus]);
 
   const tab = n.view.tabs.find((t) => t.id === n.view.active);
   const loc = tab ? locOf(tab) : undefined;
@@ -180,8 +182,8 @@ export function NotesPage({ standalone = false }: { standalone?: boolean }) {
 }
 
 /** 抽屉 / 独立面板用的备团视图（不含左栏和右栏大纲；compact 模式把目录树收进下拉框） */
-export function NotesPanel({ compact = false, standalone = false, active = true, onClose }: NotesPanelProps) {
-  const ui = useNotesUi({ compact, active });
+export function NotesPanel({ compact = false, standalone = false, active = true, autoFocus, onClose }: NotesPanelProps) {
+  const ui = useNotesUi({ compact, active, autoFocus });
   return (
     <section
       ref={ui.panelRef}

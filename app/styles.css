@@ -1217,3 +1217,34 @@ polyline.erasing { opacity: .25; }
   .nt-body { padding: 14px 14px 40px; }
   .nt-tabs-hint, .nt-hit-path { display: none; }
 }
+
+/* ---------------- 网站分屏（左：人物卡 / 战斗等，右：备团） ---------------- */
+.split-wrap { display: grid; grid-template-columns: calc(var(--split, 50%) - 3px) 6px minmax(0, 1fr); min-height: 0; height: 100%; overflow: hidden; }
+.split-wrap.dragging { user-select: none; }
+.split-wrap.dragging iframe { pointer-events: none; }
+.split-left { min-width: 0; min-height: 0; overflow: auto; }
+.split-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--panel); }
+.split-handle { position: relative; background: var(--panel-2); border-left: 1px solid var(--line); border-right: 1px solid var(--line); cursor: col-resize; touch-action: none; transition: background .12s; }
+.split-handle::after { content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 2px; height: 34px; border-radius: 1px; background: var(--line-2); }
+.split-handle:hover, .split-wrap.dragging .split-handle { background: var(--accent-bg); }
+.split-handle:hover::after, .split-wrap.dragging .split-handle::after { background: var(--accent); }
+
+/* 分屏时左半边宽度减半，人物卡 / 战斗列表自动收成两栏 */
+.split-left .sheet-grid { grid-template-columns: minmax(220px, 260px) minmax(0, 1fr); }
+.split-left .sheet-grid > :last-child { grid-column: 1 / -1; }
+.split-left .combat-grid { grid-template-columns: minmax(220px, 260px) minmax(0, 1fr); }
+.split-left .combat-grid > :last-child { grid-column: 1 / -1; }
+.split-left .battle { --log: 260px; --drawer: 280px; }
+.split-left .hotbar { grid-template-columns: 200px minmax(0, 1fr) auto; }
+@media (max-width: 1180px) {
+  .split-left .sheet-grid, .split-left .combat-grid { grid-template-columns: minmax(0, 1fr); }
+  .split-left .battle { --log: 0px; }
+  .split-left .battle .hud-log { display: none; }
+  .split-left .hotbar { grid-template-columns: minmax(0, 1fr) auto; }
+  .split-left .hot-status { display: none; }
+}
+@media (max-width: 720px) {
+  .split-wrap { grid-template-columns: minmax(0, 1fr); grid-template-rows: calc(var(--split, 50%) - 3px) 6px minmax(0, 1fr); }
+  .split-handle { border-left: 0; border-right: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); cursor: row-resize; }
+  .split-handle::after { width: 34px; height: 2px; }
+}

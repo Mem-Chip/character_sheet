@@ -33,7 +33,7 @@ type Drawer = null | 'roster' | 'detail';
 
 const LOCAL_KEY = 'dnd2024-engine:localEncounter';
 
-export function CombatPage({ engine }: { engine: Engine }) {
+export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSplit?: boolean }) {
   const ui = useCombat();
   const uiRef = useRef(ui);
   uiRef.current = ui;
@@ -76,7 +76,7 @@ export function CombatPage({ engine }: { engine: Engine }) {
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (document.querySelector('.nt-preview:not(.pinned), .nt-search-wrap')) return;
-      if (e.target instanceof Element && e.target.closest('.nt-drawer, .nt-preview, .nt-search-wrap')) return;
+      if (e.target instanceof Element && e.target.closest('.nt-drawer, .nt-preview, .nt-search-wrap, .split-right')) return;
       if (uiRef.current.aim) { combat.aimCancel(); return; }
       if (uiRef.current.replay !== null) { combat.setReplay(null); return; }
       combat.select(null);
@@ -218,13 +218,13 @@ export function CombatPage({ engine }: { engine: Engine }) {
     window.addEventListener('pointerup', onUp);
   };
 
-  const notesDrawer = notesOpen && (
+  const notesDrawer = !inSplit && notesOpen && (
     <div className={'nt-drawer ' + (battle ? 'hud' : 'panel fixed')} style={{ width: notesWidth }}>
       <div className="nt-resizer" onPointerDown={startNotesResize} title="拖动调整宽度" />
       <NotesPanel compact active={notesOpen} onClose={() => setNotesOpen(false)} />
     </div>
   );
-  const notesPreviews = (
+  const notesPreviews = !inSplit && (
     <NotesPreviewLayer
       vault={notes.vault}
       vaultId={notes.current}
@@ -260,7 +260,7 @@ export function CombatPage({ engine }: { engine: Engine }) {
           {!remote!.connected && <Tag tone="warn">重连中</Tag>}
           <MusicBar dm={dm} />
           <button className={'btn sm' + (drawer === 'roster' ? ' on' : '')} onClick={() => setDrawer(drawer === 'roster' ? null : 'roster')}>参与者</button>
-          <button className={'btn sm' + (notesOpen ? ' on' : '')} onClick={() => setNotesOpen((v) => !v)}>备团</button>
+          {!inSplit && <button className={'btn sm' + (notesOpen ? ' on' : '')} onClick={() => setNotesOpen((v) => !v)}>备团</button>}
         </div>
 
         {drawer && (
@@ -322,7 +322,7 @@ export function CombatPage({ engine }: { engine: Engine }) {
         )}
         {inCombat && dm && <button className="btn" onClick={() => { if (confirm('结束战斗？')) combat.dispatch({ type: 'endCombat' }); }}>结束战斗</button>}
         {remote && <button className="btn" onClick={() => setShowMap(true)}>地图布局</button>}
-        <button className={'btn' + (notesOpen ? ' on' : '')} onClick={() => setNotesOpen((v) => !v)}>备团</button>
+        {!inSplit && <button className={'btn' + (notesOpen ? ' on' : '')} onClick={() => setNotesOpen((v) => !v)}>备团</button>}
         <button className="btn" onClick={() => setDlg('settings')}>{dm ? '设置' : '我的骰子'}</button>
         {dm && <button className="btn ghost danger" onClick={confirmReset}>{remote ? '清空' : '新遭遇'}</button>}
         {remote

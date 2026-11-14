@@ -5,9 +5,9 @@
 
 ## 刚做完、待实战检验（用的时候留意，出问题记下来）
 
-- **备团页（DM 面板第一、二步）**（顶栏「备团」/ 独立窗口 `?notes=1` / 战斗页「备团」抽屉，`app/pages/Notes.tsx`、`app/lib/notes.ts`、`app/pages/notes/`、`app/pages/Combat.tsx`、`src/notes/`、`tests/notes/`）：把本地 Markdown 文件夹导进浏览器（IndexedDB，不上传）看：
+- **备团页（DM 面板第一、二步 + 网站分屏）**（顶栏「备团」/ 顶栏「分屏」/ 独立窗口 `?notes=1` / 战斗页「备团」抽屉，`app/App.tsx`、`app/pages/Notes.tsx`、`app/lib/notes.ts`、`app/pages/notes/`、`app/pages/Combat.tsx`、`src/notes/`、`tests/notes/`）：把本地 Markdown 文件夹导进浏览器（IndexedDB，不上传）看：
   目录树、标签页（双击置顶）、Ctrl+K 搜索、右边大纲、「只看这一节」+ ← → 翻同级、`[[双链]]` / 相对链接 / `` `路径.md` `` 都能点、悬停预览（按 Ctrl 固定成可拖动浮窗，可开多个）、
-  人物 / 地点名自动链接（看文件头 `type`、`aliases`）、`> [!note]` 说明框、`[建议]` 小标签；战斗页右侧可拖宽度抽屉（目录收进下拉框，不抢地图方向键）、弹出成独立窗口（双屏）、资料夹绑到战役、回到页面时静默比对刷新。范本是 `claude_campaign_gemini`（它的 `方法/格式约定.md`）。
+  人物 / 地点名自动链接（看文件头 `type`、`aliases`）、`> [!note]` 说明框、`[建议]` 小标签；战斗页右侧可拖宽度抽屉（目录收进下拉框，不抢地图方向键）、顶栏「分屏」左右分屏（左看人物卡 / 战斗等、右常驻备团，中间拖动 / 双击均分）、弹出成独立窗口（双屏）、资料夹绑到战役、回到页面时静默比对刷新。范本是 `claude_campaign_gemini`（它的 `方法/格式约定.md`）。
   **没实际点过的**：「关联文件夹」「刷新」和回到页面自动刷新（`showDirectoryPicker` / `queryPermission` 要真人选文件夹）、进战役遭遇自动切到绑定的资料夹（需后端登录 + 战役）、把文件夹拖进页面、PDF 显示。
 
 - 动作实例第一期（`tests/combat/action-instance.test.ts`，COMBAT-DESIGN §16.11）：`action.*`、豁免结果窗口、`mark` / `runBranch` / `refund`、

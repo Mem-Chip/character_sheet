@@ -126,7 +126,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   useEffect(() => {
     const del = (e: KeyboardEvent) => {
       if (e.key !== 'Delete' || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
-      if (e.target instanceof Element && e.target.closest('.nt-drawer, .nt-preview')) return;
+      if (e.target instanceof Element && e.target.closest('.nt-drawer, .nt-preview, .split-right')) return;
       const sh = selShapeRef.current;
       if (sh) {
         setSelShape(null);
@@ -153,8 +153,8 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       if (!d || e.ctrlKey || e.altKey || e.metaKey) return;
       const el = e.target;
       if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable)) return;
-      // 焦点在备团抽屉 / 固定预览里时，方向键留给备团面板（翻节 / 滚动），不走棋子
-      if (el instanceof Element && el.closest('.nt-drawer, .nt-preview')) return;
+      // 焦点在备团抽屉 / 分屏 / 固定预览里时，方向键留给备团面板（翻节 / 滚动），不走棋子
+      if (el instanceof Element && el.closest('.nt-drawer, .nt-preview, .split-right')) return;
       // 开着对话框（弹窗里的单选、下拉也用方向键）时不走
       if (!selRef.current || document.querySelector('.overlay')) return;
       e.preventDefault();
