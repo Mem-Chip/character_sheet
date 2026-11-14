@@ -55,8 +55,40 @@
   在哪：`data/rules-2024.json`（状态）、`src/combat/space.ts`（移动）。（审查报告里「状态语义」这一类 18 条）
 - **跨轮记住选择 / 数据**：比如「第一次用时选元素，之后每轮沿用」，现在只能每轮重新问一次。先看看 `effect.state` / `vars` 够不够用。
   在哪：`src/combat/types.ts`（`applyEffect` 的 `state`）、`src/combat/exec.ts`、`src/combat/effects.ts`。
+- **死掉的怪不该进战斗**：开始战斗 / 掷先攻时，已经死亡的参与者照样被排进先攻。
+  在哪：`src/combat/session.ts`（`startCombat`、掷先攻）、`app/pages/combat/Initiative.tsx`、`Roster.tsx`。
+- **升级后主动问子职**：升到 3 级时子职要自己去右边「待决定」的小框里找；专长是主动问的，子职也该在升级流程里直接问。
+  在哪：`app/pages/SheetLevelUp.tsx`（`confirm` 之后那一步）。
+- **英雄激励进人物卡**：战斗数据有 `XPHB:rule:英雄激励`（花掉重骰），但人物卡上没有这一格，「获得 / 持有」没地方记
+  （AI 数据里都写「由人手动记录」）。要：卡面上一个开关 / 资源、带进战斗、战斗里用掉写回卡、别人能给（鼓舞之曲、重整姿态）。
+  在哪：`src/sheet/pipeline.ts`、`app/pages/SheetView.tsx`、`src/bridge/from-sheet.ts`（进战斗、`syncLiveToChar`）。
+- **掷先攻时触发银光锐语，上下文提示窗显示得很怪**：决定弹窗上方那块「发生了什么」的预览（`previewLines`），在先攻检定的 d20 窗口里内容不对。
+  银光锐语不在仓库数据里（在账户资料库 / 线上），要先在本地造一条同样时机的触发器复现。
+  在哪：`app/pages/combat/Dialogs.tsx`（`previewLines`）、`src/combat/triggers.ts`（`rollText` 的先攻分支）。
+- **反应里再选人**（银光锐语「给某某一个优势」那种）：引擎有 `chooseTargets` 节点，反应的效果树里能用；
+  但银光锐语那条数据不在仓库里，没确认它用没用上、弹窗顺不顺。先拿线上那条数据实际跑一遍再说。
+- **共享音乐自动重连**：现在断了只能 DM 停掉再重新共享、玩家刷新。要：连接断开自动重连，加一个「重新连接」按钮兜底。
+  在哪：`app/lib/music.ts`、`app/pages/combat/Music.tsx`。
+- **清掉人物卡上没人用的老字段**（移植原项目时带过来的）：`blankCharacter()` 里这些字段全代码没有任何读写 ——
+  `xp`、`abilityMode`、`backgroundBonusDraft`、`featChoices`、`customItems`、`extraAsi`、`packs`、`sheetNotes`；`subclassArchive` 只在一句注释里提到。
+  清的时候注意：原项目导出的卡还要能读（多出来的字段忽略就行）、`tests/fixtures/chars.json` 和快照里有这些字段、线上已有的卡不用迁移（读的时候丢掉即可）。
+  在哪：`src/sheet/character.ts`（`blankCharacter`）、`app/lib/store.ts`（读卡 / 导入）。
 
 ## 中的
+
+- **棋子自由移动**（像 Foundry 那样）：棋子能停在任意位置，不强制吸附格子。现在位置是格子坐标（`tokens[id] = { x, y }` 整数），
+  距离、触及、区域、困难地形都按格子算，改成自由坐标牵涉面大；可以先做成遭遇的一个开关（吸附 / 自由），自由时距离按中心点连线算。
+  在哪：`app/pages/combat/MapView.tsx`、`src/combat/space.ts`、`server/encounters.ts`（`token` 动作、`undoMoves`）。
+- **地图工具栏重新设计**：现在是想到一个加一个（移动 / 测距 / 形状 / 画笔 / 橡皮 / 迷雾 + 适应 / 底图），要从头理一遍交互。
+  已知的一条：「擦掉我画的 / 全部擦掉」在画笔的条上，应该在橡皮那边（或反过来，统一就行）。动手前先出几个方案给用户挑。
+  在哪：`app/pages/combat/MapView.tsx`（`map-rail`、各工具的 `map-bar`）。
+- **动作栏重新设计**：底部动作栏也是一点点搭起来的，要从头设计（连同上面「战斗视图里的特殊资源」那条一起）。动手前先出方案给用户挑。
+  在哪：`app/pages/combat/Hotbar.tsx`、`Manage.tsx`、`app/lib/hotres.ts`。
+- **日志整理**：① 明骰 / 暗骰的上色不直观；② 聊天、`/` 指令和游戏事件登记的先后有时会乱，聊天插不到对的位置 —— 可以给每条加时间戳按时间排
+  （和游戏无关的条目能不能拖动，待定）；③ 颜色编码：攻击 / 法术 / 特性这些动作类型分清楚，伤害按类型上色。
+  在哪：`app/pages/combat/Log.tsx`、`app/lib/events.ts`（`describe` 的 `tone`）、`server/encounters.ts`（聊天怎么进记录）。
+- **房规系统重新梳理**：现在的操作流程不直观（卡上的家规、账户资料库、挂到战役、遭遇里「更新本团规则」几处各管一段）。
+  先从需求分析起：谁在什么时候想改什么、改完在哪生效，再定交互。在哪：[LIBRARY.md](LIBRARY.md)、`app/pages/SheetData.tsx`、`DataPanel.tsx`、`CampaignHub.tsx`。
 
 - **按动作实例 / 菜单选择重写数据**（引擎都有了，COMBAT-DESIGN §16.11；已经重写的样板：偷袭 + 诡诈打击、维持生命、横扫攻击、
   强效 / 转化 / 孪生 / 谨慎 / 升阶法术、强力戏法、强效塑能、强力施法，都在 `data/dyn/features.json`）：
@@ -121,5 +153,7 @@
 ## 大块，暂时不做
 
 - **光照与视线**：躲藏、隐形、黑暗术、掩护（半掩护 / 四分之三掩护）的自动判断。要光照和障碍物。（审查报告里 44 条卡在这）
+  用户想要的是基础光照：墙、门、窗，和视线 / 遮蔽 / 战争迷雾一起做（迷雾现在全靠 DM 手刷）；还要想好怎么和下面的多层地图合在一起。
+- **多层地图**：一楼 / 二楼分层战斗（立体的地图），实现方式还没定。和光照、视线一起考虑。
 - **传送**：要在地图上点目的地（新的决定类型）。现在传送只在日志里提示，手动拖棋子。（审查报告里 41 条）
 - **三维**：飞行、悬浮、攀爬、游泳速度，高度，坠落伤害。决定不做。（审查报告里「飞行 / 悬浮 / 游泳 / 攀爬速度」34 条 +「三维高度」5 条）
