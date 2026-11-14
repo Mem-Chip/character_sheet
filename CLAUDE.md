@@ -70,6 +70,7 @@ worktree 里没有 git 忽略的东西，要自己补：
 | `tests/` | `expr`、`combat`（黄金场景、房规、区域…）、`sheet`（快照对比、战役）、`bridge`（集成、物品、怪物）、`factory` |
 
 设计文档（要改核心机制时再读）：
+[DM-NOTES.md](DM-NOTES.md)（备团页交接说明），
 [COMBAT-DESIGN.md](COMBAT-DESIGN.md)（战斗引擎，§十六是实现时的修订）、
 [SERVER-DESIGN.md](SERVER-DESIGN.md)（账户、战役、服务器遭遇）、
 [LIBRARY.md](LIBRARY.md)（账户资料库 + 数据面板 + AI 双写 + 全 5etools 搜索，取代 DATA-HUB.md 第一～三节）、
