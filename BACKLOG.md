@@ -5,6 +5,11 @@
 
 ## 刚做完、待实战检验（用的时候留意，出问题记下来）
 
+- **备团页（DM 面板第一步）**（顶栏「备团」，`app/pages/Notes.tsx`、`app/lib/notes.ts`、`src/notes/`、`tests/notes/`）：把本地 Markdown 文件夹导进浏览器（IndexedDB，不上传）看：
+  目录树、标签页（双击置顶）、Ctrl+K 搜索、右边大纲、「只看这一节」+ ← → 翻同级、`[[双链]]` / 相对链接 / `` `路径.md` `` 都能点、悬停预览、
+  人物 / 地点名自动链接（看文件头 `type`、`aliases`）、`> [!note]` 说明框、`[建议]` 小标签。范本是 `claude_campaign_gemini`（它的 `方法/格式约定.md`）。
+  **没实际点过的**：「关联文件夹」「刷新」（showDirectoryPicker 要真人选文件夹）、把文件夹拖进页面、PDF 显示；导入只用脚本喂过文件。
+
 - 动作实例第一期（`tests/combat/action-instance.test.ts`，COMBAT-DESIGN §16.11）：`action.*`、豁免结果窗口、`mark` / `runBranch` / `refund`、
   非攻击伤害的修正（写了 `on.spell` 的）。强力戏法、强效塑能、德鲁伊 / 牧师强力施法改成了不问人。区域每次生效也压实例（区域伤害算法术伤害，记号跨回合记在区域上，`tests/combat/zone-instance.test.ts`）。
 
@@ -54,6 +59,9 @@
   要启动的物品（飞翼之靴、飞翼斗篷、药水…）不再算常驻速度 —— 是按原文猜的（`src/sheet/pipeline.ts` 的 `needsUse`），猜错了在那里改。
 
 ## 小的（一个 worktree 一两天能做完）
+
+- **备团页第二步**：战斗页顶栏「备团」抽屉（同一个面板，右侧滑出）、弹出成单独窗口（双屏用）、资料夹绑到某个战役（战役遭遇默认打开它）、
+  关联文件夹回到页面时自动比对刷新（现在要点「刷新」）、预览窗按 Ctrl 固定成浮窗（照 `app/components/Term.tsx`）。在哪：`app/pages/Notes.tsx`、`app/lib/notes.ts`、`app/pages/Combat.tsx`。
 
 - **战斗视图里的特殊资源**：「详情」抽屉的「资源」表能记术法点、气这类次数池，但底部动作栏里看不到，用起来不方便。待确认要怎么改（先问用户）。
   在哪：`app/pages/combat/Hotbar.tsx`、`app/lib/hotres.ts`。

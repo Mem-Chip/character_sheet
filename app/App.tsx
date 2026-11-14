@@ -5,11 +5,12 @@ import { CampaignsPage } from './pages/Campaigns';
 import { CombatPage } from './pages/Combat';
 import { DataPanel } from './pages/DataPanel';
 import { Library } from './pages/Library';
+import { NotesPage } from './pages/Notes';
 import { SheetPage } from './pages/Sheet';
 import { actions, useApp, type Page } from './lib/store';
 import { useEngine } from './lib/useSheet';
 
-const NAV: Array<[Page, string]> = [['library', '卡片库'], ['data', '资料库'], ['sheet', '人物卡'], ['combat', '战斗'], ['campaigns', '战役']];
+const NAV: Array<[Page, string]> = [['library', '卡片库'], ['data', '资料库'], ['sheet', '人物卡'], ['combat', '战斗'], ['campaigns', '战役'], ['notes', '备团']];
 
 export function App() {
   const app = useApp();
@@ -30,7 +31,9 @@ export function App() {
         <AccountButton />
       </header>
       <main className="main">
-        {error ? <div className="page dangerline">规则数据装载失败：{error}</div>
+        {/* 备团页不用规则数据，不等它装载 */}
+        {app.page === 'notes' ? <NotesPage />
+          : error ? <div className="page dangerline">规则数据装载失败：{error}</div>
           : !engine ? <div className="page empty">正在装载规则数据…</div>
             : app.page === 'library' ? <Library />
               : app.page === 'data' ? <DataPanel engine={engine} />

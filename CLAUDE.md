@@ -59,6 +59,7 @@ worktree 里没有 git 忽略的东西，要自己补：
 | `src/bridge/` | 人物卡 → 战斗参与者（`from-sheet.ts`），战斗结果写回卡；怪物数据块 → 参与者（`from-monster.ts`、`from-text-monster.ts`）；规则数据文件清单（`rule-files.ts`） |
 | `src/factory/` | 数据化工厂：说明书（`spec.ts`，从代码生成）、拼任务（`build.ts`）、检查（`lint.ts`）、试算（`smoke.ts`）、AI 循环（`ai.ts`）。浏览器和 Node 共用 |
 | `src/library/` | 账户资料库（[LIBRARY.md](LIBRARY.md)）：条目形状 `types.ts`、结构检查 `check.ts`、条目 → 卡面 / 战斗两层规则 `rules.ts`。浏览器和服务器共用 |
+| `src/notes/` | 备团资料夹（DM 面板）的纯逻辑：Markdown 词法（marked + `[[双链]]`）、文件头、链接解析、搜索、切节；界面在 `app/pages/Notes.tsx`，存储在 `app/lib/notes.ts`（IndexedDB，不上传） |
 | `app/` | 界面（React + Vite，无路由库，页面状态在 `app/lib/store.ts`）。`lib/` 是状态和接口，`pages/` 是页面，`pages/combat/` 是战斗页的各块，`components/ui.tsx` 是基础组件（Dialog、Field、Tag、Panel、NumInput） |
 | `server/` | 后端（Node 原生 http + `node:sqlite`，无框架）：`main.ts` 账户、卡同步、战役；`encounters.ts` 服务器跑遭遇（SSE 推送）；`library.ts` 账户资料库（条目归账户、挂到战役、DM 开关）；`hub.ts` 战役启用的书、全服怪物 AI 结果 |
 | `data/rules-2024.json` | 状态、通用动作、武器精通、核心参数（手写） |
