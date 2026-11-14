@@ -51,20 +51,33 @@ export function DecisionDialog({ s, name, onClose, docked }: { s: Session; name:
 function PickOptions({ d }: { d: Decision }) {
   const [sel, setSel] = useState<string[]>(Array.isArray(d.default) ? (d.default as string[]) : typeof d.default === 'string' ? [d.default] : []);
   const multi = d.kind === 'optionalTrigger' || !!d.multi;
-  const toggle = (id: string) => setSel(multi ? (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]) : [id]);
+  // 同组的只能选一个（同一个人的反应一次只用得了一个）：组里不止一项时按单选画，选了这个就摘掉同组别的
+  const groupOf = (id: string) => d.options.find((o) => o.id === id)?.group;
+  const exclusive = (o: { id: string; group?: string }) => !!o.group && d.options.some((x) => x.id !== o.id && x.group === o.group);
+  const toggle = (id: string) => {
+    if (!multi) return setSel([id]);
+    if (sel.includes(id)) return setSel(sel.filter((x) => x !== id));
+    const g = groupOf(id);
+    setSel([...sel.filter((x) => !g || groupOf(x) !== g), id]);
+  };
+  const anyExclusive = multi && d.options.some(exclusive);
   return (
     <>
       <div className="stack" style={{ gap: 6 }}>
-        {d.options.map((o) => (
-          <div key={o.id} className={'opt' + (sel.includes(o.id) ? ' on' : '')} onClick={() => toggle(o.id)} role="checkbox" aria-checked={sel.includes(o.id)}>
-            <input type={multi ? 'checkbox' : 'radio'} readOnly checked={sel.includes(o.id)} tabIndex={-1} />
-            <div>
-              <div>{o.label}</div>
-              {o.detail && <div className="d">{o.detail}</div>}
+        {d.options.map((o) => {
+          const radio = !multi || exclusive(o);
+          return (
+            <div key={o.id} className={'opt' + (sel.includes(o.id) ? ' on' : '')} onClick={() => toggle(o.id)} role={radio ? 'radio' : 'checkbox'} aria-checked={sel.includes(o.id)}>
+              <input type={radio ? 'radio' : 'checkbox'} readOnly checked={sel.includes(o.id)} tabIndex={-1} />
+              <div>
+                <div>{o.label}</div>
+                {o.detail && <div className="d">{o.detail}</div>}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
+      {anyExclusive && <div className="tiny faint">圆圈的几项要花同一个人的同一种动作（比如反应），只能挑一个。</div>}
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         {d.kind === 'optionalTrigger' && <button className="btn" onClick={() => combat.decide([])}>都不用</button>}
         <button className="btn primary" disabled={d.kind !== 'optionalTrigger' && !sel.length} onClick={() => combat.decide(sel)}>

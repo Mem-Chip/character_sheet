@@ -833,6 +833,8 @@ export interface DecisionOption {
   id: string;
   label: string;
   detail?: string;
+  /** 同组的只能选一个（optionalTrigger：同一个人要花同一种动作经济的，比如都要花反应）。只给界面用，引擎那边本来就只付得起第一个 */
+  group?: string;
 }
 
 export interface Decision {

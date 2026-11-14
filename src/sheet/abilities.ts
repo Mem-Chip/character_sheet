@@ -602,6 +602,12 @@ export class AbilityBook {
 
   resolve(s: SourceSpec): Json {
     if (s.kind === 'feat') return this.get(s.source, s.name) || this.getAny(s.name);
+    // 背景和专长中文同名、同来源时（XPHB「工匠」：Artisan 背景 / Crafter 专长）`<来源>:<名字>` 只能给一个用：
+    // 专长占着，背景那条写在 `<来源>:background:<名字>`。家规（来源 HR）照旧走下面。
+    if (s.kind === 'background') {
+      const a = this.data.entries[`${s.source}:background:${s.name}`];
+      if (a) return a;
+    }
     return this.get(s.source, s.name, s.cls, s.level) || this.getAny(s.name, s.cls, s.level);
   }
 

@@ -9,7 +9,7 @@
  * - 形状和范围法术都把盖住的格子（格子中心在里面）涂上颜色；选中的锥 / 线末端有个把手，拖着转。
  * - 右键棋子开菜单（设为目标、状态、拿下地图、藏起）；棋子右下角的数字 = 身上有几个状态。
  * - 选目标模式里的范围法术：模板跟着鼠标走（锥 / 线 / 贴身立方跟着鼠标转向），点一下定下来，圈里的人自动选中。
- * - 棋子：点一下选中，右键设为目标；能控制的才拖得动，松手吸附到格子，拖的时候显示走了多少尺。
+ * - 棋子：点一下选中，右键设为目标；能控制的才拖得动，松手吸附到格子，拖的时候显示走了多少尺。选中后方向键一格一格走。
  * - 改动先在本地生效（乐观更新），再发给服务器；服务器广播回来的地图为准。
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -142,6 +142,25 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     return () => window.removeEventListener('keydown', del);
   }, [name]);
 
+  // 方向键：选中的棋子（自己能控制的）走一格，和拖过去一格一样算移动；DM 按住 Shift = 纯摆位置。
+  // 上一步服务器还没回话就不接下一步（按住不放时不会抢跑）
+  const stepRef = useRef<(dx: number, dy: number, free: boolean) => void>(() => {});
+  useEffect(() => {
+    const DIR: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    const walk = (e: KeyboardEvent) => {
+      const d = DIR[e.key];
+      if (!d || e.ctrlKey || e.altKey || e.metaKey) return;
+      const el = e.target;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable)) return;
+      // 开着对话框（弹窗里的单选、下拉也用方向键）时不走
+      if (!selRef.current || document.querySelector('.overlay')) return;
+      e.preventDefault();
+      stepRef.current(d[0], d[1], e.shiftKey);
+    };
+    window.addEventListener('keydown', walk);
+    return () => window.removeEventListener('keydown', walk);
+  }, []);
+
   // 滚轮缩放（以鼠标为中心）；要非被动监听才能拦住页面滚动
   useEffect(() => {
     const el = box.current;
@@ -270,7 +289,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     }
     if (placing) {
       const c = toCell(p);
-      placeToken(placing, c.x, c.y);
+      void placeToken(placing, c.x, c.y);
       setPlacing(null);
       return;
     }
@@ -392,7 +411,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
         void combat.map({ action: 'shape', color, tpl: t });
       }
     } else if (drag.kind === 'token' && (drag.at.x !== drag.from.x || drag.at.y !== drag.from.y)) {
-      placeToken(drag.id, drag.at.x, drag.at.y, !!e?.shiftKey && dm);
+      void placeToken(drag.id, drag.at.x, drag.at.y, !!e?.shiftKey && dm);
     }
     setDrag(null);
   };
@@ -420,9 +439,23 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   const placeToken = (id: string, x: number, y: number, free = false) => {
     const prev = map.tokens[id];
     combat.patchMap((m) => { m.tokens[id] = { x, y }; });
-    void combat.map({ action: 'token', id, x, y, free: free || undefined }).then((ok) => {
+    return combat.map({ action: 'token', id, x, y, free: free || undefined }).then((ok) => {
       if (!ok) combat.patchMap((m) => { if (prev) m.tokens[id] = prev; else delete m.tokens[id]; });
     });
+  };
+  const stepping = useRef(false);
+  stepRef.current = (dx, dy, free) => {
+    const id = selRef.current;
+    const t = id ? map.tokens[id] : null;
+    if (!id || !t || stepping.current || drag || placing || ui.aim) return;
+    const n = footprint(s.view(id).size);
+    // 有底图时格子铺满底图（和画格线的算法一样）
+    const cols = map.bg ? Math.ceil((worldW - map.grid.ox) / g) : map.grid.cols;
+    const rows = map.bg ? Math.ceil((worldH - map.grid.oy) / g) : map.grid.rows;
+    const x = Math.max(0, Math.min(cols - n, t.x + dx)), y = Math.max(0, Math.min(rows - n, t.y + dy));
+    if (x === t.x && y === t.y) return;
+    stepping.current = true;
+    void placeToken(id, x, y, free && dm).finally(() => { stepping.current = false; });
   };
 
   const shapeDown = (e: React.PointerEvent, id: string, by: number) => {
@@ -533,7 +566,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     return d;
   }, [fog, fogOpenSet, fogDrag, fogOpen, worldW, worldH, map.grid.ox, map.grid.oy, g]);
 
-  const hint = `滚轮缩放 · 拖空白处或按住空格平移 · 放形状 / 范围法术时按住 Shift 吸附到格子中心、边、角 · 点棋子选中、右键开菜单、Delete 拿下地图、Esc 取消选中 · 双击地图标点 · 测距时按 Q 打折点、按 Ctrl 分享 · 形状可以点选拖动，Delete 删 · DM 按住 Shift 拖棋子不扣移动力 · 每格 5 尺，斜走${diagonal === '5' ? '也算 5 尺' : '交替 5 / 10 尺'}，引擎按棋子位置自动判断距离`;
+  const hint = `滚轮缩放 · 拖空白处或按住空格平移 · 放形状 / 范围法术时按住 Shift 吸附到格子中心、边、角 · 点棋子选中、方向键走一格、右键开菜单、Delete 拿下地图、Esc 取消选中 · 双击地图标点 · 测距时按 Q 打折点、按 Ctrl 分享 · 形状可以点选拖动，Delete 删 · DM 按住 Shift 拖棋子不扣移动力 · 每格 5 尺，斜走${diagonal === '5' ? '也算 5 尺' : '交替 5 / 10 尺'}，引擎按棋子位置自动判断距离`;
   return (
     <div className="map-root">
       <div className="hud map-rail" title={hint}>
@@ -556,14 +589,14 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
         <div className="hud map-bar">
           {(['rect', 'circle', 'cone'] as ShapeKind[]).map((k) => <button key={k} className={'btn sm' + (k === shapeKind ? ' on' : '')} onClick={() => setShapeKind(k)}>{SHAPE_CN[k]}</button>)}
           <span style={{ width: 4 }} />
-          {COLORS.map((c) => <button key={c} className={'swatch' + (c === color ? ' on' : '')} style={{ background: c }} onClick={() => setColor(c)} aria-label={`颜色 ${c}`} />)}
+          <ColorPick color={color} onChange={setColor} />
           <span style={{ width: 4 }} />
           <span className="tiny faint">{shapeKind === 'rect' ? '从一角拖到对角' : shapeKind === 'circle' ? '从圆心往外拖' : '从顶点往外拖'}</span>
         </div>
       )}
       {tool === 'pen' && (
         <div className="hud map-bar">
-          {COLORS.map((c) => <button key={c} className={'swatch' + (c === color ? ' on' : '')} style={{ background: c }} onClick={() => setColor(c)} aria-label={`颜色 ${c}`} />)}
+          <ColorPick color={color} onChange={setColor} />
           <span style={{ width: 4 }} />
           {WIDTHS.map((w) => <button key={w} className={'btn sm' + (w === width ? ' on' : '')} onClick={() => setWidth(w)}>{w === 3 ? '细' : w === 6 ? '中' : '粗'}</button>)}
           <span style={{ width: 4 }} />
@@ -975,6 +1008,27 @@ function MapSetup({ map }: { map: MapState }) {
         </select>
       </label>
     </div>
+  );
+}
+
+const MY_COLOR = 'dnd2024-engine:map:color';
+/** 画笔 / 形状的颜色：固定的几个色块，最后那个彩圈点开是浏览器的调色盘，任意挑（挑过的记在本机，下次还在） */
+function ColorPick({ color, onChange }: { color: string; onChange: (c: string) => void }) {
+  const [mine, setMine] = useState(() => { try { return localStorage.getItem(MY_COLOR) || '#8e44ad'; } catch { return '#8e44ad'; } });
+  const custom = !COLORS.includes(color);
+  const pick = (c: string) => {
+    setMine(c);
+    try { localStorage.setItem(MY_COLOR, c); } catch { /* 无所谓 */ }
+    onChange(c);
+  };
+  return (
+    <>
+      {COLORS.map((c) => <button key={c} className={'swatch' + (c === color ? ' on' : '')} style={{ background: c }} onClick={() => onChange(c)} aria-label={`颜色 ${c}`} />)}
+      <label className={'swatch custom' + (custom ? ' on' : '')} title="调色盘：自己挑一个颜色">
+        <i style={{ background: custom ? color : mine }} />
+        <input type="color" value={custom ? color : mine} aria-label="自选颜色" onClick={() => { if (!custom) onChange(mine); }} onChange={(e) => pick(e.target.value)} />
+      </label>
+    </>
   );
 }
 

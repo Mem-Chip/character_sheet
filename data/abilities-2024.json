@@ -2595,16 +2595,9 @@
    "resources": [],
    "confidence": "medium"
   },
-  "XPHB:工匠": {
+  "XPHB:background:工匠": {
    "mods": [],
-   "grants": [
-    {
-     "kind": "tool",
-     "values": [
-      "工匠工具"
-     ]
-    }
-   ],
+   "grants": [],
    "choices": [
     {
      "count": 1,
@@ -2612,18 +2605,43 @@
      "kind": "tool",
      "label": "选择一种工匠工具",
      "pool": "artisan"
+    }
+   ],
+   "resources": [],
+   "confidence": "high"
+  },
+  "XPHB:工匠": {
+   "mods": [],
+   "grants": [
+    {
+     "kind": "note",
+     "text": "折扣：购买非魔法物品时便宜 20%"
     },
+    {
+     "kind": "note",
+     "text": "快速制作：完成长休时，可以用熟练的工匠工具做一件快速制作表里的装备，留到下次长休结束"
+    }
+   ],
+   "choices": [
     {
      "id": "artisan-tools",
      "kind": "tool",
      "count": 3,
-     "pool": "artisan",
+     "candidates": [
+      "木匠工具",
+      "皮匠工具",
+      "石匠工具",
+      "陶匠工具",
+      "铁匠工具",
+      "修补工具",
+      "织布工具",
+      "木雕工具"
+     ],
      "label": "从快速制作表中自选三项不同的工匠工具并获得其熟练"
     }
    ],
    "resources": [],
-   "confidence": "high",
-   "mergedFrom": 2
+   "confidence": "high"
   },
   "XPHB:抄写员": {
    "mods": [],

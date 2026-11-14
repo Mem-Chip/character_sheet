@@ -236,6 +236,9 @@ function fire(tx: Tx, spec: WindowSpec, c: TriggerCand): void {
   }
 }
 
+/** 这份代价里要花的动作经济（反应 / 附赠动作 / 动作）；不花就是 undefined */
+const economyOf = (cost: Cost[]): string | undefined => cost.flatMap((k) => ('economy' in k ? [k.economy] : []))[0];
+
 /**
  * 打开一个窗口。返回触发了的候选。
  * before 窗口会循环：有人改了结果（重骰、加骰）之后，别人可能因此能用或不能用了。
@@ -283,6 +286,8 @@ export function fireWindow(tx: Tx, spec: WindowSpec): TriggerCand[] {
         multi: true,
         options: list.map((c, i) => ({
           id: String(i),
+          // 同一个人、都要花反应（或都要花附赠动作…）的几项：一次只用得了一个，界面按单选画
+          ...(tx.state.round !== null && economyOf(c.cost) ? { group: `${c.owner}:${economyOf(c.cost)}` } : {}),
           label: `${nameOf(tx, c.owner)}：${c.label}`,
           detail: [
             c.cost.length ? `代价：${c.cost.map((k) => describeCost(k, effectiveView(tx, c.owner).resourceNames ?? {})).join('、')}` : '',
