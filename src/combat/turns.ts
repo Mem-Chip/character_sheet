@@ -38,9 +38,12 @@ export function startCombat(tx: Tx, order: Id[] | undefined, cause: number | nul
   if (!ids.length) throw new Rejected('遭遇里还没有参与者');
   let finalOrder = order?.filter((x) => ids.includes(x));
   if (!finalOrder?.length) {
-    const roots = ids.filter((id) => {
+    // 已经死了的怪物不排进先攻（上一场留下的尸体）；PC 死了也照排，方便 DM 处理。DM 自己给了顺序（order）的照他的来
+    const alive = ids.filter((id) => { const c = tx.state.combatants[id]; return !(c.live.dead && c.kind !== 'pc'); });
+    if (!alive.length) throw new Rejected('遭遇里的参与者都已经死了');
+    const roots = alive.filter((id) => {
       const s = tx.state.combatants[id].summoner;
-      return !s || !tx.state.combatants[s];
+      return !s || !alive.includes(s);
     });
     for (const id of roots) if (tx.state.combatants[id].initiative === null) rollInitiative(tx, id, cause);
     roots.sort((a, b) => {
@@ -54,7 +57,7 @@ export function startCombat(tx: Tx, order: Id[] | undefined, cause: number | nul
     for (const r of roots) {
       finalOrder.push(r);
       const rInit = tx.state.combatants[r].initiative;
-      for (const id of ids) {
+      for (const id of alive) {
         if (tx.state.combatants[id].summoner === r) {
           if (rInit !== null && tx.state.combatants[id].initiative !== rInit) {
             tx.emit('initiativeSet', { id, value: rInit }, cause);
@@ -269,7 +272,8 @@ export function rest(tx: Tx, kind: 'short' | 'long', ids: Id[] | undefined, caus
       tx.emit('hpChanged', { id, hp: v.hpMax, tempHp: 0 }, seq);
       tx.emit('deathSavesChanged', { id, s: 0, f: 0 }, seq);
       for (const lvl of Object.keys(c.live.slotsUsed)) tx.emit('slotUsed', { id, level: Number(lvl), used: 0 }, seq);
-      for (const r of Object.keys(c.live.resourcesUsed)) tx.emit('resourceUsed', { id, resource: r, used: 0 }, seq);
+      const keep = v.keepOnLongRest ?? c.base.keepOnLongRest ?? [];
+      for (const r of Object.keys(c.live.resourcesUsed)) if (!keep.includes(r)) tx.emit('resourceUsed', { id, resource: r, used: 0 }, seq);
       for (const f of Object.keys(c.live.hitDiceUsed ?? {})) {
         if (c.live.hitDiceUsed?.[Number(f)]) tx.emit('hitDieUsed', { id, faces: Number(f), used: 0 }, seq);
       }

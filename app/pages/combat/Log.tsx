@@ -212,8 +212,29 @@ function DarkToggle({ dark, onSet }: { dark: boolean; onSet: (dark: boolean) => 
 }
 
 /** 决定对话框里预览「停下来之前发生了什么」用 */
-export function previewLines(events: GameEvent[], name: Namer): Line[] {
-  return events.map((e) => describe(e, name)).filter((x): x is Line => !!x).slice(-8);
+/**
+ * 决定弹窗上面那块「刚才发生了什么」：这笔事务里已经发生的事，最多 8 行。
+ * 决定带了 context（因为哪件事问的）时只列同一串因果的 —— 从那件事往上找到最顶上的那一件，列它和它引出来的所有事；
+ * context 是 null（命令本身引出来的，比如开始战斗时挨个掷先攻）就什么都不列，提示语里已经写了在问什么。
+ */
+export function previewLines(events: GameEvent[], name: Namer, context?: number | null): Line[] {
+  let list = events;
+  if (context === null) list = [];
+  else if (context !== undefined) {
+    const bySeq = new Map(events.map((e) => [e.seq, e]));
+    const rootOf = (seq: number): number => {
+      let cur = seq;
+      for (let i = 0; i < 200; i++) {
+        const c = bySeq.get(cur)?.cause;
+        if (c == null || !bySeq.has(c)) return cur;
+        cur = c;
+      }
+      return cur;
+    };
+    const root = rootOf(context);
+    list = events.filter((e) => rootOf(e.seq) === root);
+  }
+  return list.map((e) => describe(e, name)).filter((x): x is Line => !!x).slice(-8);
 }
 
 /** /match 分享的条目：标题 + 原文（长的先折起来） */

@@ -1,0 +1,21 @@
+{
+  "name": "涡旋翘曲",
+  "automation": "partial",
+  "text": "1 动作，距离 90 尺（3 环起每高一环 +30 尺）：另一个你可见的生物做体质豁免（可自愿失败），失败则被传送到范围内你可见的、未被占据的空间（地表之上或液体中，能支撑它）。自愿失败请在提示里让目标直接选择失败；射程随环阶增加由人把握；落点由施法者在地图上选。",
+  "actions": [
+    {
+      "id": "cast",
+      "name": "涡旋翘曲",
+      "activation": "action",
+      "tags": ["spell", "magical"],
+      "cost": [{ "slot": { "min": 2 } }],
+      "targeting": { "type": "creature", "count": 1, "range": 90, "filter": "target.id != self.id" },
+      "root": [
+        {
+          "kind": "save", "ability": "con", "dc": "self.spell.dc",
+          "onFail": [{ "kind": "move", "mode": "teleport", "ft": "90 + 30 * (slot.level - 2)" }]
+        }
+      ]
+    }
+  ]
+}

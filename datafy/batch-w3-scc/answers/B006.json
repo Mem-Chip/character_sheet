@@ -1,0 +1,27 @@
+{
+  "name": "动力短行",
+  "automation": "partial",
+  "text": "1 附赠动作，专注 1 分钟：步行速度 +10 尺，不引发借机攻击，移动穿过其他生物空间时不算困难地形。穿过生物空间的许可，以及在别人的空间里结束回合时被推到最后经过的空位并受 1d8 力场伤害，需要人工处理。",
+  "actions": [
+    {
+      "id": "cast",
+      "name": "动力短行",
+      "activation": "bonus",
+      "tags": ["spell", "magical"],
+      "cost": [{ "slot": { "min": 2 } }],
+      "concentration": { "minutes": 1 },
+      "targeting": { "type": "self" },
+      "root": [
+        { "kind": "applyEffect", "template": "动力短行", "to": "self" },
+        { "kind": "note", "text": "动力短行：可穿过其他生物的空间；若在别的生物的空间里结束回合，被推到最后经过的空位并受 1d8 力场伤害（请手动处理）。" }
+      ]
+    }
+  ],
+  "effects": {
+    "动力短行": {
+      "text": "步行速度 +10 尺，不引发借机攻击；可以穿过其他生物的空间（不算困难地形）。",
+      "statics": [{ "kind": "speed", "bonus": "10" }],
+      "flags": { "cannot": ["provoke"] }
+    }
+  }
+}

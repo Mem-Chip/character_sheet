@@ -20,7 +20,7 @@ const KIND_CN: Record<string, string> = { optionalTrigger: '可以做出反应',
 export function DecisionDialog({ s, name, onClose, docked }: { s: Session; name: Namer; onClose?: () => void; docked?: boolean }) {
   const p = s.pending!;
   const d = p.decision;
-  const preview = previewLines(p.preview, name);
+  const preview = previewLines(p.preview, name, p.decision.context);
   const who = s.state.combatants[d.to]?.name ?? (d.to === 'dm' ? 'DM' : name(d.to));
   // 掷骰：小窗口，一行写清楚在掷什么，下面是按钮（实体骰模式直接带着填骰面的框）
   if (d.kind === 'physicalDice') return <DiceAsk d={d} who={who} proxy={!!onClose} onClose={onClose} />;

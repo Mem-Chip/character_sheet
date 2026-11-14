@@ -42,6 +42,7 @@ export function blankCharacter(): CharData {
     hpRolls: {},
     deathSaves: { success: 0, failure: 0 },
     arcaneRecovery: { used: false },
+    // `inspiration`（现在有没有英雄激励）不在空白卡里：没有这个字段 = 没有激励
     hitDiceSpent: {},
     /** 身上持续存在的效应（法师护甲、力竭、长时间增益…）：战斗引擎的 ActiveEffect 实例 */
     effects: [],

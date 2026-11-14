@@ -636,6 +636,8 @@ export interface CombatantView {
   hitDice?: Record<number, number>;
   /** 短休恢复规则：哪些资源恢复多少（'all' = 全恢复，数字 = 恢复几）、契约法术位环阶与数量 */
   shortRest?: { resources?: Record<string, number | 'all'>; pact?: { level: number; count: number } };
+  /** 长休**不**恢复的资源（英雄激励：得别人给，睡一觉不会有；人类的「适应力」除外） */
+  keepOnLongRest?: string[];
 }
 
 export interface LiveState {
@@ -853,6 +855,11 @@ export interface Decision {
   /** physicalDice：是「点一下掷」的确认（true），还是实体骰（填骰面）。两种都能回答 'roll' 让引擎掷 */
   confirm?: boolean;
   multi?: boolean;
+  /**
+   * 这个决定是因为哪件事问的（那件事的 seq；null = 命令本身，前面没有相关的事）。给了的话，界面的「刚才发生了什么」
+   * 只列和它同一串因果的事件 —— 开始战斗时一笔事务里挨个掷先攻，问到第三个人时不该把前两个人的先攻也列出来。
+   */
+  context?: number | null;
   default: unknown;
 }
 

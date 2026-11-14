@@ -134,6 +134,15 @@ export function SheetHero({ engine, id, char, sheet, tags, tools }: Omit<Props, 
             >
               {char.dmControlled ? '已绑定 DM 操控' : '绑定 DM'}
             </button>
+            <button
+              type="button"
+              className={'tag' + (char.inspiration ? ' accent' : '')}
+              style={{ cursor: 'pointer' }}
+              title="英雄激励：有的时候，掷出任何 d20 后可以花掉它重骰（必须用新结果）。DM 给了就点亮，战斗里用掉会自动熄灭"
+              onClick={() => actions.update(id, (c) => { c.inspiration = !c.inspiration; })}
+            >
+              {char.inspiration ? '★ 有英雄激励' : '☆ 英雄激励'}
+            </button>
           </div>
         </div>
       </div>

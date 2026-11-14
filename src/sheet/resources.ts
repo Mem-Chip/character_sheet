@@ -20,6 +20,12 @@ export const RESOURCE_PICKS: Record<string, { n: number; hint: string }> = {
 };
 
 /** 只是「计数」、不是可消耗的池（已知祈唤数、已知方案数…）：战斗里不当资源用 */
+/** 种族特性里写了「完成长休时获得英雄激励」的（人类的「适应力」）：长休后自动有激励 */
+export function inspiredByLongRest(char: CharData): boolean {
+  const t = JSON.stringify(char?._resolved?.race?.entries ?? []);
+  return /英雄激励[^"]*长休|长休[^"]*英雄激励/.test(t);
+}
+
 export const COUNT_ONLY = new Set(['祈唤', ...Object.keys(RESOURCE_PICKS)]);
 
 export class Resources {
@@ -258,11 +264,15 @@ export class Rest {
     const hp = this.restoreHp(char, kind);
     const dice = this.restoreHitDice(char, kind);
     if (kind === 'long' && char.arcaneRecovery) char.arcaneRecovery.used = false;
+    // 人类「适应力」：长休后获得英雄激励
+    const resourceful = kind === 'long' && !char.inspiration && inspiredByLongRest(char);
+    if (resourceful) char.inspiration = true;
     const parts = [got.length ? `已恢复：${got.join('、')}` : '没有需要恢复的资源池'];
     parts.push(kind === 'long' ? '法术位已全恢复' : sheet?.spell?.pact ? '契约法术位已恢复' : '法术位不受短休影响');
     if (hp) parts.push('HP 已回满、临时生命值已清空');
     if (dice) parts.push(`恢复了 ${dice} 颗生命骰`);
     if (kind === 'long' && char.arcaneRecovery) parts.push('「奥术回想」的已用标记也清了');
+    if (resourceful) parts.push('种族特性：获得英雄激励');
     if (kind === 'short') parts.push('HP 需要花生命骰恢复（在「生命值记账」里手动填）');
     return parts.join('；');
   }

@@ -7,7 +7,7 @@
  * 「建卡」页还在，用来自由修改（改错了等级、换职业）。
  */
 import { useEffect, useState } from 'react';
-import { CLASS_SLUG_BY_NAME, type CharData, type Json } from '../../src/sheet';
+import { CLASS_SLUG_BY_NAME, pruneCharByLevel, subclassCandidates, subclassLabel, type CharData, type Json } from '../../src/sheet';
 import { Choices, openChoiceItems } from '../components/Choices';
 import { Entries } from '../components/Entries';
 import { SpellBrowser } from '../components/SpellBrowser';
@@ -81,10 +81,33 @@ export function SheetLevelUp({ engine, id, char, sheet }: Props) {
   const diff = (label: string, a: unknown, b: unknown) => (a !== b && b != null ? <div className="spread small"><span className="faint">{label}</span><span>{String(a ?? '—')} → <b>{String(b)}</b></span></div> : null);
   const slotStr = (s: Json) => (s?.spell?.slots || []).map((v: number, i: number) => (v ? `${i + 1}环×${v}` : '')).filter(Boolean).join(' ') || '—';
   const avg = hd ? Math.floor(hd / 2) + 1 : null;
+  // 到了 3 级还没选子职的职业：直接在最上面问（和专长槽一样主动问，不用去「待决定」里找）
+  const subsOf = (name: string, c: CharData): Json[] => {
+    const r = (c._resolved?.classes || []).find((x: Json) => x.cls?.name === name);
+    return r ? subclassCandidates(r.allSubclasses, r.cls.source) : [];
+  };
+  const needSub = classes.filter((k) => k.level >= 3 && !k.subclass).map((k) => ({ k, subs: subsOf(k.name, char) })).filter((x) => x.subs.length);
+  const pickSub = (name: string, sub: string) => actions.update(id, (c) => {
+    const k = (c.classes || []).find((x: Json) => x.name === name);
+    if (!k) return;
+    k.subclass = sub;
+    pruneCharByLevel(engine.env, c);
+  });
+  // 预览里：这一级升完正好该选子职
+  const pk = preview ? (preview.char.classes || []).find((x: Json) => x.name === cls) : null;
+  const subAfter = !!pk && pk.level >= 3 && !pk.subclass && subsOf(cls, preview!.char).length > 0 && !needSub.some((x) => x.k.name === cls);
 
   return (
     <div className="levelup">
       <div className="stack">
+        {needSub.map(({ k, subs }) => (
+          <Panel key={k.name} title={`选子职：${k.name}`} aside={<Tag tone="warn">还没选</Tag>}>
+            <div className="small muted" style={{ marginBottom: 6 }}>{k.name}到 {k.level} 级了，要选一个子职 —— 选了才有子职的特性。选错了可以在「建卡 / 编辑」里换。</div>
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              {subs.map((s) => <button key={s.name + s.source} className="btn" onClick={() => pickSub(k.name, s.name)}>{subclassLabel(s)}</button>)}
+            </div>
+          </Panel>
+        ))}
         {done && (
           <Panel title={`升好了：${done.cls} ${done.level} 级`} aside={<button className="btn ghost sm" onClick={() => setDone(null)}>再升一级</button>}>
             <div className="small muted">下面「待决定」里是这一级（和以前）还没做的选择。{sheet.spell?.casters?.length ? '新法术在这里选：' : ''}
@@ -142,10 +165,13 @@ export function SheetLevelUp({ engine, id, char, sheet }: Props) {
                   </details>
                 )) : <div className="small muted">这一级没有新特性。</div>}
               </div>
-              {newChoices.length > 0 && (
+              {(newChoices.length > 0 || subAfter) && (
                 <div>
                   <div className="small faint">升级后要决定</div>
-                  <div className="row" style={{ gap: 4 }}>{newChoices.map((c) => <Tag key={c.key} tone="warn">{c.label}</Tag>)}</div>
+                  <div className="row" style={{ gap: 4 }}>
+                    {subAfter && <Tag tone="warn">选子职（升完会在最上面问）</Tag>}
+                    {newChoices.map((c) => <Tag key={c.key} tone="warn">{c.label}</Tag>)}
+                  </div>
                 </div>
               )}
             </div>

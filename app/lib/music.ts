@@ -7,6 +7,9 @@
  *   DM → 玩家：hello（回 who）     玩家 → DM：want
  *   DM → 玩家：offer               玩家 → DM：answer          双方：ice
  *   DM 停止 → 所有人：bye
+ *
+ * 断了自动重连：玩家这边连接失败 / 掉线几秒没恢复，就隔 1、2、4、8、15、30 秒各向 DM 要一次（want），
+ * 连上为止；都不行才停下来报错，留一个「重新连接」按钮。DM 共享期间每 30 秒喊一声 hello，没连上的玩家听到会自己来要。
  */
 import { useSyncExternalStore } from 'react';
 import { api } from './api';
@@ -19,6 +22,10 @@ export interface MusicUi {
   from: string | null;
   playing: boolean;
   blocked: boolean;
+  /** 断了，正在自动重连 */
+  reconnecting: boolean;
+  /** 自动重连没成功：给一个手动「重新连接」的按钮 */
+  lost: boolean;
   volume: number;
   muted: boolean;
   error: string | null;
@@ -35,7 +42,7 @@ const ICE: RTCIceServer[] = [
 const VOL_KEY = 'dnd.music.volume';
 const loadVol = (): number => { try { const v = Number(localStorage.getItem(VOL_KEY)); return Number.isFinite(v) && v > 0 ? Math.min(1, v) : 0.6; } catch { return 0.6; } };
 
-let ui: MusicUi = { hosting: false, listeners: 0, from: null, playing: false, blocked: false, volume: loadVol(), muted: false, error: null };
+let ui: MusicUi = { hosting: false, listeners: 0, from: null, playing: false, blocked: false, reconnecting: false, lost: false, volume: loadVol(), muted: false, error: null };
 const subs = new Set<() => void>();
 const set = (p: Partial<MusicUi>) => { ui = { ...ui, ...p }; for (const l of subs) l(); };
 
@@ -45,8 +52,14 @@ let me: string | null = null;
 let local: MediaStream | null = null;
 const out = new Map<string, Pc>();
 /** 玩家：连着 DM 的那条 */
-let inbound: { host: string; pc: Pc } | null = null;
+let inbound: { host: string; pc: Pc; since: number } | null = null;
 let audio: HTMLAudioElement | null = null;
+/** 玩家：在放音乐的那个人（断了之后向他重新要）；自动重连试到第几次 */
+let host: { id: string; name: string } | null = null;
+let retryN = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let beat: ReturnType<typeof setInterval> | null = null;
+const RETRY_MS = [1000, 2000, 4000, 8000, 15000, 30000];
 
 /** 一条连接 + 对方描述还没到时先攒着的 ICE 候选 */
 interface Pc { pc: RTCPeerConnection; queue: RTCIceCandidateInit[] }
@@ -104,11 +117,42 @@ async function offerTo(peer: string): Promise<void> {
 
 /* ───── 玩家：收听 ───── */
 
-function stopListening(): void {
+function clearRetry(): void {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  retryN = 0;
+}
+
+/** 不听了（DM 停了、离开遭遇、自己开始共享）。keepHost = 只是放弃这一轮重连，记着是谁在放，方便手动再连 */
+function stopListening(keepHost = false): void {
+  clearRetry();
   inbound?.pc.pc.close();
   inbound = null;
+  if (!keepHost) host = null;
   if (audio) { audio.pause(); audio.srcObject = null; }
-  set({ from: null, playing: false, blocked: false });
+  set({ from: null, playing: false, blocked: false, reconnecting: false, lost: keepHost && !!host });
+}
+
+/** 断了：过一会儿向 DM 再要一次；要了还没连上就按更长的间隔接着要，试完为止 */
+function scheduleReconnect(firstDelay?: number): void {
+  if (retryTimer || !host || local) return;
+  if (retryN >= RETRY_MS.length) {
+    stopListening(true);
+    set({ error: '和 DM 的音乐连接断了，自动重连没连上。可以点「重新连接」再试；一直连不上多半是网络打不通，要服务器中转' });
+    return;
+  }
+  set({ reconnecting: true, error: null });
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    if (!host || local) return;
+    const st = inbound?.pc.pc.connectionState;
+    if (st === 'connected') { clearRetry(); set({ reconnecting: false }); return; }
+    // 新的一轮握手刚开始（10 秒内）：别打断它，过会儿再看
+    if ((st === 'new' || st === 'connecting') && Date.now() - inbound!.since < 10_000) { scheduleReconnect(2000); return; }
+    retryN++;
+    send({ t: 'want' }, host.id);
+    scheduleReconnect();
+  }, firstDelay ?? RETRY_MS[retryN]);
 }
 
 async function play(): Promise<void> {
@@ -119,14 +163,16 @@ async function play(): Promise<void> {
 async function onOffer(s: Signal): Promise<void> {
   inbound?.pc.pc.close();
   const x = makePc(s.from, () => {
+    if (inbound?.pc !== x) return;   // 已经换成新的连接了
     const st = x.pc.connectionState;
-    if ((st === 'failed' || st === 'closed') && inbound?.pc === x) {
-      stopListening();
-      if (st === 'failed') set({ error: '和 DM 的音乐连接断了（网络打不通的话可能要服务器中转）' });
-    }
+    if (st === 'connected') { clearRetry(); set({ reconnecting: false, lost: false, error: null }); }
+    else if (st === 'failed') scheduleReconnect();
+    // 掉线常常几秒内自己恢复：等 5 秒还没好再重连
+    else if (st === 'disconnected') scheduleReconnect(5000);
   });
-  inbound = { host: s.from, pc: x };
-  set({ from: s.fromName, error: null });
+  inbound = { host: s.from, pc: x, since: Date.now() };
+  host = { id: s.from, name: s.fromName };
+  set({ from: s.fromName, error: null, lost: false });
   x.pc.ontrack = (ev) => {
     if (!audio) { audio = new Audio(); audio.autoplay = true; }
     audio.srcObject = ev.streams[0] ?? new MediaStream([ev.track]);
@@ -150,8 +196,8 @@ export const music = {
     if (enc !== encounterId) music.detach();
     enc = encounterId;
     me = peer;
-    // 问一声：有人在放吗（DM 会回 hello）
-    if (!inbound) send({ t: 'who' });
+    // 问一声：有人在放吗（DM 会回 hello）。推送断线重连后也会走到这里：连接没在通的话再问一次
+    if (!inbound || inbound.pc.pc.connectionState !== 'connected') send({ t: 'who' });
   },
   detach(): void {
     if (ui.hosting) music.stop();
@@ -163,7 +209,15 @@ export const music = {
   onSignal(s: Signal): void {
     const t = s.data.t;
     if (t === 'who') { if (local) { const x = out.get(s.from); if (!x || x.pc.connectionState !== 'connected') send({ t: 'hello' }, s.from); } return; }
-    if (t === 'hello') { if (!local && (!inbound || inbound.host !== s.from || inbound.pc.pc.connectionState !== 'connected')) send({ t: 'want' }, s.from); return; }
+    if (t === 'hello') {
+      if (local) return;
+      const st = inbound?.host === s.from ? inbound.pc.pc.connectionState : null;
+      // 已经连着、或者刚开始握手（10 秒内）的不重复要
+      if (st === 'connected' || ((st === 'new' || st === 'connecting') && Date.now() - inbound!.since < 10_000)) return;
+      host = { id: s.from, name: s.fromName };
+      send({ t: 'want' }, s.from);
+      return;
+    }
     if (t === 'want') { if (local) void offerTo(s.from).catch((e) => set({ error: `连不上 ${s.fromName}：${(e as Error).message}` })); return; }
     if (t === 'offer') { if (!local) void onOffer(s).catch((e) => set({ error: '接收音乐失败：' + (e as Error).message })); return; }
     if (t === 'answer') {
@@ -204,14 +258,28 @@ export const music = {
     stopListening();
     set({ hosting: true, listeners: 0 });
     send({ t: 'hello' });
+    // 每 30 秒喊一声：中途进来的、断了没连回来的玩家听到会自己来要
+    beat = setInterval(() => { if (local) send({ t: 'hello' }); }, 30_000);
   },
   stop(): void {
+    if (beat) clearInterval(beat);
+    beat = null;
     for (const x of out.values()) x.pc.close();
     out.clear();
     for (const t of local?.getTracks() ?? []) t.stop();
     local = null;
     send({ t: 'bye' });
     set({ hosting: false, listeners: 0 });
+  },
+  /** 玩家：手动重新连接（自动重连没成功之后）。知道是谁在放就直接向他要，同时问一声所有人 */
+  reconnect(): void {
+    if (local) return;
+    clearRetry();
+    set({ error: null, lost: false, reconnecting: true });
+    send({ t: 'who' });
+    if (host) { send({ t: 'want' }, host.id); scheduleReconnect(); }
+    // 不知道是谁在放：等 8 秒没人应就停下来
+    else retryTimer = setTimeout(() => { retryTimer = null; if (!inbound) set({ reconnecting: false, error: '现在没有人在共享音乐' }); }, 8000);
   },
   /** 玩家：浏览器挡住了自动播放，点一下 */
   resume(): void { void play(); },

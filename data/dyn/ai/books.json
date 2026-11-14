@@ -11957,6 +11957,271 @@
     "未审"
    ]
   },
+  "SCC:斯翠海文苑像": {
+   "name": "斯翠海文苑像",
+   "automation": "partial",
+   "text": "只自动化传送交换：魔宠在 60 尺内时用动作与魔宠换位（每次长休一次，或花一个 2 环以上法术位再用）。换位落点由人在地图上拖动；目的地过窄则传送失败。仪式施展寻获魔宠与苑像形态、放弃一次攻击让魔宠用反应攻击需要人工处理。",
+   "actions": [
+    {
+     "id": "swap",
+     "name": "斯翠海文苑像：与魔宠换位",
+     "activation": "action",
+     "cost": [
+      {
+       "resource": "苑像传送"
+      }
+     ],
+     "targeting": {
+      "type": "creature",
+      "count": 1,
+      "range": 60
+     },
+     "root": [
+      {
+       "kind": "note",
+       "text": "苑像传送：你与魔宠（目标）互换位置，请在地图上手动拖动两个棋子；目的地过窄则传送失败并浪费。"
+      }
+     ]
+    },
+    {
+     "id": "swapSlot",
+     "name": "斯翠海文苑像：与魔宠换位（花法术位）",
+     "activation": "action",
+     "cost": [
+      {
+       "slot": {
+        "min": 2
+       }
+      }
+     ],
+     "targeting": {
+      "type": "creature",
+      "count": 1,
+      "range": 60
+     },
+     "root": [
+      {
+       "kind": "note",
+       "text": "苑像传送：你与魔宠（目标）互换位置，请在地图上手动拖动两个棋子；目的地过窄则传送失败并浪费。"
+      }
+     ]
+    }
+   ],
+   "tags": [
+    "ai",
+    "未审"
+   ]
+  },
+  "SCC:spell:动力短行": {
+   "name": "动力短行",
+   "automation": "partial",
+   "text": "1 附赠动作，专注 1 分钟：步行速度 +10 尺，不引发借机攻击，移动穿过其他生物空间时不算困难地形。穿过生物空间的许可，以及在别人的空间里结束回合时被推到最后经过的空位并受 1d8 力场伤害，需要人工处理。",
+   "actions": [
+    {
+     "id": "cast",
+     "name": "动力短行",
+     "activation": "bonus",
+     "tags": [
+      "spell",
+      "magical"
+     ],
+     "cost": [
+      {
+       "slot": {
+        "min": 2
+       }
+      }
+     ],
+     "concentration": {
+      "minutes": 1
+     },
+     "targeting": {
+      "type": "self"
+     },
+     "root": [
+      {
+       "kind": "applyEffect",
+       "template": "动力短行",
+       "to": "self"
+      },
+      {
+       "kind": "note",
+       "text": "动力短行：可穿过其他生物的空间；若在别的生物的空间里结束回合，被推到最后经过的空位并受 1d8 力场伤害（请手动处理）。"
+      }
+     ]
+    }
+   ],
+   "effects": {
+    "动力短行": {
+     "text": "步行速度 +10 尺，不引发借机攻击；可以穿过其他生物的空间（不算困难地形）。",
+     "statics": [
+      {
+       "kind": "speed",
+       "bonus": "10"
+      }
+     ],
+     "flags": {
+      "cannot": [
+       "provoke"
+      ]
+     }
+    }
+   },
+   "tags": [
+    "ai",
+    "未审"
+   ]
+  },
+  "SCC:spell:借鉴才学": {
+   "name": "借鉴才学",
+   "automation": "manual",
+   "text": "2 环，1 动作，持续 1 小时：选一项没有熟练的技能，持续时间内拥有它的熟练项；再次施放则提前结束。引擎没有「临时增加技能熟练」的写法，请人工处理（在卡上手动加熟练）。",
+   "tags": [
+    "ai",
+    "未审"
+   ]
+  },
+  "SCC:spell:涡旋翘曲": {
+   "name": "涡旋翘曲",
+   "automation": "partial",
+   "text": "1 动作，距离 90 尺（3 环起每高一环 +30 尺）：另一个你可见的生物做体质豁免（可自愿失败），失败则被传送到范围内你可见的、未被占据的空间（地表之上或液体中，能支撑它）。自愿失败请在提示里让目标直接选择失败；射程随环阶增加由人把握；落点由施法者在地图上选。",
+   "actions": [
+    {
+     "id": "cast",
+     "name": "涡旋翘曲",
+     "activation": "action",
+     "tags": [
+      "spell",
+      "magical"
+     ],
+     "cost": [
+      {
+       "slot": {
+        "min": 2
+       }
+      }
+     ],
+     "targeting": {
+      "type": "creature",
+      "count": 1,
+      "range": 90,
+      "filter": "target.id != self.id"
+     },
+     "root": [
+      {
+       "kind": "save",
+       "ability": "con",
+       "dc": "self.spell.dc",
+       "onFail": [
+        {
+         "kind": "move",
+         "mode": "teleport",
+         "ft": "90 + 30 * (slot.level - 2)"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "tags": [
+    "ai",
+    "未审"
+   ]
+  },
+  "SCC:spell:银光锐语": {
+   "name": "银光锐语",
+   "automation": "full",
+   "text": "1 反应（60 尺内可见生物成功进行攻击检定、属性检定或豁免检定时）：那个生物重掷该 d20 并取较低结果。之后可选 60 尺内另一个生物（可以是自己），1 分钟内它的下一次攻击检定、属性检定或豁免检定具有优势（用掉即消失；同一时间只有一份）。先攻没有成功失败，不触发；自己的检定不问。距离 60 尺和可见由人把握（引擎只按距离筛）。",
+   "actions": [
+    {
+     "id": "cast",
+     "name": "银光锐语",
+     "activation": "reaction",
+     "tags": [
+      "spell",
+      "magical"
+     ],
+     "trigger": {
+      "on": "d20Rolled",
+      "role": "any",
+      "window": "before",
+      "when": "(roll.kind == 'attack' || roll.kind == 'save' || roll.kind == 'check') && roll.sub != 'initiative' && roll.roller != self.id && !roll.failing && within(self, combatant(roll.roller), 60)"
+     },
+     "cost": [
+      {
+       "slot": {
+        "min": 1
+       }
+      }
+     ],
+     "root": [
+      {
+       "kind": "modify",
+       "modify": [
+        {
+         "op": "reroll",
+         "die": "d20",
+         "keep": "lower"
+        }
+       ]
+      },
+      {
+       "kind": "chooseTargets",
+       "prompt": "银光锐语：选一个不同的生物（可以是你自己），它的下一次攻击检定、属性检定或豁免检定具有优势",
+       "from": "all",
+       "count": "1",
+       "within": {
+        "ft": "60"
+       },
+       "filter": "target.id != roll.roller",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "template": "银光锐语",
+         "to": "target",
+         "duration": {
+          "minutes": 1
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "effects": {
+    "银光锐语": {
+     "stackKey": "银光锐语",
+     "text": "下一次攻击检定、属性检定或豁免检定具有优势，用掉即消失。",
+     "rollMods": [
+      {
+       "on": {
+        "kind": [
+         "attack",
+         "check",
+         "save"
+        ]
+       },
+       "who": "bearer",
+       "op": "adv",
+       "label": "银光锐语：优势"
+      }
+     ],
+     "duration": {
+      "minutes": 1,
+      "endsOn": [
+       {
+        "event": "d20Rolled",
+        "when": "event.roller == self.id && (event.kind == 'attack' || event.kind == 'check' || event.kind == 'save')"
+       }
+      ]
+     }
+    }
+   },
+   "tags": [
+    "ai",
+    "未审"
+   ]
+  },
   "TCE:奥能动力甲": {
    "name": "奥能动力甲",
    "automation": "manual",

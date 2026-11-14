@@ -198,4 +198,38 @@ describe.skipIf(!hasLocalData())('真实角色卡进战斗', () => {
     expect(char.hitDiceSpent?.[10]).toBe(1);
     expect(char.hp.current).toBe(maxHp - 20 + Math.max(1, 6 + conMod));
   });
+
+  it('英雄激励：卡上有就带进战斗，掷 d20 后能花掉重骰，用掉写回卡；长休只有人类（适应力）会再得到', async () => {
+    const human = fixture('fighter5-plate', { inspiration: true });   // 人类
+    const gnome = fixture('rogue5');                                   // 侏儒，没有激励
+    const { s, dice, sheets } = await encounter([{ id: 'f', char: human }, { id: 'r', char: gnome }], []);
+    expect(s.state.combatants.f.live.resourcesUsed['英雄激励'] ?? 0, '有激励 = 没用掉').toBe(0);
+    expect(s.state.combatants.r.live.resourcesUsed['英雄激励'], '没有激励 = 用掉了 1').toBe(1);
+
+    // 侏儒掷检定：付不起，不会问
+    dice.push(3);
+    done(s.dispatch({ type: 'roll', roller: 'r', kind: 'check', ability: 'str' }));
+    // 人类掷检定：问要不要花英雄激励重骰
+    dice.push(2, 17);
+    let r = s.dispatch({ type: 'roll', roller: 'f', kind: 'check', ability: 'str' });
+    const d = pending(r);
+    const opt = d.options.find((o) => o.label.includes('英雄激励'));
+    expect(opt, '该问英雄激励').toBeTruthy();
+    r = s.decide([opt!.id]);
+    for (let i = 0; i < 3 && r.status === 'pending'; i++) r = s.decide([]);
+    done(r);
+    expect(last(s, 'd20Rolled')?.natural, '用了新掷的那颗').toBe(17);
+    expect(s.state.combatants.f.live.resourcesUsed['英雄激励']).toBe(1);
+    syncLiveToChar(human, sheets.f, s.state.combatants.f);
+    expect(human.inspiration).toBe(false);
+
+    // 长休：人类重新得到，侏儒还是没有
+    done(s.dispatch({ type: 'rest', ids: ['f', 'r'], kind: 'long' }));
+    expect(s.state.combatants.f.live.resourcesUsed['英雄激励'] ?? 0).toBe(0);
+    expect(s.state.combatants.r.live.resourcesUsed['英雄激励']).toBe(1);
+    syncLiveToChar(human, sheets.f, s.state.combatants.f);
+    syncLiveToChar(gnome, sheets.r, s.state.combatants.r);
+    expect(human.inspiration).toBe(true);
+    expect(gnome.inspiration).toBe(false);
+  });
 });

@@ -1,0 +1,49 @@
+{
+  "name": "银光锐语",
+  "automation": "full",
+  "text": "1 反应（60 尺内可见生物成功进行攻击检定、属性检定或豁免检定时）：那个生物重掷该 d20 并取较低结果。之后可选 60 尺内另一个生物（可以是自己），1 分钟内它的下一次攻击检定、属性检定或豁免检定具有优势（用掉即消失；同一时间只有一份）。先攻没有成功失败，不触发；自己的检定不问。距离 60 尺和可见由人把握（引擎只按距离筛）。",
+  "actions": [
+    {
+      "id": "cast",
+      "name": "银光锐语",
+      "activation": "reaction",
+      "tags": ["spell", "magical"],
+      "trigger": {
+        "on": "d20Rolled",
+        "role": "any",
+        "window": "before",
+        "when": "(roll.kind == 'attack' || roll.kind == 'save' || roll.kind == 'check') && roll.sub != 'initiative' && roll.roller != self.id && !roll.failing && within(self, combatant(roll.roller), 60)"
+      },
+      "cost": [{ "slot": { "min": 1 } }],
+      "root": [
+        { "kind": "modify", "modify": [{ "op": "reroll", "die": "d20", "keep": "lower" }] },
+        {
+          "kind": "chooseTargets",
+          "prompt": "银光锐语：选一个不同的生物（可以是你自己），它的下一次攻击检定、属性检定或豁免检定具有优势",
+          "from": "all",
+          "count": "1",
+          "within": { "ft": "60" },
+          "filter": "target.id != roll.roller",
+          "do": [
+            { "kind": "applyEffect", "template": "银光锐语", "to": "target", "duration": { "minutes": 1 } }
+          ]
+        }
+      ]
+    }
+  ],
+  "effects": {
+    "银光锐语": {
+      "stackKey": "银光锐语",
+      "text": "下一次攻击检定、属性检定或豁免检定具有优势，用掉即消失。",
+      "rollMods": [
+        { "on": { "kind": ["attack", "check", "save"] }, "who": "bearer", "op": "adv", "label": "银光锐语：优势" }
+      ],
+      "duration": {
+        "minutes": 1,
+        "endsOn": [
+          { "event": "d20Rolled", "when": "event.roller == self.id && (event.kind == 'attack' || event.kind == 'check' || event.kind == 'save')" }
+        ]
+      }
+    }
+  }
+}

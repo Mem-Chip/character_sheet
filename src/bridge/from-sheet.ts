@@ -10,6 +10,7 @@ import type { AttackRow, Combatant, CombatantView, Entry, LiveState } from '../c
 import { plain } from './from-monster';
 import { RULE_FILES } from './rule-files';
 import { ABILS, COUNT_ONLY, SIZE_CN, sourceKeyOf, type CharData, type Json, type SheetEnv } from '../sheet';
+import { inspiredByLongRest } from '../sheet/resources';
 import type { Ability } from '../expr';
 
 export const CREATURE_TYPE_CN: Record<string, string> = {
@@ -111,6 +112,9 @@ export function resourceMap(char: CharData, sheet: Json): ResourceMap {
   }
   return out;
 }
+
+/** 英雄激励：战斗里是一个上限 1 的资源（规则数据 `XPHB:rule:英雄激励` 花它重骰），卡上记在 char.inspiration（有 / 没有） */
+export const INSPIRATION = '英雄激励';
 
 const ITEM_RES = '物品:';
 /** 用得掉的物品：药水、标了「消耗品」的 */
@@ -277,8 +281,9 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
     attacks,
     attacksPerAction,
     sources: [...sourceKeys(env, char), ...items.keys],
-    resources: { ...res.max, ...items.max },
-    resourceNames: { ...res.name, ...items.name },
+    resources: { ...res.max, ...items.max, [INSPIRATION]: 1 },
+    resourceNames: { ...res.name, ...items.name, [INSPIRATION]: INSPIRATION },
+    ...(inspiredByLongRest(char) ? {} : { keepOnLongRest: [INSPIRATION] }),
     ...(Object.keys(items.entries).length ? { entries: items.entries } : {}),
     slots,
     classTable: classTableRow(char),
@@ -315,7 +320,12 @@ export function combatantFromSheet(env: SheetEnv, char: CharData, sheet: Json, o
     hp: char.hp?.current ?? view.hpMax,
     tempHp: char.hp?.temp ?? 0,
     deathSaves: { s: char.deathSaves?.success ?? 0, f: char.deathSaves?.failure ?? 0 },
-    resourcesUsed: { ...res.used, ...Object.fromEntries(Object.entries(itemsForCombat(char).used).filter(([, n]) => n > 0)) },
+    resourcesUsed: {
+      ...res.used,
+      ...Object.fromEntries(Object.entries(itemsForCombat(char).used).filter(([, n]) => n > 0)),
+      // 「用掉 1」= 现在没有英雄激励
+      ...(char.inspiration ? {} : { [INSPIRATION]: 1 }),
+    },
     slotsUsed,
     hitDiceUsed,
     heroicInspiration: false,
@@ -376,6 +386,7 @@ export function syncLiveToChar(char: CharData, sheet: Json, c: Combatant): void 
     }
     char.hitDiceSpent = spent;
   }
+  if (INSPIRATION in c.base.resources) char.inspiration = !(c.live.resourcesUsed[INSPIRATION] ?? 0);
   const res = resourceMap(char, sheet);
   char.resources = char.resources || {};
   for (const [id, used] of Object.entries(c.live.resourcesUsed)) {

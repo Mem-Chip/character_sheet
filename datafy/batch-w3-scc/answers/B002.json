@@ -1,0 +1,24 @@
+{
+  "name": "斯翠海文苑像",
+  "automation": "partial",
+  "text": "只自动化传送交换：魔宠在 60 尺内时用动作与魔宠换位（每次长休一次，或花一个 2 环以上法术位再用）。换位落点由人在地图上拖动；目的地过窄则传送失败。仪式施展寻获魔宠与苑像形态、放弃一次攻击让魔宠用反应攻击需要人工处理。",
+  "resources": [{ "id": "苑像传送", "name": "苑像传送", "formula": 1, "recovery": "long" }],
+  "actions": [
+    {
+      "id": "swap",
+      "name": "斯翠海文苑像：与魔宠换位",
+      "activation": "action",
+      "cost": [{ "resource": "苑像传送" }],
+      "targeting": { "type": "creature", "count": 1, "range": 60 },
+      "root": [{ "kind": "note", "text": "苑像传送：你与魔宠（目标）互换位置，请在地图上手动拖动两个棋子；目的地过窄则传送失败并浪费。" }]
+    },
+    {
+      "id": "swapSlot",
+      "name": "斯翠海文苑像：与魔宠换位（花法术位）",
+      "activation": "action",
+      "cost": [{ "slot": { "min": 2 } }],
+      "targeting": { "type": "creature", "count": 1, "range": 60 },
+      "root": [{ "kind": "note", "text": "苑像传送：你与魔宠（目标）互换位置，请在地图上手动拖动两个棋子；目的地过窄则传送失败并浪费。" }]
+    }
+  ]
+}

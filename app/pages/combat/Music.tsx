@@ -1,4 +1,4 @@
-/** 战役遭遇顶栏的音乐条：DM 共享 / 停止；玩家调音量、静音、（浏览器挡住时）点一下开始听 */
+/** 战役遭遇顶栏的音乐条：DM 共享 / 停止；玩家调音量、静音、（浏览器挡住时）点一下开始听；断了显示「正在重新连接」，自动连不上给一个手动重连的按钮 */
 import { Tag } from '../../components/ui';
 import { music, useMusic } from '../../lib/music';
 
@@ -32,7 +32,9 @@ export function MusicBar(p: { dm: boolean }) {
             </>
           )
       )}
+      {!m.hosting && m.reconnecting && <Tag tone="warn">♪ 音乐断了，正在重新连接…</Tag>}
       {m.error && <Tag tone="warn" onRemove={() => music.clearError()}>{m.error}</Tag>}
+      {!m.hosting && m.lost && !m.reconnecting && <button className="btn sm" onClick={() => music.reconnect()} title="向 DM 重新要一次音乐">♪ 重新连接</button>}
     </span>
   );
 }

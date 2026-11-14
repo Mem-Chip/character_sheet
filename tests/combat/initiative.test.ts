@@ -83,4 +83,31 @@ describe('战斗中改先攻', () => {
     s.undo();
     expect(s.state.order).toEqual(['a', 'b', 'c']);
   });
+
+  it('开始战斗时，已经死了的怪物不排进先攻（PC 死了照排；DM 自己给顺序的照他的来）', () => {
+    const mk = () => {
+      const dice = scriptedDice();
+      dice.push(20, 15, 10);
+      const s = new Session(createEncounter('e'), { rules: new RuleBook([...FILES]), diceFor: () => dice });
+      for (const [id, kind] of [['a', 'pc'], ['b', 'monster'], ['c', 'monster'], ['d', 'pc']] as const) {
+        done(s.dispatch({
+          type: 'addCombatant',
+          combatant: makeCombatant({ id, kind, side: kind === 'pc' ? 'party' : 'enemy', view: makeView({ name: id, hpMax: 20, ac: 10 }) }),
+        }));
+      }
+      // b（怪物）打死；d（PC）打到死亡
+      done(s.dispatch({ type: 'damage', id: 'b', amount: 99, damageType: '挥砍' }));
+      done(s.dispatch({ type: 'damage', id: 'd', amount: 99, damageType: '挥砍' }));
+      return s;
+    };
+    const s = mk();
+    expect(s.state.combatants.b.live.dead).toBe(true);
+    done(s.dispatch({ type: 'startCombat' }));
+    expect(s.state.order).not.toContain('b');
+    expect([...s.state.order].sort()).toEqual(['a', 'c', 'd']);
+    expect(s.state.combatants.b.initiative, '没给尸体掷先攻').toBeNull();
+    const s2 = mk();
+    done(s2.dispatch({ type: 'startCombat', order: ['b', 'a', 'c'] }));
+    expect(s2.state.order).toEqual(['b', 'a', 'c']);
+  });
 });

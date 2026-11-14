@@ -42,6 +42,8 @@ describe('可选触发：同一个人花反应的几项是一组', () => {
     if (r.status !== 'pending') throw new Error('没有问到可选触发');
     const opt = (name: string) => r.status === 'pending' ? r.decision.options.find((o) => o.label.includes(name))! : null!;
     expect(r.decision.kind).toBe('optionalTrigger');
+    // 决定带着「因为哪件事问的」：界面的上下文预览只列这一串因果的事件
+    expect(typeof r.decision.context).toBe('number');
     expect(opt('反应甲').group).toBe('f:reaction');
     expect(opt('反应乙').group).toBe('f:reaction');
     expect(opt('顺手').group).toBeUndefined();

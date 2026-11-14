@@ -259,6 +259,7 @@ export function fireWindow(tx: Tx, spec: WindowSpec): TriggerCand[] {
           kind: 'ask',
           to: tx.state.combatants[c.owner].controller,
           prompt: `「${c.label}」是否生效？`,
+          context: spec.cause,
           options: [],
           questions: c.questions.map((q) => ({ id: q.id, text: q.text, guess: q.guess, scope: q.scope })),
           default: Object.fromEntries(c.questions.map((q) => [q.id, q.guess ?? false])),
@@ -283,6 +284,7 @@ export function fireWindow(tx: Tx, spec: WindowSpec): TriggerCand[] {
         kind: 'optionalTrigger',
         to: ctl,
         prompt: windowPrompt(tx, spec),
+        context: spec.cause,
         multi: true,
         options: list.map((c, i) => ({
           id: String(i),
