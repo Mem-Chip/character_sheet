@@ -13314,7 +13314,7 @@
        "resource": "fungal-infestation"
       }
      ],
-     "when": "dist(self, target) <= 10 && (target.type == '野兽' || target.type == '类人生物') && (target.size == 'S' || target.size == 'M' || target.size == '小型' || target.size == '中型')",
+     "when": "dist(self, target) <= 10 && (target.type == '野兽' || target.type == '类人生物') && (target.size == '小型' || target.size == '中型' || target.size == '小型' || target.size == '中型')",
      "do": [
       {
        "kind": "applyEffect",
@@ -30672,7 +30672,7 @@
           },
           {
            "kind": "if",
-           "when": "target.size == 'tiny' || target.size == 'small' || target.size == 'medium' || target.size == 'large'",
+           "when": "target.size == '微型' || target.size == '小型' || target.size == '中型' || target.size == '大型'",
            "then": [
             {
              "kind": "move",
@@ -30772,7 +30772,7 @@
        "do": [
         {
          "kind": "if",
-         "when": "target.size == '小型' || target.size == '中型' || target.size == '大型' || target.size == 'S' || target.size == 'M' || target.size == 'L'",
+         "when": "target.size == '小型' || target.size == '中型' || target.size == '大型' || target.size == '小型' || target.size == '中型' || target.size == '大型'",
          "then": [
           {
            "kind": "save",

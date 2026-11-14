@@ -646,6 +646,13 @@ export function createEncounters(d: Deps) {
           r = s.decide(b.value === 'roll-dark' && role !== 'dm' ? 'roll' : b.value);
           applyMoves(e, r);
         } else s.cancelPending();
+      } else if (op === 'redo') {
+        // 重放最后一步：DM 按 = 所有人关掉的可选能力都重新问；玩家按 = 只重新问他自己控制的
+        if (s.pending) return reject('还有一个决定没做完');
+        const who = role === 'dm' ? 'all' as const : Object.keys(e.owners).filter((k) => e.owners[k] === u.id);
+        if (who !== 'all' && !who.length) return reject('你在这场遭遇里没有角色');
+        r = s.redoLast(who);
+        applyMoves(e, r);
       } else if (op === 'refreshRules') {
         // 战役资料 / 参战者各自的资料库改了，想在这场里立刻生效：换成现在的，整场按新规则重算
         if (role !== 'dm') return reject('只有 DM 能更新规则');

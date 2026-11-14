@@ -35,6 +35,7 @@ export function makeView(init: ViewInit): CombatantView {
     hpMax: init.hpMax ?? 10,
     ...(init.knownForms?.length ? { knownForms: init.knownForms.slice() } : {}),
     speed: init.speed ?? 30,
+    ...(init.speeds && Object.keys(init.speeds).length ? { speeds: { ...init.speeds } } : {}),
     pb,
     level: init.level ?? 1,
     levels: init.levels ?? {},

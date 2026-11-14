@@ -240,8 +240,8 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
           <Stat k="生命值" v={<>{c.live.hp}<small>/{v.hpMax}</small></>} s={c.live.tempHp ? `临时 ${c.live.tempHp}` : undefined} />
           {/* 战斗中主数字是这回合还能走多远（疾走之后会比速度多），速度放在下面 */}
           {inCombat
-            ? <Stat k="剩余移动" v={<>{econ.move}<small>尺</small></>} s={`速度 ${v.speed} 尺`} />
-            : <Stat k="速度" v={<>{v.speed}<small>尺</small></>} />}
+            ? <Stat k="剩余移动" v={<>{econ.move}<small>尺</small></>} s={`速度 ${v.speed} 尺${otherSpeeds(v.speeds)}`} />
+            : <Stat k="速度" v={<>{v.speed}<small>尺</small></>} s={otherSpeeds(v.speeds).replace(/^ · /, '') || undefined} />}
           <Stat k="先攻" v={c.initiative ?? sgn(v.initiative)} s={c.initiative != null ? `加值 ${sgn(v.initiative)}` : undefined} />
           {v.spell && <Stat k="法术 DC" v={v.spell.dc} s={`攻击 ${sgn(v.spell.atk)}`} />}
         </div>
@@ -318,7 +318,15 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
               <span style={{ flex: 1 }} />
               {e.key === 'concentration'
                 ? <button className="btn ghost sm" onClick={() => combat.dispatch({ type: 'endConcentration', id })}>终止专注</button>
-                : <button className="btn ghost sm" onClick={() => combat.dispatch({ type: 'removeEffect', id: e.id })} title="移除效应">移除</button>}
+                : <>
+                  {/* 按等级叠的（力竭）：直接加一级 / 减一级，减到 0 就没了 */}
+                  {typeof e.state?.level === 'number' && <>
+                    <b className="small">{e.state.level} 级</b>
+                    <button className="btn sm" onClick={() => combat.dispatch({ type: 'setEffectLevel', id: e.id, level: Number(e.state.level) - 1 })} title="减一级（减到 0 就去掉）">−</button>
+                    <button className="btn sm" onClick={() => combat.dispatch({ type: 'setEffectLevel', id: e.id, level: Number(e.state.level) + 1 })} title="加一级">＋</button>
+                  </>}
+                  <button className="btn ghost sm" onClick={() => combat.dispatch({ type: 'removeEffect', id: e.id })} title="移除效应">移除</button>
+                </>}
             </div>
           );
         })}
@@ -488,6 +496,11 @@ export function freeSlots(s: Session, id: string, min: number, max = 9): number[
 }
 
 /** 执行一个动作。slotLevel 没给或者用不了 → 用最低的可用环阶 */
+const SPEED_CN: Record<string, string> = { fly: '飞行', climb: '攀爬', swim: '游泳', burrow: '掘穴' };
+/** 步行以外的速度：「 · 飞行 60 · 游泳 30」（没有就是空串） */
+const otherSpeeds = (sp: Record<string, number> | undefined) =>
+  Object.entries(sp ?? {}).map(([m, n]) => ` · ${SPEED_CN[m] ?? m} ${n}`).join('');
+
 /** 射程（尺）：触及 / 触及范围 = 5 尺；自身或没写 = 不查 */
 const rangeOf = (r: number | 'touch' | 'self' | 'reach' | undefined): number | null =>
   typeof r === 'number' ? r : r === 'touch' || r === 'reach' ? 5 : null;

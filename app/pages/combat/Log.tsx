@@ -61,6 +61,12 @@ export function Log({ s, name, onCollapse }: { s: Session; name: Namer; onCollap
           onClick={() => combat.setReplay(ui.replay === null ? txs.length : null)}
           title="回放历史记录：点任意一笔跳到那一刻，或一步一步前后翻看"
         >{ui.replay !== null ? '退出回放' : '回放'}</button>
+        <button
+          className="btn sm"
+          disabled={!txs.length || !!s.pending || ui.replay !== null}
+          onClick={() => combat.redo()}
+          title={'把最后一步重新结算一遍：骰子照旧，但可选能力全部重新问 —— 连用「不问我」关掉的也问' + (dm ? '（所有人的）' : '（只问你自己的）') + '。适合幸运、英雄激励、银光锐语这类平时关着的能力：看到结果想用了，点这里。这次用了能力，从那里往后的骰子会重新掷。'}
+        >重问</button>
         {dm && <button className="btn sm" disabled={!txs.length} onClick={() => combat.undo()} title="撤销最后一笔（从起点重放其余的）">撤销</button>}
         {onCollapse && <button className="btn ghost sm" onClick={onCollapse} title="收起日志">收起</button>}
       </>}
@@ -361,15 +367,16 @@ function CommandBox() {
       return;
     }
     // 批量结算：作用在「主选 + Shift 多选」上（/heal 10 · /damage 8 火焰 · /temphp 5 · /cond 中毒）
-    const mm2 = t.match(/^\/(heal|damage|temphp|cond)(?:\s+([\s\S]*))?$/i);
+    const mm2 = t.match(/^\/(heal|damage|temphp|cond|uncond)(?:\s+([\s\S]*))?$/i);
     if (mm2) {
-      const kind = mm2[1].toLowerCase() as 'heal' | 'damage' | 'temphp' | 'cond';
+      const kind = mm2[1].toLowerCase() as 'heal' | 'damage' | 'temphp' | 'cond' | 'uncond';
       const rest = (mm2[2] ?? '').trim();
-      const need = kind === 'cond' ? '要写状态名，比如 /cond 中毒' : '要写数值，比如 /heal 10';
+      const need = kind === 'cond' ? '要写状态名，比如 /cond 中毒（/cond 力竭 2 = 加两级）' : kind === 'uncond' ? '要写状态名，比如 /uncond 中毒' : '要写数值，比如 /heal 10';
       if (!rest) { setErr(need); return; }
-      if (kind === 'cond') {
+      if (kind === 'cond' || kind === 'uncond') {
         const [cond, ...notes] = rest.split(/\s+/);
-        const err = combat.batch('cond', 0, cond);
+        // 第二个词是数字 = 加几次（分等级的状态：加几级）
+        const err = combat.batch(kind, Number(notes[0]) || 1, cond);
         if (err) { setErr(err); return; }
         setErr(''); setFound(null); setText('');
         setHist([t, ...hist.filter((x) => x !== t)].slice(0, 20)); setH(-1);

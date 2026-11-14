@@ -129,6 +129,7 @@ function overrideText(p: P, name: (id: unknown) => string): string {
     case 'tempHp': return `给 ${name(p.id)} ${p.amount} 点临时生命值`;
     case 'applyEffect': return `给 ${name(p.to)} 施加「${subOf(String(p.template)) ?? nameOfKey(String(p.template))}」`;
     case 'removeEffect': return '移除效应';
+    case 'effectLevel': return `把 ${name(p.bearer)} 的「${p.name}」调到 ${p.level} 级`;
     case 'groupRoll': {
       const dmg = p.damage as { dice: string; type: string } | undefined;
       return `${(p.ids as string[]).map(name).join('、')} 做${p.label}${dmg ? `，没过的受 ${dmg.dice} ${dmg.type}伤害，${p.half ? '过了的减半' : '过了的不受伤害'}` : ''}`;

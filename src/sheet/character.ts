@@ -14,28 +14,26 @@ import { decisionOwner, staleFeatDecisions } from '../keys';
 /** 角色数据（与原项目 Character.blank() 同形；`_` 开头的是计算时挂上去的派生物，不存盘） */
 export type CharData = Record<string, any>;
 
+/** 原项目的卡上带着、这边从来没人读写的字段：读进来 / 存出去时丢掉（见 app/lib/store.ts 的 stripDerived） */
+export const LEGACY_FIELDS = ['xp', 'abilityMode', 'backgroundBonusDraft', 'featChoices', 'customItems', 'extraAsi', 'packs', 'sheetNotes', 'subclassArchive'];
+
 export function blankCharacter(): CharData {
   return {
-    name: '', player: '', alignment: '', xp: 0,
+    name: '', player: '', alignment: '',
     abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
-    abilityMode: 'standard',
     race: '', size: 'M', background: '', backgroundBonus: null, backgroundBonusMode: '2/1',
-    backgroundBonusDraft: null,
     classes: [{ name: '', level: 1, subclass: '' }],
     startingClass: '',
-    feats: [], featChoices: {},
+    feats: [],
     skillProf: [], skillExp: [], languages: [], tools: [],
     masteries: [],
     wildShape: null,
-    equipment: [], spells: [], customItems: [], extraAsi: {}, manual: {},
-    packs: {},
+    equipment: [], spells: [], manual: {},
     purse: { cp: 0 },
     profile: { portrait: '', height: '', weight: '', age: '', gender: '', eyes: '', hair: '', skin: '', appearance: '', backstory: '' },
-    sheetNotes: [],
     spellbook: [],
     decisions: {},
     homerules: [],
-    subclassArchive: {},
     resources: {},
     slots: {},
     hp: { current: null, temp: 0 },

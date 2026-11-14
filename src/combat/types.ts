@@ -347,8 +347,8 @@ export type Node =
       ignoreImmunity?: boolean;
     }
   | { kind: 'addDamage'; dice: ExprSrc; type: string; ignoreResist?: boolean; ignoreImmunity?: boolean }
-  | { kind: 'heal'; amount: ExprSrc; to?: NodeTarget }
-  | { kind: 'tempHp'; amount: ExprSrc; to?: NodeTarget }
+  | { kind: 'heal'; amount: ExprSrc; to?: NodeTarget | 'each' }
+  | { kind: 'tempHp'; amount: ExprSrc; to?: NodeTarget | 'each' }
   | {
       kind: 'applyEffect'; template?: string; inline?: EffectTemplate; name?: string; to?: NodeTarget | 'each';
       duration?: Duration; link?: boolean; potency?: ExprSrc; state?: Record<string, ExprSrc>;
@@ -602,6 +602,8 @@ export interface CombatantView {
   /** 荒野形态：角色卡上勾选的「已知形态」（战斗里的形态选择器优先列这些） */
   knownForms?: string[];
   speed: number;
+  /** 步行以外的速度（fly / climb / swim / burrow → 尺）。现在只给人看，移动规则还是按步行速度算 */
+  speeds?: Record<string, number>;
   pb: number;
   level: number;
   levels: Record<string, number>;
@@ -790,6 +792,8 @@ export type Command =
   | { type: 'roll'; roller: Id; kind: RollKind; ability?: Ability; skill?: string; dc?: number; label?: string }
   | { type: 'applyEffect'; to: Id; template?: string; inline?: EffectTemplate; name?: string; duration?: Duration; source?: Id | null; form?: CombatantView }
   | { type: 'removeEffect'; id: EffectId }
+  /** 手动把按等级叠的效应（力竭）调到几级：0 = 去掉；到了致死的等级照样死 */
+  | { type: 'setEffectLevel'; id: EffectId; level: number }
   | { type: 'adjustHp'; id: Id; delta?: number; set?: number; temp?: number }
   /** quiet：DM 暗中执行（玩家的日志里不显示这一笔；结算照常） */
   | { type: 'damage'; id: Id; amount: number; damageType: string; source?: Id | null; quiet?: boolean }

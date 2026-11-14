@@ -42,6 +42,8 @@ const NUM = T.num;
 const DICE = T.dice;
 const BOOL = T.bool;
 
+const SIZES = ['微型', '小型', '中型', '大型', '巨型', '超巨型'];
+
 export function auditRuleBook(book: RuleBook): string[] {
   const out: string[] = [...book.problems];
   for (const key of book.keys()) {
@@ -62,6 +64,10 @@ function auditEntry(book: RuleBook, key: string, e: Entry, out: string[]): void 
   const expr = (src: ExprSrc | undefined, scope: ScopeKind, ty: Ty | Ty[], at: string) => {
     if (src === undefined) return;
     try { checkExpr(src, scopeDef(scope), ty); } catch (err) { out.push(`${where(at)}：${(err as Error).message}`); }
+    // 体型在引擎里是中文（「小型」），写成 'S' / 'small' 永远不等
+    if (typeof src === 'string') for (const m of src.matchAll(/.sizes*[!=]=s*'([^']*)'/g)) {
+      if (!SIZES.includes(m[1])) out.push(`${where(at)}：体型要写 ${SIZES.join(' / ')}，「${m[1]}」永远对不上`);
+    }
   };
   const tplRef = (ref: string | undefined, at: string) => {
     if (!ref) return;

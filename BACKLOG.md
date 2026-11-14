@@ -45,19 +45,22 @@
 - **DM 共享音乐**（战役遭遇顶栏「♪ 共享音乐」，WebRTC 点对点，`app/lib/music.ts`、`server/encounters.ts` 的 `/rtc`）：
   只在本机两个账号之间测过（用合成的音代替选标签页）。要实战看：跨国连不连得上、延迟、音质。
   连不上（对称 NAT、某些手机网络）就要在服务器上装 TURN 中转（coturn），把地址加进 `music.ts` 的 `ICE`。
+- **日志「重问」**（`Session.redoLast`，`tests/combat/redo.test.ts`）：把最后一步重新结算一遍，骰子和回答照旧，可选能力全部重新问
+  （连「不问我」关掉的也问；DM 按 = 所有人的，玩家按 = 只问自己的）。这次选的和上次不一样，从那里往后的骰子重新掷、问题重新问。
+  已知简化：① 「和上次一样不一样」按选项序号比，关掉的能力插进同一个弹窗时序号会变，会被当成不一样（后面多掷一次骰子）；
+  ② 战役遭遇里重问一步带位移的操作（推离、借机攻击打倒退回），原来那次挪过的棋子不会自动放回去；③ 只在本地遭遇里点过，战役遭遇没实测。
+- **力竭加减**：详情「效应与状态」里力竭那行有「N 级 − ＋」；`/cond 力竭 2` 加两级、`/uncond 中毒` 去掉状态（这两条指令没在界面上敲过）。
+- **飞行 / 攀爬 / 游泳 / 掘穴速度进战斗**：只显示在详情的速度下面，移动规则不变（界面没找到带飞行速度的卡实测）。
+  要启动的物品（飞翼之靴、飞翼斗篷、药水…）不再算常驻速度 —— 是按原文猜的（`src/sheet/pipeline.ts` 的 `needsUse`），猜错了在那里改。
 
 ## 小的（一个 worktree 一两天能做完）
 
-- **飞行类物品的速度**：飞翼之靴、飞翼斗篷按 5etools 数据被当成常驻飞行速度，其实要启动。
-  在哪：`src/sheet/pipeline.ts` 物品那段的 `modifySpeed`（可以按「要启动」排除，或者只在物品数据没写启动方式时算）。
-- **攀爬 / 游泳 / 飞行速度进战斗**：人物卡算了 `moveSpeeds`，战斗参与者只拿了步行速度。先做到「看得到」（详情、悬停），移动规则不动。
-  在哪：`src/bridge/from-sheet.ts`（`viewFromSheet`）、`app/pages/combat/Actor.tsx`。
 - **战斗视图里的特殊资源**：「详情」抽屉的「资源」表能记术法点、气这类次数池，但底部动作栏里看不到，用起来不方便。待确认要怎么改（先问用户）。
   在哪：`app/pages/combat/Hotbar.tsx`、`app/lib/hotres.ts`。
 - **冰刃**：攻击 + 爆开的范围伤害（要范围预览）。在哪：`data/dyn/spells.json`、`app/lib/area.ts`。
-- **力竭层数的界面**：引擎已经会叠层（`stack: "level"`、`self.exhaustion`、6 级死亡），但界面上加 / 减一级、看当前几级都不方便；
-  `/cond` 指令也该能写 `/cond 力竭 2`、配一个去掉状态的 `/uncond`，状态名也要能用缩写（用户说状态待会再优化）。
-  在哪：`app/pages/combat/Actor.tsx`、`TokenMenu.tsx`、`app/lib/commands.ts`、`src/combat/effects.ts`（`exhaustionOf`）。
+- **状态名缩写**：`/cond`、`/uncond` 现在要写全名（中毒、力竭），想能写缩写。在哪：`app/lib/commands.ts`、`app/lib/combat.ts`（`batch`）。
+- **英雄激励重骰任何骰子**：规则上是任何骰子（伤害骰也行），现在只接了 d20（`XPHB:rule:英雄激励` 挂在 `d20Rolled`）。
+  要先有「伤害骰掷出后」能重骰其中一颗的窗口操作。在哪：`src/combat/damage.ts`、`data/dyn/features.json`。
 - **状态细节**：魅惑者对你的社交检定有优势；擒抱者移动时拖着被擒的人；恐慌时地图上禁止靠近恐惧源。
   在哪：`data/rules-2024.json`（状态）、`src/combat/space.ts`（移动）。（审查报告里「状态语义」这一类 18 条）
 - **跨轮记住选择 / 数据**：比如「第一次用时选元素，之后每轮沿用」，现在只能每轮重新问一次。先看看 `effect.state` / `vars` 够不够用。
@@ -66,11 +69,6 @@
   但 AI 数据里十来条还写着「请在人物卡上手动记录」（鼓舞之曲、重整姿态、勇战英豪、激励打击…，在 `data/dyn/ai/` 里搜「英雄激励」）。
   要先有一个「把某人的某项资源恢复 N」的效果节点（现在只有 `refund`，只退这次动作花的），再重写这些条目。
   在哪：`src/combat/types.ts` / `exec.ts`（新节点）、`src/factory/lint.ts`、`audit.ts`、`spec.ts`。
-- **清掉人物卡上没人用的老字段**（移植原项目时带过来的）：`blankCharacter()` 里这些字段全代码没有任何读写 ——
-  `xp`、`abilityMode`、`backgroundBonusDraft`、`featChoices`、`customItems`、`extraAsi`、`packs`、`sheetNotes`；`subclassArchive` 只在一句注释里提到。
-  清的时候注意：原项目导出的卡还要能读（多出来的字段忽略就行）、`tests/fixtures/chars.json` 和快照里有这些字段、线上已有的卡不用迁移（读的时候丢掉即可）。
-  在哪：`src/sheet/character.ts`（`blankCharacter`）、`app/lib/store.ts`（读卡 / 导入）。
-
 ## 中的
 
 - **棋子自由移动**（像 Foundry 那样）：棋子能停在任意位置，不强制吸附格子。现在位置是格子坐标（`tokens[id] = { x, y }` 整数），
@@ -124,8 +122,6 @@
 - **触发窗口里正规地花反应**：`leftReach` 这类窗口里数据写 `cost: [{ economy: 'reaction' }]` 不扣反应（实测反应 0 也能用、还能反复花）；另外 `flags.cannot: ['provoke']` 的效应活到**回合结束**而不是「这次移动结束」，数据要配 `endsOn: moved` 才对（散兵战术踩过）。在哪：`src/combat/tx.ts`（payCosts / canPay）、`src/combat/effects.ts`（disengaged）、`triggers.ts`。
 - **区域的界面操作**：引擎已经有 `moveZone` 命令（玩家能挪 / 撤自己放下的，服务器查过），地图上还不能拖区域、不能编辑区域、DM 对话框没有 `while` / 预设。在哪：`app/pages/combat/MapView.tsx`、`ZoneDialog.tsx`。
 - **还没改成新区域写法的数据**：炽焰法球「撞进生物空间」那次豁免还是手动动作（区域挪过去压到周围 5 尺的人不算）、自然庇护、黑暗术 / 云雾术（遮蔽要视线机制）、埋骨墓地、扩散孢子等；`data/dyn/ai/` 里写着「区域不能移动 / 请手动拖」的条目按 `src/factory/spec.ts` 第 32 条重写。
-- **检查器补两条**：① `target.size` 的字面量：数据写 `target.size == 'S'`（引擎里是「小型」，见 `src/sheet/constants.ts` 的 `SIZE_CN`）恒假，`npm run check:data` 不报；
-  ② `heal` / `tempHp` 的 `to` 不接受 `'each'`（只有 `applyEffect` 允许），现在写了也能跑（`exec.ts` 的 `recipients` 恰好认），lint / audit 查不出来（灵感织衣踩到）。在哪：`src/combat/audit.ts`、`src/factory/lint.ts`。
 - **第三轮复核又挖出的引擎语义缺口**（写召唤数据时踩到的）：
   1. ✅ **已修**：独立存续的召唤物原来「按召唤者」互相顶替，第二次召唤任何独立召唤物都会误删前一只（坐骑 + 魔宠不能共存）。
      现在按**组**顶替：缺省是这次动作（同一道法术再施展一次 = 换一只），跨条目同一效果的写 `group: 'steed'`（寻获坐骑 / 信实坐骑）。见 `tests/combat/summon-replace.test.ts`。

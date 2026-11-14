@@ -314,6 +314,8 @@ interface Host {
   decide(value: unknown): DispatchResult;
   cancelPending(): void;
   undo(n: number): void;
+  /** 重放最后一步：骰子照旧，关掉的可选能力重新问一遍 */
+  redo(): DispatchResult;
   override(txIndex: number, patch: OverridePatch): DispatchResult;
   reset(engine: Engine): void;
   /** 指令框里的一句话 / 一次掷骰 / 分享的条目：entry 是本地算好的那条，wire 是发给服务器的原话（服务器自己掷） */
@@ -345,6 +347,7 @@ const localHost: Host = {
   decide: (value) => after(ui.session!.decide(value)),
   cancelPending() { ui.session!.cancelPending(); set({}); },
   undo(n) { ui.session!.undo(n); after({ status: 'done', events: [] }); },
+  redo: () => after(ui.session!.redoLast('all')),
   override: (txIndex, patch) => after(ui.session!.override(txIndex, patch)),
   reset(engine) {
     set({ session: new Session(createEncounter('enc'), ctxFor(engine)), links: {}, selected: null, manySel: [], targets: [], formPick: null, summonFor: null, replay: null });
@@ -366,6 +369,7 @@ const remoteHost: Host = {
   decide: (value) => act({ op: 'decide', value }),
   cancelPending() { act({ op: 'cancelPending' }); },
   undo(n) { act({ op: 'undo', n }); },
+  redo: () => act({ op: 'redo' }),
   override: (txIndex, patch) => act({ op: 'override', txIndex, patch }),
   reset() { act({ op: 'reset' }); },
   chat(_entry, wire) { act({ op: 'chat', ...wire }); },
@@ -577,6 +581,11 @@ export const combat = {
     if (ui.replay !== null) ui = { ...ui, replay: null };
     host().undo(n);
   },
+  /** 重放最后一步（日志里的「重放」）：骰子照旧，连「不问我」关掉的可选能力也重新问 */
+  redo(): DispatchResult {
+    if (ui.replay !== null) ui = { ...ui, replay: null };
+    return host().redo();
+  },
   override(txIndex: number, patch: OverridePatch): DispatchResult {
     if (ui.replay !== null) ui = { ...ui, replay: null };
     return host().override(txIndex, patch);
@@ -614,7 +623,8 @@ export const combat = {
   },
   clearMany(): void { set({ manySel: [] }, true); },
   /** 批量：heal / damage / tempHp / cond（每个目标各发一条命令） */
-  batch(kind: 'heal' | 'damage' | 'tempHp' | 'cond', amount: number | string, extra?: string, quiet = false): string | null {
+  /** kind = 'cond' 时 amount 是加几次（力竭这种分等级的：/cond 力竭 2 = 加两级）；'uncond' = 去掉这个状态 */
+  batch(kind: 'heal' | 'damage' | 'tempHp' | 'cond' | 'uncond', amount: number | string, extra?: string, quiet = false): string | null {
     const ids = combat.picked();
     if (!ids.length) return '先选中目标（Shift 点可以多选）';
     // 数值也可以写成骰子（2d6+3 / 8d6）：先掷一次，所有人吃这一次的结果，掷骰进日志
@@ -623,7 +633,7 @@ export const combat = {
       const expr = amount.trim();
       const who = { id: Math.random().toString(36).slice(2, 10), by: 0, byName: '我', at: Date.now(), afterTx: ui.session?.transactions.length ?? 0 };
       let entry: ChatRoll | null = null;
-      try { entry = chatEntry(`/r ${expr} 批量${{ heal: '治疗', damage: '伤害', tempHp: '临时生命值', cond: '状态' }[kind]}`, who); }
+      try { entry = chatEntry(`/r ${expr} 批量${{ heal: '治疗', damage: '伤害', tempHp: '临时生命值', cond: '状态', uncond: '状态' }[kind]}`, who); }
       catch (e) { return (e as Error).message; }
       if (!entry) return `看不懂「${expr}」：写数字或骰子，比如 8 或 2d6+3`;
       value = Number(entry.results?.[0]?.total ?? NaN);
@@ -632,6 +642,15 @@ export const combat = {
       // 暗中执行的不发掷骰（结果在这一笔里，只有 DM 看得到）
       if (!ui.remote && !quiet) set({ chat: [...ui.chat, entry].slice(-100) });
     }
+    if (kind === 'uncond') {
+      const tpl = keyByName(engineRef?.rules.keys() ?? [], 'condition', extra ?? '');
+      const s = ui.session;
+      const gone = s ? Object.values(s.state.effects).filter((e) => ids.includes(e.bearer) && (e.key === tpl || e.name === extra)) : [];
+      if (!gone.length) return `选中的人身上没有「${extra}」`;
+      for (const e of gone) combat.dispatch({ type: 'removeEffect', id: e.id });
+      return null;
+    }
+    if (kind === 'cond') value = Math.max(1, Math.min(10, Math.round(Number(amount)) || 1));
     if (!Number.isFinite(value) || value <= 0) return '数值要大于 0';
     for (const id of ids) {
       const q = quiet ? { quiet: true } : {};
@@ -641,7 +660,7 @@ export const combat = {
       else {
         // 状态：走 applyEffect 的 template（<来源>:condition:<名>，按名字在规则书里找）
         const tpl = keyByName(engineRef?.rules.keys() ?? [], 'condition', extra ?? '');
-        combat.dispatch({ type: 'applyEffect', to: id, template: tpl });
+        for (let i = 0; i < value; i++) combat.dispatch({ type: 'applyEffect', to: id, template: tpl });
       }
     }
     return null;

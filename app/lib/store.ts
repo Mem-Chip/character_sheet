@@ -3,7 +3,7 @@
  * 角色只存「玩家填的东西」（不带 `_` 开头的派生物）；派生结果每次现算。
  */
 import { useSyncExternalStore } from 'react';
-import { blankCharacter, type CharData } from '../../src/sheet';
+import { blankCharacter, LEGACY_FIELDS, type CharData } from '../../src/sheet';
 
 export type Page = 'library' | 'data' | 'sheet' | 'combat' | 'campaigns';
 export type Theme = 'light' | 'dark';
@@ -62,8 +62,9 @@ const PALETTE_KEY = 'dnd2024-engine:palette';
 const WIDTH_KEY = 'dnd2024-engine:width';
 const TERM_DELAY_KEY = 'dnd2024-engine:term-delay';
 
+/** 存之前去掉：算出来的（_ 开头）、原项目带过来但没人用的老字段 */
 export const stripDerived = (c: CharData): CharData =>
-  Object.fromEntries(Object.entries(c).filter(([k]) => !k.startsWith('_'))) as CharData;
+  Object.fromEntries(Object.entries(c).filter(([k]) => !k.startsWith('_') && !LEGACY_FIELDS.includes(k))) as CharData;
 
 function load(): AppState {
   let theme: Theme = 'light';

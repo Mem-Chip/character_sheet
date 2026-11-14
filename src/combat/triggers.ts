@@ -103,8 +103,8 @@ function collect(tx: Tx, spec: WindowSpec, done: Set<string>): TriggerCand[] {
 
     const consider = (base: Omit<TriggerCand, 'questions' | 'scope'>, t: TriggerSpec & { limit?: Trigger['limit'] }, pre: Question[] = []) => {
       if (done.has(base.key)) return;
-      // 控制者关掉了这个可选能力（「不问我」）：不进候选
-      if (base.optional && c.triggerOff?.includes(prefKey(base))) return;
+      // 控制者关掉了这个可选能力（「不问我」）：不进候选（「重放」的那一笔里照样问）
+      if (base.optional && c.triggerOff?.includes(prefKey(base)) && !tx.reasks(c.controller)) return;
       const timing = effectiveTiming(tx, t);
       if (timing.window !== spec.window || !timing.on.includes(spec.event)) return;
       if (!roleOk(tx, spec, owner, t.role)) return;

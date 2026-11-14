@@ -1,7 +1,7 @@
 import { ABIL_CN, parseDice } from '../expr';
-import { applyDamagePacket, applyHeal, grantTempHp, normType, rollComponent, type DamageComponent } from './damage';
+import { applyDamagePacket, applyHeal, grantTempHp, kill, normType, rollComponent, type DamageComponent } from './damage';
 import { d20Test } from './d20';
-import { applyEffect, checkEndsOn, concentrationOf, effectiveView, endConcentration, endEffect, skillBonus } from './effects';
+import { applyEffect, checkEndsOn, concentrationOf, effectiveView, endConcentration, endEffect, skillBonus, templateOf } from './effects';
 import { Dice } from '../expr';
 import { engineDice } from './dice';
 import { executeAction, findAction } from './exec';
@@ -44,7 +44,7 @@ export function createEncounter(id = 'enc', settings: Partial<Settings> = {}): E
 }
 
 export type TxResult =
-  | { kind: 'done'; state: EncounterState; events: GameEvent[]; tape: TapeEntry[] }
+  | { kind: 'done'; state: EncounterState; events: GameEvent[]; tape: TapeEntry[]; answers: TxInput['answers'] }
   | { kind: 'pending'; decision: Decision; preview: GameEvent[]; tape: TapeEntry[] }
   | { kind: 'rejected'; reason: string };
 
@@ -59,7 +59,8 @@ export function runTx(state: EncounterState, input: TxInput, ctx: EngineCtx): Tx
       if (a.scope === 'turn' || a.scope === 'round' || a.scope === 'sticky') remember[id] = { value: a.value, scope: a.scope, at: tx.turnKey() };
     }
     if (Object.keys(remember).length) tx.emit('answersRemembered', { answers: remember });
-    return { kind: 'done', state: draft, events: tx.events, tape: tx.tapeOut.slice() };
+    if (input.reask) tx.emit('note', { text: '↻ 重问：这一步把可选能力重新问了一遍（关掉的也问），之前的骰子照旧' });
+    return { kind: 'done', state: draft, events: tx.events, tape: tx.tapeOut.slice(), answers: tx.answersOut };
   } catch (e) {
     if (e instanceof NeedDecision) return { kind: 'pending', decision: e.decision, preview: e.preview, tape: tx.tapeOut.slice() };
     if (e instanceof Rejected) return { kind: 'rejected', reason: e.message };
@@ -147,6 +148,19 @@ function handle(tx: Tx, cmd: Command): void {
       if (!tx.state.effects[cmd.id]) throw new Rejected(`没有效应 ${cmd.id}`);
       endEffect(tx, cmd.id, '手动移除', tx.emit('manualOverride', { what: 'removeEffect', id: cmd.id }));
       return;
+    case 'setEffectLevel': {
+      const e = tx.state.effects[cmd.id];
+      if (!e) throw new Rejected(`没有效应 ${cmd.id}`);
+      const tpl = templateOf(tx, e);
+      if (tpl?.stack !== 'level') throw new Rejected(`「${e.name}」不分等级`);
+      const level = Math.max(0, Math.round(cmd.level));
+      const seq = tx.emit('manualOverride', { what: 'effectLevel', id: cmd.id, bearer: e.bearer, name: e.name, level });
+      if (level === 0) { endEffect(tx, cmd.id, '手动移除', seq); return; }
+      tx.emit('effectUpdated', { id: cmd.id, patch: { state: { ...e.state, level } } }, seq);
+      const s2 = tx.emit('effectLevel', { bearer: e.bearer, key: e.key, name: e.name, level }, seq);
+      if (tpl.deathAtLevel && level >= tpl.deathAtLevel) kill(tx, e.bearer, `${e.name}达到 ${level} 级`, s2);
+      return;
+    }
     case 'adjustHp': {
       const c = tx.state.combatants[cmd.id];
       if (!c) throw new Rejected(`没有参与者 ${cmd.id}`);
@@ -433,10 +447,32 @@ export class Session {
     return s;
   }
 
-  /** 放弃等待中的事务（什么都没发生过） */
+  /** 放弃等待中的事务（什么都没发生过）。重放到一半放弃 = 那一步恢复成重放之前的样子 */
   cancelPending(): void {
+    const redo = this.pending?.input.redo ? this.pending.input : null;
     this.pending = null;
     this.queue = [];
+    if (redo) {
+      const { redo: old, reask: _r, ...rest } = redo;
+      this.run({ ...rest, tape: old!.tape, answers: old!.answers, ...(old!.reask ? { reask: old!.reask } : {}) });
+    }
+  }
+
+  /**
+   * 重放最后一步：同一条命令再结算一遍，骰面和回答照旧，但可选能力全部重新问 ——
+   * 连 who（'all' 或几个控制者）用「不问我」关掉的也问。给幸运、英雄激励、银光锐语这类
+   * 「平时关着省事，偶尔想用」的能力用：不用一直开着，也不用撤销重来（那样骰子就变了）。
+   * 这次用了哪项能力，从那里往后的骰子重新掷（结算可能走到别的路上）。
+   */
+  redoLast(who: 'all' | UserId[]): DispatchResult {
+    if (this.pending) return { status: 'rejected', reason: '先处理完等待中的决定' };
+    const last = this.txs[this.txs.length - 1];
+    if (!last) return { status: 'rejected', reason: '还没有可以重放的步骤' };
+    const prev = last.input.reask;
+    const reask: 'all' | UserId[] = who === 'all' || prev === 'all' ? 'all' : [...new Set([...(prev ?? []), ...who])];
+    const { redo: _old, ...input } = structuredClone(last.input);
+    this.rebuild(this.txs.slice(0, -1).map((t) => t.input));
+    return this.run({ ...input, tape: [], answers: {}, reask, redo: { tape: input.tape, answers: input.answers, ...(prev ? { reask: prev } : {}) } });
   }
 
   undo(count = 1): void {
@@ -475,7 +511,9 @@ export class Session {
   private run(input: TxInput, fromQueue = false): DispatchResult {
     const out = runTx(this.state, input, this.ctx);
     if (out.kind === 'done') {
-      this.txs.push({ input: { ...input, tape: out.tape }, events: out.events });
+      // 重放结束：这一趟实际用的骰面和回答就是这笔事务的了（上一次的不用再留）
+      const { redo, ...kept } = input;
+      this.txs.push({ input: { ...kept, tape: out.tape, ...(redo ? { answers: out.answers } : {}) }, events: out.events });
       this.state = out.state;
       if (!fromQueue && this.queue.length) {
         const rest = this.drain();

@@ -139,6 +139,13 @@ export function parseMonster(m: Json): ParsedMonster {
   const typeRaw = typeof m.type === 'string' ? m.type : typeof m.type?.type === 'string' ? m.type.type : '';
   const ac = Array.isArray(m.ac) ? (typeof m.ac[0] === 'number' ? m.ac[0] : m.ac[0]?.ac) : m.ac;
   const speed = typeof m.speed?.walk === 'number' ? m.speed.walk : m.speed?.walk?.number ?? 30;
+  // 飞行 / 攀爬 / 游泳 / 掘穴速度：只带过去给人看
+  const speeds: Record<string, number> = {};
+  for (const mode of ['fly', 'climb', 'swim', 'burrow']) {
+    const v = m.speed?.[mode];
+    const n = typeof v === 'number' ? v : Number(v?.number) || 0;
+    if (n > 0) speeds[mode] = n;
+  }
 
   const notes: ParsedMonster['notes'] = [];
   const auto: string[] = [];
@@ -272,7 +279,7 @@ export function parseMonster(m: Json): ParsedMonster {
   const initProf = Number(m.initiative?.proficiency ?? 0);
   const view: ViewInit = {
     name: m.name, size: SIZE[(m.size ?? ['M'])[0]] ?? '中型', type: TYPE[typeRaw] ?? '怪兽',
-    ac: Number(ac) || 10, hpMax: Math.max(1, Number(m.hp?.average) || 1), speed: Number(speed) || 0, pb, level: Math.max(1, Math.floor(cr)),
+    ac: Number(ac) || 10, hpMax: Math.max(1, Number(m.hp?.average) || 1), speed: Number(speed) || 0, speeds, pb, level: Math.max(1, Math.floor(cr)),
     score, save, skill, initiative: mod('dex') + initProf * pb,
     resist: strs(m.resist), immune: strs(m.immune), vuln: strs(m.vulnerable), conditionImmune: strs(m.conditionImmune),
     attacks, attacksPerAction: perAction,

@@ -61,6 +61,17 @@ export interface TxInput {
   positions?: Positions;
   /** 斜走规则（发起时的设置；没有 = 每格 5 尺） */
   diagonal?: Diagonal;
+  /**
+   * 这一笔是「重放」过的：这些控制者（'all' = 所有人）关掉的可选能力（「不问我」）照样问。
+   * 一直留在这笔事务上 —— 以后撤销 / 读档重跑它时，问的东西得和当时一样多，回答才对得上号。
+   */
+  reask?: 'all' | UserId[];
+  /**
+   * 重放进行中：上一次的骰面和回答。只在重放还没结束（等着人回答）时有，结束后只留 reask。
+   * 规则：可选能力重新问；别的回答、骰面照旧用上一次的 —— 直到这次选的和上次不一样，
+   * 从那里往后结算可能走到别的路上去（比如命中变成重击），之后的骰子全部重新掷、问题重新问。
+   */
+  redo?: { tape: TapeEntry[]; answers: Record<string, AnswerRecord>; reask?: 'all' | UserId[] };
 }
 
 export type Positions = Record<string, { x: number; y: number; s: number }>;
@@ -99,9 +110,14 @@ export class Tx {
   readonly tapeOut: TapeEntry[] = [];
   /** 这笔事务里问到并得到回答的问题 */
   readonly qAnswers = new Map<string, QAnswer>();
+  /** 这一趟实际用到的回答（按这一趟的决定编号）。重放结束后它就是这笔事务的回答 */
+  readonly answersOut: Record<string, AnswerRecord> = {};
   private tapeIdx = 0;
   private decIdx = 0;
   private diverged = false;
+  /** 重放：上一次的回答用到第几个了；已经和上一次走岔了（之后不再沿用上一次的骰面和回答） */
+  private oldIdx = 0;
+  private redoOff = false;
   private depth = 0;
   /** 第几次 D20 检定 / 第几次伤害结算 —— 一次性裁定按它定位 */
   rollIdx = 0;
@@ -160,6 +176,13 @@ export class Tx {
       return rec.faces;
     }
     if (rec) this.diverged = true;
+    // 重放：还没走岔时沿用上一次的骰面；规格对不上 = 走到别的路上了
+    const old = !rec && this.input.redo && !this.redoOff ? this.input.redo.tape[idx] : undefined;
+    if (old && old.sig === sig) {
+      this.tapeOut[idx] = { ...old, ev: this.events.length };
+      return old.faces;
+    }
+    if (this.input.redo) this.redoOff = true;
     const src = this.ctx.diceFor(user);
     const faces = src.roll(reqs, purpose, kind);
     if (faces === null) {
@@ -183,8 +206,40 @@ export class Tx {
   decide(d: Omit<Decision, 'id'>): unknown {
     const id = `d${this.decIdx++}`;
     const rec = this.input.answers[id];
-    if (rec && rec.kind === d.kind) return rec.value;
+    const redo = this.input.redo;
+    if (redo && !this.redoOff) {
+      const oldAt = () => redo.answers[`d${this.oldIdx}`];
+      if (d.kind === 'optionalTrigger' && this.reasks(d.to)) {
+        // 可选能力：重新问。上一次同一位置也问过的话，和那次比一比 —— 选得不一样就是走岔了
+        const old = oldAt()?.kind === 'optionalTrigger' ? oldAt() : undefined;
+        if (old) this.oldIdx++;
+        if (!rec || rec.kind !== d.kind) throw new NeedDecision({ ...d, id }, this.events.slice());
+        const same = old ? JSON.stringify(old.value) === JSON.stringify(rec.value) : !(Array.isArray(rec.value) && rec.value.length);
+        if (!same) this.redoOff = true;
+        this.answersOut[id] = rec;
+        return rec.value;
+      }
+      // 别的决定：沿用上一次的（上一次多问的可选能力跳过去）
+      while (oldAt() && oldAt().kind === 'optionalTrigger' && d.kind !== 'optionalTrigger') this.oldIdx++;
+      const old = oldAt();
+      if (old && old.kind === d.kind) {
+        this.oldIdx++;
+        this.answersOut[id] = old;
+        return old.value;
+      }
+      this.redoOff = true;
+    }
+    if (rec && rec.kind === d.kind) {
+      this.answersOut[id] = rec;
+      return rec.value;
+    }
     throw new NeedDecision({ ...d, id }, this.events.slice());
+  }
+
+  /** 这笔事务是重放的、而且要重新问这个控制者关掉的可选能力 */
+  reasks(controller: UserId): boolean {
+    const r = this.input.reask;
+    return r === 'all' || (Array.isArray(r) && r.includes(controller));
   }
 
   nextId(prefix = 'e'): string {

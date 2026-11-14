@@ -265,6 +265,7 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
     // 荒野形态：把卡上勾选的「已知形态」带进战斗，形态选择器优先列这些
     ...((char.wildShapeKnown || []).length ? { knownForms: (char.wildShapeKnown as string[]).slice() } : {}),
     speed: sheet.speed,
+    speeds: Object.fromEntries(Object.entries((sheet.moveSpeeds ?? {}) as Record<string, number>).filter(([m, n]) => m !== 'walk' && n > 0)),
     pb: sheet.pb,
     level: sheet.level,
     levels,
