@@ -280,6 +280,131 @@ function collectTables(tokens: Token[], headings: Heading[]): { tb: Tokens.Table
   return out;
 }
 
+function termVariants(term: string): string[] {
+  const t = term.trim();
+  const out = [t];
+  const dot = t.indexOf('·');
+  if (dot > 0) {
+    const first = t.slice(0, dot).trim();
+    if (first.length >= 2) out.push(first);
+  }
+  return out;
+}
+
+function plainBlock(t: Token): string {
+  if (t.type === 'space' || t.type === 'hr') return '';
+  if (t.type === 'list') return (t as Tokens.List).items.map((it) => plainBlock(it as unknown as Token)).join('\n');
+  if (t.type === 'table') {
+    const tb = t as Tokens.Table;
+    return [tb.header.map((c) => plainOf(c.tokens)).join(' | '), ...tb.rows.map((r) => r.map((c) => plainOf(c.tokens)).join(' | '))].join('\n');
+  }
+  if (t.type === 'blockquote' || t.type === 'list_item') return ((t as Tokens.Blockquote).tokens ?? []).map(plainBlock).join('\n');
+  if (t.type === 'code') return (t as Tokens.Code).text;
+  if ('tokens' in t && t.tokens) return plainOf(t.tokens);
+  if ('text' in t) return (t as { text: string }).text;
+  return '';
+}
+
+function hasTerm(text: string, variants: string[]): boolean {
+  const low = text.toLowerCase();
+  return variants.some((v) => low.includes(v.toLowerCase()));
+}
+
+function hasStrongTerm(tokens: Token[] | undefined, variants: string[]): boolean {
+  if (!tokens) return false;
+  for (const t of tokens) {
+    if (t.type === 'strong' && hasTerm(plainOf((t as Tokens.Strong).tokens), variants)) return true;
+    if ('tokens' in t && t.tokens && hasStrongTerm(t.tokens, variants)) return true;
+  }
+  return false;
+}
+
+/** 在目标文件里反查最适合该词条的小节（level >= 2）：标题命中 > 表格姓名列 > 列表/段落首部定义 > 加粗 > 普通提及 */
+export function findBestHeading(doc: Doc, term: string): Heading | undefined {
+  const variants = termVariants(term);
+  const fullLow = variants[0].toLowerCase();
+  const scores = new Map<Heading, { sig: number; count: number }>();
+  const bump = (h: Heading, sig: number) => {
+    const cur = scores.get(h) ?? { sig: 0, count: 0 };
+    if (sig > cur.sig) cur.sig = sig;
+    cur.count++;
+    scores.set(h, cur);
+  };
+
+  const secHeads = doc.headings.filter((h) => h.level >= 2);
+  if (!secHeads.length) return undefined;
+
+  for (const h of secHeads) {
+    const stripped = h.text.replace(/^[一二三四五六七八九十\d]+[、.．：:]\s*/, '').trim();
+    if (variants.some((v) => loose(stripped) === loose(v) || loose(h.text) === loose(v))) bump(h, 200 + h.level * 5);
+    else if (h.text.toLowerCase().includes(fullLow)) bump(h, 140 + h.level * 5);
+    else if (hasTerm(h.text, variants)) bump(h, 110 + h.level * 5);
+  }
+
+  let cur: Heading | undefined;
+  for (const t of doc.tokens) {
+    if (t.type === 'heading') {
+      const idx = doc.tokens.indexOf(t);
+      const h = doc.headings.find((x) => x.at === idx);
+      cur = h && h.level >= 2 ? h : undefined;
+      continue;
+    }
+    if (!cur) continue;
+    if (t.type === 'table') {
+      const tb = t as Tokens.Table;
+      const headers = tb.header.map((c) => plainOf(c.tokens).replace(/\[[^\]]*\]/g, '').trim());
+      let nameCol = headers.findIndex((h) => NAME_COL_RE.test(h));
+      if (nameCol < 0) nameCol = 0;
+      for (const r of tb.rows) {
+        const cell = r[nameCol];
+        if (cell) {
+          const names = extractTableNames(plainOf(cell.tokens));
+          if (names.some((x) => variants.some((v) => x.toLowerCase() === v.toLowerCase()))) { bump(cur, 110); continue; }
+          if (hasTerm(plainOf(cell.tokens), variants)) { bump(cur, 90); continue; }
+        }
+        if (r.some((c) => hasTerm(plainOf(c.tokens), variants))) bump(cur, 35);
+      }
+    } else if (t.type === 'list') {
+      for (const it of (t as Tokens.List).items) {
+        const txt = plainBlock(it as unknown as Token);
+        if (!hasTerm(txt, variants)) continue;
+        const firstLine = txt.split('\n')[0];
+        const firstHead = firstLine.slice(0, 32);
+        const firstTok = it.tokens[0];
+        const leadStrong = firstTok && 'tokens' in firstTok && firstTok.tokens ? hasStrongTerm(firstTok.tokens.slice(0, 2), variants) : false;
+        if (leadStrong || hasTerm(firstHead, variants) && /^[一二三四五六七八九十\d.\s*]*[^\s：:—-]+[：:—-]/.test(firstLine)) bump(cur, 85);
+        else if (hasStrongTerm(it.tokens as unknown as Token[], variants)) bump(cur, 55);
+        else bump(cur, 20);
+      }
+    } else {
+      const txt = plainBlock(t);
+      if (!hasTerm(txt, variants)) continue;
+      const leadStrong = 'tokens' in t && t.tokens ? hasStrongTerm(t.tokens.slice(0, 2), variants) : false;
+      if (leadStrong && hasTerm(txt.slice(0, 28), variants)) bump(cur, 75);
+      else if ('tokens' in t && t.tokens && hasStrongTerm(t.tokens, variants)) bump(cur, 50);
+      else bump(cur, 15);
+    }
+  }
+
+  let best: Heading | undefined;
+  let bestScore = 0;
+  for (const [h, { sig, count }] of scores) {
+    const tailPenalty = /(?:相关文件|参考资料|附录|目录)$/.test(h.text) ? -100 : 0;
+    const total = sig + Math.min(count, 4) + h.level * 0.1 + tailPenalty;
+    if (total > bestScore) { bestScore = total; best = h; }
+  }
+  return bestScore >= 15 ? best : undefined;
+}
+
+/** 若索引目标只指到了整个文件，则尝试精确匹配名词在目标文档中所属的小节，并附带 term 供预览聚焦 */
+function refineTarget(v: Vault, term: string, target: Target): Target {
+  const doc = v.docs.get(target.path);
+  if (!doc) return { ...target, term };
+  if (target.heading) return { ...target, term };
+  const h = findBestHeading(doc, term);
+  return h ? { path: target.path, heading: h, term } : { path: target.path, term };
+}
+
 export function buildVault(list: NoteFile[], opt: VaultOptions = {}): Vault {
   const files = new Map(list.map((f) => [f.path, f]));
   const docs = new Map<string, Doc>();
@@ -313,7 +438,7 @@ export function buildVault(list: NoteFile[], opt: VaultOptions = {}): Vault {
     }
   };
 
-  // 1. 单独档案卡（人物 / 地点）优先级最高
+  // 1. 单独档案卡（人物 / 地点）优先级最高（指回单卡自身看完整速览，不裁剪）
   for (const d of docs.values()) {
     if (!d.type || !auto.has(d.type)) continue;
     for (const n of [d.name, d.title, ...d.aliases]) addName(n, { path: d.path });
@@ -342,21 +467,21 @@ export function buildVault(list: NoteFile[], opt: VaultOptions = {}): Vault {
         const t = cellTarget(baseVault, linkCell, d.path, prev);
         if (!t) { prev = null; continue; }
         prev = t;
-        for (const n of extractTableNames(plainOf(nameCell.tokens))) addName(n, t);
+        for (const n of extractTableNames(plainOf(nameCell.tokens))) addName(n, refineTarget(baseVault, n, t));
       }
     }
   }
 
-  // 3. 合集/群像文档里的无外链名单表，链接到对应小节
+  // 3. 合集/群像文档里的无外链名单表，链接到对应小节并标记 term
   for (const { d, tables } of parsedTables) {
     if (!d.name.startsWith('_') && !COLLECTION_TYPE_RE.test(d.type ?? '')) continue;
     for (const { tb, heading, nameCol, linkCol } of tables) {
       if (nameCol < 0 || linkCol >= 0) continue;
-      const target: Target = heading ? { path: d.path, heading } : { path: d.path };
+      const base: Target = heading ? { path: d.path, heading } : { path: d.path };
       for (const r of tb.rows) {
         const nameCell = r[nameCol];
         if (!nameCell) continue;
-        for (const n of extractTableNames(plainOf(nameCell.tokens))) addName(n, target);
+        for (const n of extractTableNames(plainOf(nameCell.tokens))) addName(n, { ...base, term: n });
       }
     }
   }
@@ -372,7 +497,7 @@ export function buildVault(list: NoteFile[], opt: VaultOptions = {}): Vault {
   return baseVault;
 }
 
-export interface Target { path: string; heading?: Heading; /** 写了标题但没找到 */ missingHeading?: string }
+export interface Target { path: string; heading?: Heading; /** 写了标题但没找到 */ missingHeading?: string; /** 命中的词条（用于定位所属小节、聚焦表格/列表条目） */ term?: string }
 
 const normPath = (parts: string[]) => {
   const out: string[] = [];
@@ -452,9 +577,60 @@ export function siblings(doc: Doc, h: Heading): { prev?: Heading; next?: Heading
   return { prev: same[i - 1], next: same[i + 1] };
 }
 
-/** 悬停预览的内容：指到标题就是那一节；否则是开头到第二个二级标题之前（人物卡正好是「速览」），最多 40 块 */
-export function previewTokens(doc: Doc, h?: Heading): Token[] {
-  if (h) return sectionTokens(doc, h).slice(0, 40);
+/** 裁剪表格/列表到命中的词条；若节内有很多散落段落（如无子标题的设定文），聚焦命中段落 */
+function focusPreviewTokens(ts: Token[], term: string): Token[] {
+  const variants = termVariants(term);
+  const refined = ts.map((t) => {
+    if (t.type === 'table') {
+      const tb = t as Tokens.Table;
+      if (tb.rows.length > 2) {
+        const headers = tb.header.map((c) => plainOf(c.tokens).replace(/\[[^\]]*\]/g, '').trim());
+        const nameCol = headers.findIndex((h) => NAME_COL_RE.test(h));
+        let hits = nameCol >= 0
+          ? tb.rows.filter((r) => r[nameCol] && hasTerm(plainOf(r[nameCol].tokens), variants))
+          : [];
+        if (hits.length === 0) hits = tb.rows.filter((r) => r.some((c) => hasTerm(plainOf(c.tokens), variants)));
+        if (hits.length > 0 && hits.length < tb.rows.length) return { ...tb, rows: hits } as Tokens.Table;
+      }
+    } else if (t.type === 'list') {
+      const lst = t as Tokens.List;
+      if (lst.items.length > 3) {
+        const hits = lst.items.filter((it) => hasTerm(plainBlock(it as unknown as Token), variants));
+        if (hits.length > 0 && hits.length < lst.items.length) return { ...lst, items: hits } as Tokens.List;
+      }
+    }
+    return t;
+  });
+
+  const bodyCount = refined.filter((t) => t.type !== 'space' && t.type !== 'hr' && t.type !== 'heading').length;
+  if (bodyCount <= 4) return refined.slice(0, 40);
+
+  // 多段落长节：保留开头的节标题 + 直接包含词条的块（及其紧邻的解释段落）
+  const out: Token[] = [];
+  const added = new Set<number>();
+  const addIdx = (idx: number) => { if (idx >= 0 && idx < refined.length && !added.has(idx)) { added.add(idx); out.push(refined[idx]); } };
+  if (refined[0]?.type === 'heading') addIdx(0);
+  let matched = false;
+  for (let i = 0; i < refined.length; i++) {
+    const t = refined[i];
+    if (t.type === 'space' || t.type === 'hr' || t.type === 'heading') continue;
+    if (hasTerm(plainBlock(t), variants)) {
+      matched = true;
+      addIdx(i);
+      const next = refined[i + 1];
+      if (next && next.type === 'paragraph' && !hasTerm(plainBlock(next), variants)) addIdx(i + 1);
+    }
+  }
+  return (matched ? out : refined).slice(0, 40);
+}
+
+/** 悬停预览的内容：指到标题就是那一节；否则是开头到第二个二级标题之前（人物卡正好是「速览」），带 term 时会聚焦对应行/段落 */
+export function previewTokens(doc: Doc, h?: Heading, term?: string): Token[] {
+  if (h) {
+    const sec = sectionTokens(doc, h);
+    return term ? focusPreviewTokens(sec, term) : sec.slice(0, 40);
+  }
+  if (term) return focusPreviewTokens(doc.tokens, term);
   const h2 = doc.headings.filter((x) => x.level === 2);
   const end = h2[1]?.at ?? doc.tokens.length;
   return doc.tokens.slice(0, Math.min(end, 40));

@@ -191,7 +191,7 @@ function PreviewWin({ win, pinned, vault, onOpen }: {
         {pin && <button className="btn ghost sm" onPointerDown={(e) => e.stopPropagation()} onClick={() => closePin(pin.id)} aria-label="关闭">×</button>}
       </header>
       <div className="nt-preview-body nt-doc">
-        {ctx ? <Markdown tokens={previewTokens(ctx.doc, win.t.heading)} ctx={ctx} />
+        {ctx ? <Markdown tokens={previewTokens(ctx.doc, win.t.heading, win.t.term)} ctx={ctx} />
           : img ? <img className="nt-img" src={img} alt="" />
             : <div className="muted">{win.t.path}</div>}
       </div>

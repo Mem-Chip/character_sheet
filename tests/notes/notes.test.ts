@@ -80,12 +80,36 @@ describe('备团资料夹', () => {
     expect(v.names.get('莱维')?.heading?.text).toBe('决斗社');
     expect(v.names.get('缇娜')?.heading?.text).toBe('决斗社');
     // 合集表链接到对应小节
-    expect(v.names.get('维奥拉')).toMatchObject({ path: '设定/_群像.md' });
+    expect(v.names.get('维奥拉')).toMatchObject({ path: '设定/_群像.md', term: '维奥拉' });
     expect(v.names.get('维奥拉')?.heading?.text).toBe('决斗社');
     expect(v.names.get('达里安')?.heading?.text).toBe('决斗社');
     // 占位短语与普通非名录表不被收录
     expect(v.names.has('其余 10 名新生')).toBe(false);
     expect(v.names.has('随意举例')).toBe(false);
+  });
+
+  it('只指向文件的名词会自动反查对应小节，且预览聚焦到大表格/长列表的命中条目', () => {
+    const v = buildVault([
+      f('设定/_群像.md', '---\ntype: 人物合集\n---\n# 群像\n\n## 前言\n\n这里提到了维奥拉和戈德的名字\n\n## 决斗社\n\n| 名字 | 身份 |\n|---|---|\n| 维奥拉 | 社长 |\n| 达里安 | 社员 |\n| 伊戈 | 社员 |\n| 诺拉 | 新人 |\n'),
+      f('设定/风物.md', '---\ntype: 设定\n---\n# 风物\n\n## 地理\n\n- **阿尔诺**：中央谷地城市\n- **托尔卡拉**：萨尔法首府\n- **银脉阴蕨**：后山阴坡草药\n- **石溪村**：山脚村落\n\n## 势力\n\n### 罗盘会\n\n半精灵商会\n'),
+      f('设定/名词.md', '---\ntype: 设定\n---\n# 名词\n\n| 名字 | 去哪里查 |\n|---|---|\n| 维奥拉 | [[_群像]] |\n| 银脉阴蕨 | [[风物]] |\n| 罗盘会 | [[风物]] |\n'),
+    ]);
+    // 即使名词表只写了 [[_群像]] 没写 #标题，也应精准匹配到「决斗社」而不是「前言」
+    const viola = v.names.get('维奥拉')!;
+    expect(viola.heading?.text).toBe('决斗社');
+    const violaPreview = previewTokens(v.docs.get(viola.path)!, viola.heading, viola.term);
+    const tbl = violaPreview.find((t) => t.type === 'table') as { rows: unknown[][] } | undefined;
+    expect(tbl?.rows).toHaveLength(1);
+
+    // 列表条目精准定位与聚焦
+    const fern = v.names.get('银脉阴蕨')!;
+    expect(fern.heading?.text).toBe('地理');
+    const fernPreview = previewTokens(v.docs.get(fern.path)!, fern.heading, fern.term);
+    const lst = fernPreview.find((t) => t.type === 'list') as { items: unknown[] } | undefined;
+    expect(lst?.items).toHaveLength(1);
+
+    // 子标题直接命中
+    expect(v.names.get('罗盘会')?.heading?.text).toBe('罗盘会');
   });
 
   it('节、同级翻页、预览', () => {
@@ -154,7 +178,13 @@ describe.skipIf(!existsSync(SAMPLE))('范本备团文件夹', () => {
     expect(v.names.get('马库斯·德特罗特')?.heading?.text).toContain('马库斯');
     expect(v.names.get('马库斯')?.heading?.text).toContain('马库斯');
     expect(v.names.get('维奥拉')?.path).toBe('设定/NPC/_群像.md');
+    expect(v.names.get('维奥拉')?.heading?.text).toContain('决斗社');
     expect(v.names.get('温特')?.path).toBe('设定/NPC/_群像.md');
+    expect(v.names.get('温特')?.heading?.text).toContain('职员与助教');
+    expect(v.names.get('戈德')?.path).toBe('设定/地点/石溪村.md');
+    expect(v.names.get('戈德')?.heading?.text).toContain('村民');
+    expect(v.names.get('罗盘会')?.heading?.text).toBe('罗盘会');
+    expect(v.names.get('银脉阴蕨')?.heading?.text).toContain('地理');
     expect(v.names.get('决斗社')?.heading?.text).toContain('制度与日常');
     expect(v.names.get('柯尔坦')?.heading?.text).toContain('第一届其他新生');
   });
