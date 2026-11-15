@@ -177,10 +177,10 @@ function names(s: string, c: MdCtx, k: number): ReactNode[] {
   let last = 0;
   re.lastIndex = 0;
   for (const m of s.matchAll(re)) {
-    const path = c.vault.names.get(m[0]);
-    if (!path || path === c.doc.path) continue;
+    const target = c.vault.names.get(m[0]);
+    if (!target || target.path === c.doc.path) continue;
     if (m.index! > last) out.push(s.slice(last, m.index));
-    out.push(<NoteLink key={'n' + k + '-' + m.index} t={{ path }} c={c} auto>{m[0]}</NoteLink>);
+    out.push(<NoteLink key={'n' + k + '-' + m.index} t={target} c={c} auto>{m[0]}</NoteLink>);
     last = m.index! + m[0].length;
   }
   if (last < s.length) out.push(s.slice(last));

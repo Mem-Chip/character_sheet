@@ -62,6 +62,32 @@ describe('备团资料夹', () => {
     expect(buildVault([...v.files.values()], { autoTypes: [] }).nameRe).toBeNull();
   });
 
+  it('自动链接扫名词表和合集表：支持标题定位、同上继承、单卡优先、忽略普通表', () => {
+    const v = buildVault([
+      f('设定/NPC/阿尔卡.md', '---\ntype: 人物\n---\n# 阿尔卡\n'),
+      f('设定/总纲.md', '# 总纲\n\n## 五、马库斯\n\n抄写员法师\n\n## 地点\n\n内容\n'),
+      f('设定/_群像.md', '---\ntype: 人物合集\n---\n# 群像\n\n## 决斗社\n\n| 名字 | 身份 |\n|---|---|\n| 维奥拉 | 社长 |\n| 达里安 [建议] | 社员 |\n'),
+      f('设定/术语.md', '---\ntype: 设定\n---\n# 名词表\n\n| 名字 | 一句话 | 去哪里查 |\n|---|---|---|\n| 阿尔卡 | 单卡优先 | [[总纲]] |\n| 马库斯·德特罗特 | PC | [[总纲#五、马库斯]] |\n| 伦登 | 魔宠 | 同上 |\n| 莱维、缇娜 | 新生 | [[_群像#决斗社]] |\n| 其余 10 名新生（待定） | 忽略 | 同上 |\n'),
+      f('方法/规范.md', '---\ntype: 方法\n---\n# 规范\n\n| 名字 | 含义 |\n|---|---|\n| 随意举例 | 不是名录表不应该收 |\n'),
+    ]);
+    // 单独人物卡优先于名词表
+    expect(v.names.get('阿尔卡')).toEqual({ path: '设定/NPC/阿尔卡.md' });
+    // 名词表带标题、同上继承、· 首段简称、逗号顿号拆分
+    expect(v.names.get('马库斯·德特罗特')?.path).toBe('设定/总纲.md');
+    expect(v.names.get('马库斯·德特罗特')?.heading?.text).toBe('五、马库斯');
+    expect(v.names.get('马库斯')?.heading?.text).toBe('五、马库斯');
+    expect(v.names.get('伦登')?.heading?.text).toBe('五、马库斯');
+    expect(v.names.get('莱维')?.heading?.text).toBe('决斗社');
+    expect(v.names.get('缇娜')?.heading?.text).toBe('决斗社');
+    // 合集表链接到对应小节
+    expect(v.names.get('维奥拉')).toMatchObject({ path: '设定/_群像.md' });
+    expect(v.names.get('维奥拉')?.heading?.text).toBe('决斗社');
+    expect(v.names.get('达里安')?.heading?.text).toBe('决斗社');
+    // 占位短语与普通非名录表不被收录
+    expect(v.names.has('其余 10 名新生')).toBe(false);
+    expect(v.names.has('随意举例')).toBe(false);
+  });
+
   it('节、同级翻页、预览', () => {
     const d = vault().docs.get('运行/包06.md')!;
     const k7 = findHeading(d, '卡片 K7：决斗社')!;
@@ -125,5 +151,11 @@ describe.skipIf(!existsSync(SAMPLE))('范本备团文件夹', () => {
     expect(bad).toEqual([]);
     expect(v.names.has('阿尔卡')).toBe(true);
     expect(v.names.has('莉希亚·拉斯帕特拉')).toBe(true);
+    expect(v.names.get('马库斯·德特罗特')?.heading?.text).toContain('马库斯');
+    expect(v.names.get('马库斯')?.heading?.text).toContain('马库斯');
+    expect(v.names.get('维奥拉')?.path).toBe('设定/NPC/_群像.md');
+    expect(v.names.get('温特')?.path).toBe('设定/NPC/_群像.md');
+    expect(v.names.get('决斗社')?.heading?.text).toContain('制度与日常');
+    expect(v.names.get('柯尔坦')?.heading?.text).toContain('第一届其他新生');
   });
 });

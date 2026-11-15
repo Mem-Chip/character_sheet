@@ -1154,8 +1154,8 @@ polyline.erasing { opacity: .25; }
 .nt-img { max-width: 100%; border-radius: var(--r); display: block; margin: 8px 0; }
 .nt-link { color: var(--accent); text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 3px; cursor: pointer; }
 .nt-link:hover { text-decoration-color: var(--accent); background: var(--accent-bg); }
-.nt-link.auto { color: inherit; text-decoration-style: dotted; text-decoration-color: var(--ink-3); }
-.nt-link.auto:hover { color: var(--accent); }
+.nt-link.auto { color: color-mix(in srgb, var(--accent) 52%, var(--ink)); text-decoration-style: dashed; text-decoration-color: var(--accent-line); }
+.nt-link.auto:hover { color: var(--accent); text-decoration-style: solid; text-decoration-color: var(--accent); }
 .nt-link.partial { text-decoration-style: wavy; }
 .nt-link.missing { color: var(--ink-3); text-decoration: underline dashed var(--line-2); cursor: help; }
 .nt-link code { color: inherit; }

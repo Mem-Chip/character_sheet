@@ -170,8 +170,8 @@ export interface Vault {
   docs: Map<string, Doc>;
   /** 小写文件名 → 路径（重名的都在） */
   byName: Map<string, string[]>;
-  /** 自动链接用：名字 → 路径（文件名、别名；按 `autoTypes` 过滤） */
-  names: Map<string, string>;
+  /** 自动链接用：名字 → 跳转目标（单卡档案、名词表、合集表；按 `autoTypes` 控制开关） */
+  names: Map<string, Target>;
   /** 正文里自动找名字的正则（没有名字就是 null） */
   nameRe: RegExp | null;
 }
@@ -182,6 +182,104 @@ export interface VaultOptions {
 }
 export const DEFAULT_AUTO_TYPES = ['人物', '地点', 'npc', 'NPC', 'character', 'location', 'place'];
 
+const NAME_COL_RE = /^(名字|名称|姓名|词条|名词|角色|人物|地点|组织|角色名|人物名|地名|专有名词|name|term)$/i;
+const LINK_COL_RE = /^(去哪里查|链接|详见|出处|来源|参见|档案|跳转|参考|位置|link|ref|source)$/i;
+const COLLECTION_TYPE_RE = /合集|群像|名录|名单|词表|名词|图鉴|汇总|索引|glossary|roster|collection|index/i;
+const DITTO_RE = /^(同上|同上行|〃)(?:[（(]\s*[“"「]?([^”"」()（）]+?)[”"」]?\s*[）)])?$/;
+const SKIP_ENTRY_RE = /^(其余|其他|待定|暂无|无|—|-+)$/;
+
+/** 把名词表/群像表里的名称单元格洗成可用词条（去标签/注释、按常见分隔符拆开） */
+function extractTableNames(raw: string): string[] {
+  const cleaned = raw
+    .replace(/\[(?:建议|暂名|待定|待裁定)\]/g, '')
+    .replace(/[（(][^（）()]*[）)]/g, '')
+    .trim();
+  if (!cleaned || SKIP_ENTRY_RE.test(cleaned)) return [];
+  const parts = cleaned.split(/[、/；;]/).map((s) => s.trim()).filter(Boolean);
+  const out: string[] = [];
+  for (const p of parts) {
+    if (p.length < 2 || p.startsWith('_') || /^\d+$/.test(p) || SKIP_ENTRY_RE.test(p)) continue;
+    // 跳过像“其余 65 名新生”这类带人数描述的占位短语
+    if (/^(?:其余|其他|另有)\s*\d+/.test(p)) continue;
+    out.push(p);
+  }
+  return out;
+}
+
+function cellTarget(v: Vault, cell: Tokens.TableCell, from: string, prev: Target | null): Target | null {
+  const raw = plainOf(cell.tokens).trim();
+  const ditto = raw.match(DITTO_RE);
+  if (ditto) {
+    if (!prev) return null;
+    const sub = ditto[2]?.trim();
+    if (sub) {
+      const doc = v.docs.get(prev.path);
+      const h = doc && findHeading(doc, sub);
+      if (h) return { path: prev.path, heading: h };
+    }
+    return prev;
+  }
+  const walk = (ts: Token[]): Target | null => {
+    for (const t of ts) {
+      if (t.type === 'wikilink') {
+        const w = t as unknown as WikiToken;
+        if (!w.embed) {
+          const target = resolveLink(v, w.target, w.heading, from);
+          if (target) return target;
+        }
+      } else if (t.type === 'link') {
+        const target = resolveHref(v, (t as Tokens.Link).href, from);
+        if (target) return target;
+      } else if ('tokens' in t && t.tokens) {
+        const hit = walk(t.tokens);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  };
+  return walk(cell.tokens);
+}
+
+/** 没有明确写“去哪里查”表头时，检测是否某列绝大多数单元格都是短链接或“同上” */
+function inferLinkCol(tb: Tokens.Table, nameCol: number): number {
+  const cols = tb.header.length;
+  for (let c = 0; c < cols; c++) {
+    if (c === nameCol) continue;
+    let nonEmpty = 0;
+    let linkLike = 0;
+    for (const r of tb.rows) {
+      const cell = r[c];
+      if (!cell) continue;
+      const raw = plainOf(cell.tokens).trim();
+      if (!raw || raw === '—' || raw === '-') continue;
+      nonEmpty++;
+      const hasLink = cell.tokens.some((t) => t.type === 'wikilink' || t.type === 'link');
+      if (DITTO_RE.test(raw) || (hasLink && raw.length <= 40)) linkLike++;
+    }
+    if (nonEmpty >= 2 && linkLike / nonEmpty >= 0.6) return c;
+  }
+  return -1;
+}
+
+function collectTables(tokens: Token[], headings: Heading[]): { tb: Tokens.Table; heading?: Heading }[] {
+  const out: { tb: Tokens.Table; heading?: Heading }[] = [];
+  const headingAt = (idx: number) => [...headings].reverse().find((h) => h.at < idx);
+  const walk = (ts: Token[], cur?: Heading) => {
+    for (const t of ts) {
+      if (t.type === 'table') out.push({ tb: t as Tokens.Table, heading: cur });
+      else if (t.type === 'blockquote') walk((t as Tokens.Blockquote).tokens, cur);
+      else if (t.type === 'list') {
+        for (const it of (t as Tokens.List).items) walk(it.tokens, cur);
+      }
+    }
+  };
+  tokens.forEach((t, i) => {
+    if (t.type === 'table') out.push({ tb: t as Tokens.Table, heading: headingAt(i) });
+    else if (t.type === 'blockquote' || t.type === 'list') walk([t], headingAt(i));
+  });
+  return out;
+}
+
 export function buildVault(list: NoteFile[], opt: VaultOptions = {}): Vault {
   const files = new Map(list.map((f) => [f.path, f]));
   const docs = new Map<string, Doc>();
@@ -191,19 +289,87 @@ export function buildVault(list: NoteFile[], opt: VaultOptions = {}): Vault {
     byName.set(k, [...(byName.get(k) ?? []), f.path]);
     if (f.text != null && isText(f.path)) docs.set(f.path, parseDoc(f.path, f.text));
   }
-  const auto = new Set(opt.autoTypes ?? DEFAULT_AUTO_TYPES);
-  const names = new Map<string, string>();
+  const names = new Map<string, Target>();
+  const baseVault: Vault = { files, docs, byName, names, nameRe: null };
+  const autoList = opt.autoTypes ?? DEFAULT_AUTO_TYPES;
+  if (autoList.length === 0) return baseVault;
+
+  const auto = new Set(autoList);
+  // 记录带“·”全名的首段短名候补，若有冲突则不自动链接，避免重名误跳
+  const shortCandidates = new Map<string, Target | null>();
+  const addName = (n: string, target: Target) => {
+    if (n.length < 2 || n.startsWith('_')) return;
+    if (!names.has(n)) names.set(n, target);
+    const dot = n.indexOf('·');
+    if (dot > 0) {
+      const first = n.slice(0, dot).trim();
+      if (first.length >= 2) {
+        const existing = shortCandidates.get(first);
+        if (existing === undefined) shortCandidates.set(first, target);
+        else if (existing && (existing.path !== target.path || existing.heading?.id !== target.heading?.id)) {
+          shortCandidates.set(first, null);
+        }
+      }
+    }
+  };
+
+  // 1. 单独档案卡（人物 / 地点）优先级最高
   for (const d of docs.values()) {
     if (!d.type || !auto.has(d.type)) continue;
-    for (const n of [d.name, d.title, ...d.aliases]) {
-      // 一个字的名字太容易误伤；以 _ 开头的是合集文件
-      if (n.length < 2 || n.startsWith('_') || names.has(n)) continue;
-      names.set(n, d.path);
+    for (const n of [d.name, d.title, ...d.aliases]) addName(n, { path: d.path });
+  }
+
+  // 2. 任意文档中的“名字 + 链接列”名词/索引表
+  const parsedTables = [...docs.values()].map((d) => ({
+    d,
+    tables: collectTables(d.tokens, d.headings).map(({ tb, heading }) => {
+      const headers = tb.header.map((c) => plainOf(c.tokens).replace(/\[[^\]]*\]/g, '').trim());
+      const nameCol = headers.findIndex((h) => NAME_COL_RE.test(h));
+      let linkCol = nameCol >= 0 ? headers.findIndex((h, i) => i !== nameCol && LINK_COL_RE.test(h)) : -1;
+      if (nameCol >= 0 && linkCol < 0) linkCol = inferLinkCol(tb, nameCol);
+      return { tb, heading, nameCol, linkCol };
+    }),
+  }));
+
+  for (const { d, tables } of parsedTables) {
+    for (const { tb, nameCol, linkCol } of tables) {
+      if (nameCol < 0 || linkCol < 0) continue;
+      let prev: Target | null = null;
+      for (const r of tb.rows) {
+        const nameCell = r[nameCol];
+        const linkCell = r[linkCol];
+        if (!nameCell || !linkCell) continue;
+        const t = cellTarget(baseVault, linkCell, d.path, prev);
+        if (!t) { prev = null; continue; }
+        prev = t;
+        for (const n of extractTableNames(plainOf(nameCell.tokens))) addName(n, t);
+      }
     }
   }
+
+  // 3. 合集/群像文档里的无外链名单表，链接到对应小节
+  for (const { d, tables } of parsedTables) {
+    if (!d.name.startsWith('_') && !COLLECTION_TYPE_RE.test(d.type ?? '')) continue;
+    for (const { tb, heading, nameCol, linkCol } of tables) {
+      if (nameCol < 0 || linkCol >= 0) continue;
+      const target: Target = heading ? { path: d.path, heading } : { path: d.path };
+      for (const r of tb.rows) {
+        const nameCell = r[nameCol];
+        if (!nameCell) continue;
+        for (const n of extractTableNames(plainOf(nameCell.tokens))) addName(n, target);
+      }
+    }
+  }
+
+  // 4. 补入无冲突的“·”首段简称（如“马库斯·德特罗特” → “马库斯”）
+  for (const [short, target] of shortCandidates) {
+    if (target && !names.has(short)) names.set(short, target);
+  }
+
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const sorted = [...names.keys()].sort((a, b) => b.length - a.length);
-  return { files, docs, byName, names, nameRe: sorted.length ? new RegExp(sorted.map(esc).join('|'), 'g') : null };
+  baseVault.nameRe = sorted.length ? new RegExp(sorted.map(esc).join('|'), 'g') : null;
+  return baseVault;
 }
 
 export interface Target { path: string; heading?: Heading; /** 写了标题但没找到 */ missingHeading?: string }
