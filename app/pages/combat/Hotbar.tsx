@@ -15,6 +15,7 @@ import { setResHidden, useHiddenRes } from '../../lib/hotres';
 import { togglePin, useCastAt, usePins } from '../../lib/hotpin';
 import { clamp, dragPointer, isNums, useStored } from '../../lib/layout';
 import { pickIcon, useIconData } from '../../lib/icons';
+import { useApp } from '../../lib/store';
 import { Clip, sgn } from '../../components/ui';
 import type { Engine } from '../../lib/engine';
 import { Actor, COST_CN, CostIcon, actionsFor, costKind, freeSlots, runAction, type ActItem, type Group } from './Actor';
@@ -24,6 +25,9 @@ import { effectLabel } from './shared';
 import type { Namer } from './shared';
 
 const ECON_CN = { action: '动作', bonus: '附赠', reaction: '反应' } as const;
+
+/** 图标下面的小字：「匕首之云：移动立方」→「移动立方」；冒号后面是数字的（「吐息武器：15 尺锥形」）留前面那段 */
+const shortName = (n: string) => { const [a, b] = n.split('：'); return b && !/^\d/.test(b) ? b : a; };
 
 /** 行动栏里的一个按钮：一个动作；武器攻击在「反应」那列再出现一次（r = 用反应打，借机攻击） */
 interface Entry { it: ActItem; r: boolean; key: string }
@@ -237,6 +241,7 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
   const who = id ? s.state.combatants[id]?.name ?? id : '';
   const pins = usePins(who);
   const icons = useIconData();
+  const { hotLabels } = useApp();
   /** 三列的宽度比例（拖中间的竖线改） */
   const [fr, setFr] = useStored<number[]>('dnd2024-engine:hot-cols', [1.4, 1, 1.2], isNums(3));
   const colsRef = useRef<HTMLDivElement>(null);
@@ -347,7 +352,7 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
     return (
       <span key={e.key} className="hot-act-wrap">
         <button
-          className={`hot-act tile k-${ic.kind} t-${ic.tone}` + (okOf(e) ? '' : ' no') + (it.passive ? ' passive' : '') + (ok ? '' : ' off') + (again ? ' again' : '')}
+          className={`hot-act tile t-${ic.tone}` + (hotLabels ? ' labeled' : '') + (okOf(e) ? '' : ' no') + (it.passive ? ' passive' : '') + (ok ? '' : ' off') + (again ? ' again' : '')}
           onClick={() => click(e)} disabled={(!mine && !it.passive) || !ok}
           onContextMenu={(ev) => { if (it.passive) return; ev.preventDefault(); togglePin(who, e.key); }}
           aria-label={it.name} data-ref={it.ref} data-icon={ic.name ?? undefined}
@@ -357,6 +362,8 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
               ? <svg viewBox={`0 0 ${body[0]} ${body[0]}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: body[1] }} />
               : <span className="tile-txt">{it.name.slice(0, 2)}</span>}
           </Term>
+          {/* 名字小字（设置里可关）：「匕首之云：移动立方」只写冒号后面那段，和法术本身分得开 */}
+          {hotLabels && <span className="tile-label">{(e.r ? '借机 ' : '') + shortName(it.name)}</span>}
           {n != null && <i className="hot-key">{n + 1}</i>}
           {e.r && <i className="tile-r"><CostIcon kind="reaction" /></i>}
           {lvl != null && <i className="tile-n lv">{lvl}</i>}

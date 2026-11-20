@@ -1373,6 +1373,15 @@ export function triggeredActionUsable(tx: Tx, owner: Id, action: Action): { ok: 
   return { ok: true, questions: v instanceof Unknown ? [...v.questions] : [] };
 }
 
+/**
+ * 动作的前置条件（requires）现在肯定不成立吗（判断不了的不算）。
+ * 动作栏用它藏起「移动匕首之云」「延长狂暴」这类要先有某个效应才会出现的后续动作。
+ */
+export function requiresFails(tx: Tx, owner: Id, action: Action): boolean {
+  if (action.requires === undefined) return false;
+  return runBool(action.requires, makeEnv(tx, { self: owner })) === false;
+}
+
 /** 最多能选几个目标（targeting.count 可以随环阶变：魔法飞弹 2 + slot.level）；没写 = null（不限） */
 export function maxTargets(tx: Tx, actor: Id, action: Action, slotLevel?: number): number | null {
   const t = action.targeting;

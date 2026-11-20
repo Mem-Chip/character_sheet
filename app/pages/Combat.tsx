@@ -55,7 +55,7 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
   /** 人物框展开成整列的角色详情 */
   const [detail, setDetail] = useState(false);
   // 拖边改的尺寸：行动栏高、人物框宽高、展开后详情宽
-  const [hotH, setHotH] = useStored('dnd2024-engine:size:hot', 236, isNum);
+  const [hotH, setHotH] = useStored('dnd2024-engine:size:hot', 256, isNum);
   const [charW, setCharW] = useStored('dnd2024-engine:size:charw', 250, isNum);
   const [charH, setCharH] = useStored('dnd2024-engine:size:charh', 280, isNum);
   const [detailW, setDetailW] = useStored('dnd2024-engine:size:detail', 380, isNum);
@@ -248,7 +248,7 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
     // 选目标时总是展开（要看确认按钮）
     const hotShown = hotOpen || !!ui.aim;
     // 收起时只剩快捷栏那么高
-    const sizes = { '--hot': `${hotShown ? hotH : 118}px`, '--charw': `${charW}px`, '--charh': `${charH}px`, '--detail': `${detailW}px` } as React.CSSProperties;
+    const sizes = { '--hot': `${hotShown ? hotH : 128}px`, '--charw': `${charW}px`, '--charh': `${charH}px`, '--detail': `${detailW}px` } as React.CSSProperties;
     /** 拖边：从按下时的尺寸出发，松手才存 */
     const resize = (e: React.PointerEvent, from: number, set: (v: number, save?: boolean) => void, f: (dx: number, dy: number) => number, lo: number, hi: number) => {
       let cur = from;

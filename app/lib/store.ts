@@ -36,6 +36,8 @@ export interface AppState {
   palette: Palette;
   width: PageWidth;
   termDelay: number;
+  /** 战斗行动栏的图标格下面写不写名字 */
+  hotLabels: boolean;
 }
 
 /** 页面最大宽度（人物卡、卡片库这些页；地图视图总是铺满） */
@@ -61,6 +63,7 @@ const THEME_KEY = 'dnd2024-engine:theme';
 const PALETTE_KEY = 'dnd2024-engine:palette';
 const WIDTH_KEY = 'dnd2024-engine:width';
 const TERM_DELAY_KEY = 'dnd2024-engine:term-delay';
+const HOT_LABELS_KEY = 'dnd2024-engine:hot-labels';
 
 /** 存之前去掉：算出来的（_ 开头）、原项目带过来但没人用的老字段 */
 export const stripDerived = (c: CharData): CharData =>
@@ -71,7 +74,9 @@ function load(): AppState {
   let palette: Palette = 'slate';
   let width: PageWidth = 'medium';
   let termDelay = 300;
+  let hotLabels = true;
   try {
+    if (localStorage.getItem(HOT_LABELS_KEY) === '0') hotLabels = false;
     const td = localStorage.getItem(TERM_DELAY_KEY);
     if (td != null && !isNaN(Number(td))) termDelay = Number(td);
     const w = localStorage.getItem(WIDTH_KEY);
@@ -86,10 +91,10 @@ function load(): AppState {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as Partial<AppState>;
-      return { cards: s.cards ?? {}, order: s.order ?? [], currentId: s.currentId ?? null, page: s.page ?? 'library', theme, palette, width, termDelay };
+      return { cards: s.cards ?? {}, order: s.order ?? [], currentId: s.currentId ?? null, page: s.page ?? 'library', theme, palette, width, termDelay, hotLabels };
     }
   } catch { /* 坏了就从空的开始 */ }
-  return { cards: {}, order: [], currentId: null, page: 'library', theme, palette, width, termDelay };
+  return { cards: {}, order: [], currentId: null, page: 'library', theme, palette, width, termDelay, hotLabels };
 }
 
 let state: AppState = load();
@@ -102,6 +107,7 @@ function persist(): void {
     localStorage.setItem(PALETTE_KEY, state.palette);
     localStorage.setItem(WIDTH_KEY, state.width);
     localStorage.setItem(TERM_DELAY_KEY, String(state.termDelay));
+    localStorage.setItem(HOT_LABELS_KEY, state.hotLabels ? '1' : '0');
   } catch { /* 存不下（配额）：这次会话照常用 */ }
 }
 
@@ -140,6 +146,9 @@ export const actions = {
   },
   setTermDelay(termDelay: number) {
     set({ termDelay });
+  },
+  setHotLabels(hotLabels: boolean) {
+    set({ hotLabels });
   },
   open(id: string) { set({ currentId: id, page: 'sheet' }); },
 

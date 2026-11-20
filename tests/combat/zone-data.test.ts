@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { RULE_FILES } from '../../src/bridge/rule-files';
 import {
-  RuleBook, Session, createEncounter, makeCombatant, makeView, scriptedDice, type Positions, type RuleFile,
+  RuleBook, Session, createEncounter, makeCombatant, makeView, requiresFails, scriptedDice, type Positions, type RuleFile,
 } from '../../src/combat';
 import { done, evs, pending } from './helpers';
 
@@ -116,6 +116,14 @@ describe('区域法术：真的结算（真数据 + 一场小遭遇）', () => {
     done(s.dispatch({ type: 'useAction', actor: 'w', action: 'XPHB:spell:匕首之云#moveCloud', targets: [], area: { cells: ['5,0'] } }));
     expect(s.state.zones![zoneId(s)].cells).toEqual(['5,0']);
     expect(hp(s, 'g')).toBe(60 - 10);
+  });
+
+  it('匕首之云：「移动立方」放之前前置条件不成立（动作栏据此藏起来），放了之后成立', () => {
+    const { s } = scene(['XPHB:spell:匕首之云']);
+    const move = entryOf('XPHB:spell:匕首之云').actions.find((a: any) => a.id === 'moveCloud');
+    expect(s.peek((tx) => requiresFails(tx, 'w', move))).toBe(true);
+    cast(s, 'XPHB:spell:匕首之云', ['8,0']);
+    expect(s.peek((tx) => requiresFails(tx, 'w', move))).toBe(false);
   });
 
   it('蛛网术：走进去豁免失败被束缚；蛛网挪走（离开蛛网）束缚自动解除', () => {

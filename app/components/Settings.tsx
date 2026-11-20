@@ -72,6 +72,12 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
               </span>
             </div>
           </div>
+          <Field label="战斗行动栏">
+            <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+              <button className={'btn sm' + (app.hotLabels ? ' on' : '')} onClick={() => actions.setHotLabels(true)}>图标下面写名字</button>
+              <button className={'btn sm' + (!app.hotLabels ? ' on' : '')} onClick={() => actions.setHotLabels(false)}>只要图标</button>
+            </div>
+          </Field>
         </div>
       ) : (
         <div className="stack" style={{ gap: 8 }}>

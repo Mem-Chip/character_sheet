@@ -622,7 +622,7 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .hot-quick-tog small { font-family: var(--font-ui); font-size: 10px; color: var(--ink-3); margin-left: 3px; }
 .hot-targets { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--ink-2); }
 .hot-targets .tag { cursor: pointer; border-color: var(--accent-line); }
-.hot-quick { display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; border-bottom: 1px solid var(--line); min-height: 57px; align-items: center; }
+.hot-quick { display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; border-bottom: 1px solid var(--line); min-height: 67px; align-items: center; }
 .hot-key { font-style: normal; font-size: 10px; line-height: 14px; min-width: 14px; text-align: center; color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 3px; }
 .hot-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr); }
 .hot-col { min-width: 0; min-height: 0; overflow: auto; padding: 5px 8px 8px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; }
@@ -649,33 +649,36 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .hot-act.passive { border-style: dashed; cursor: default; background: transparent; }
 .hot-act.open { border-color: var(--accent); }
 .hot-act:disabled { cursor: default; }
-/* 图标格（博德之门式）：只有图标，悬停看名字和原文。边框按种类，图标颜色按伤害类型 */
-/* 默认颜色放在 :where 里（零优先级），好让下面的 .k-* / .t-* 盖过它 */
-:where(.hot-act.tile) { --kc: var(--line-2); --tc: var(--ink-2); }
-.hot-act.tile { width: 44px; height: 44px; padding: 0; justify-content: center; position: relative; gap: 0;
-  border: 1.5px solid color-mix(in srgb, var(--kc) 70%, transparent);
-  background: color-mix(in srgb, var(--kc) 9%, var(--field)); }
-.hot-act.tile .tile-in { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; }
+/* 图标格（博德之门式）：框是中性的，图标颜色按伤害类型（没有伤害的按种类）；名字小字可以在设置里关 */
+:where(.hot-act.tile) { --tc: var(--ink-2); }
+.hot-act.tile { width: 46px; height: 46px; padding: 0; justify-content: center; position: relative; gap: 0; flex-direction: column;
+  border: 1px solid var(--line-2); background: var(--field); }
+.hot-act.tile.labeled { width: 54px; height: 54px; justify-content: flex-start; padding-top: 4px; }
+.hot-act.tile .tile-in { display: flex; width: 100%; flex: 1 1 auto; min-height: 0; align-items: center; justify-content: center; }
 .hot-act.tile svg { width: 32px; height: 32px; fill: var(--tc); }
+.hot-act.tile.labeled svg { width: 28px; height: 28px; }
 .hot-act.tile .tile-txt { font-size: 12px; color: var(--tc); font-family: var(--font-display); }
-.hot-act.tile:hover:not(:disabled) { border-color: var(--kc); background: color-mix(in srgb, var(--kc) 20%, var(--field)); }
-.hot-act.tile.off, .hot-act.tile.no { opacity: .38; filter: grayscale(.7); }
+.tile-label { display: block; width: 100%; padding: 0 2px 2px; font-size: 10px; line-height: 12px; color: var(--ink); text-align: center;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.hot-act.tile:hover:not(:disabled) { border-color: var(--tc); background: color-mix(in srgb, var(--tc) 14%, var(--field)); }
+.hot-act.tile.off, .hot-act.tile.no { opacity: .38; filter: grayscale(.8); }
 .hot-act.tile.passive { border-style: dashed; background: transparent; }
 .hot-act.tile.again { border-color: var(--good); box-shadow: inset 0 0 0 1px var(--good); }
 .hot-act.tile .hot-key { position: absolute; left: 1px; top: 1px; border: 0; min-width: 0; line-height: 11px; font-size: 9.5px; }
-.tile-n { position: absolute; right: 2px; bottom: 1px; font-style: normal; font-size: 10.5px; line-height: 12px; font-family: var(--font-num); font-weight: 700;
+.tile-n { position: absolute; right: 2px; top: 1px; font-style: normal; font-size: 10.5px; line-height: 12px; font-family: var(--font-num); font-weight: 700;
   color: var(--ink); text-shadow: 0 0 2px var(--field), 0 0 2px var(--field), 0 0 3px var(--field); }
 .tile-n.lv { color: var(--gold); }
 .hot-act.tile.again .tile-n { color: var(--good); }
-.tile-r { position: absolute; right: 3px; top: 2px; font-style: normal; line-height: 0; }
-.k-weapon { --kc: #9a8f80; } .k-spell { --kc: #6b62c9; } .k-feature { --kc: #b08a2e; } .k-item { --kc: #3f8a57; } .k-general { --kc: #7b7f86; } .k-roll { --kc: #7b7f86; }
-.t-weapon { --tc: #8b8172; } .t-spell { --tc: #6b62c9; } .t-feature { --tc: #a07a20; } .t-item { --tc: #3f8a57; } .t-general { --tc: var(--ink-2); }
-.t-phys { --tc: #8b8172; } .t-fire { --tc: #d2601a; } .t-cold { --tc: #2f8fb3; } .t-lightning { --tc: #c49a00; } .t-thunder { --tc: #5a7bc4; }
-.t-acid { --tc: #6a9a1a; } .t-poison { --tc: #4f8f2f; } .t-necrotic { --tc: #7a4a9a; } .t-radiant { --tc: #c08a10; } .t-force { --tc: #b0459a; }
-.t-psychic { --tc: #c0508a; } .t-heal { --tc: #2f9a5a; }
-/* 深色主题：同一套颜色提亮一些 */
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hot-act.tile svg { filter: brightness(1.45) saturate(1.1); } }
-:root[data-theme="dark"] .hot-act.tile svg { filter: brightness(1.45) saturate(1.1); }
+.tile-r { position: absolute; left: 3px; bottom: 3px; font-style: normal; line-height: 0; }
+.hot-act.tile.labeled .tile-r { bottom: 15px; }
+/* 颜色：浅色主题下深一点（白底上看得清），深色主题下亮一点；都是饱和的纯色 */
+.t-weapon, .t-phys { --tc: #6f7781; } .t-spell { --tc: #6a3df0; } .t-feature { --tc: #d08a00; } .t-item { --tc: #12a150; } .t-general { --tc: var(--ink-2); }
+.t-fire { --tc: #ff5a1f; } .t-cold { --tc: #00a6e0; } .t-lightning { --tc: #e8b400; } .t-thunder { --tc: #3d6bff; } .t-acid { --tc: #7cc000; }
+.t-poison { --tc: #2fae2f; } .t-necrotic { --tc: #9b3dd6; } .t-radiant { --tc: #f0a800; } .t-force { --tc: #e0389f; } .t-psychic { --tc: #ff4f9a; } .t-heal { --tc: #10b060; }
+:root[data-theme="dark"] .t-weapon, :root[data-theme="dark"] .t-phys { --tc: #d5dbe3; } :root[data-theme="dark"] .t-spell { --tc: #a98bff; } :root[data-theme="dark"] .t-feature { --tc: #ffbf2e; }
+:root[data-theme="dark"] .t-item { --tc: #3ee07f; } :root[data-theme="dark"] .t-fire { --tc: #ff7a3d; } :root[data-theme="dark"] .t-cold { --tc: #3fd0ff; } :root[data-theme="dark"] .t-lightning { --tc: #ffd93d; }
+:root[data-theme="dark"] .t-thunder { --tc: #7f9cff; } :root[data-theme="dark"] .t-acid { --tc: #b4f03a; } :root[data-theme="dark"] .t-poison { --tc: #5fe05f; } :root[data-theme="dark"] .t-necrotic { --tc: #c77dff; }
+:root[data-theme="dark"] .t-radiant { --tc: #ffd23f; } :root[data-theme="dark"] .t-force { --tc: #ff6ccf; } :root[data-theme="dark"] .t-psychic { --tc: #ff7ab8; } :root[data-theme="dark"] .t-heal { --tc: #3ee08a; }
 .hot-credit { font-size: 9.5px; color: var(--ink-3); text-decoration: none; text-align: center; white-space: nowrap; }
 .hot-credit:hover { text-decoration: underline; }
 .termwin .lead { padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }

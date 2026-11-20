@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { ABIL_CN, ABILS, type Ability } from '../../../src/expr';
 import { SKILLS, type Json } from '../../../src/sheet';
 import {
-  actionCosts, canPay, concentrationOf, describeCost, effectiveAction, effectiveRange, maxTargets, skillBonus, weaponAction,
+  actionCosts, canPay, concentrationOf, describeCost, effectiveAction, effectiveRange, maxTargets, requiresFails, skillBonus, weaponAction,
   type Action, type Command, type ActiveEffect, type Cost, type Duration, type RuleBook, type Session,
 } from '../../../src/combat';
 import { Clip, NumInput, Panel, Pips, Stat, Tag, sgn } from '../../components/ui';
@@ -104,6 +104,9 @@ export function actionsFor(s: Session, rules: RuleBook, spells: Json[], id: stri
       manual: { activation, concentration },
     });
   }
+  const spellLive = (key: string) =>
+    Object.values(s.state.effects).some((e) => (e.bearer === id || e.source === id) && e.key.split('#')[0] === key)
+    || Object.values(s.state.zones ?? {}).some((z) => z.source === id && z.entryKey === key);
   const offTurn = (a: Action) => inCombat && s.state.order[s.state.turnIndex] !== id && (a.activation === 'action' || a.activation === 'bonus');
   const keys = [...v.sources, ...rules.keys().filter(isActionKey)];
   const seen = new Set<string>();
@@ -111,8 +114,13 @@ export function actionsFor(s: Session, rules: RuleBook, spells: Json[], id: stri
     const e = rules.entry(key) ?? v.entries?.[key];
     if (!e?.actions?.length || seen.has(key)) continue;
     seen.add(key);
-    for (const a of e.actions) {
+    for (const [i, a] of e.actions.entries()) {
       if (a.trigger) continue;   // 窗口触发的动作列在「时机到了会问」里
+      // 同一条能力里排在后面的动作（移动匕首之云、延长狂暴、收起飞翼……）：条件不满足就不列，免得一直占着位置
+      if (i > 0 && s.peek((tx) => requiresFails(tx, id, a))) continue;
+      // 法术的后续动作数据里常常没写前置条件（龙息术：喷吐、荆棘丛生：移动伤害……）：
+      // 不花法术位的，只在这个法术还有效果时列出来（身上 / 自己放出去的效应，或自己放的区域）
+      if (i > 0 && /:spell:/.test(key) && a.requires === undefined && !(a.cost ?? []).some((k) => 'slot' in k) && !spellLive(key)) continue;
       // 瞬发法术：动作法术按附赠动作算代价
       const eff = s.peek((tx) => effectiveAction(tx, id, a));
       const costs = actionCosts(eff);
