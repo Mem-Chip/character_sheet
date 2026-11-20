@@ -71,6 +71,7 @@ worktree 里没有 git 忽略的东西，要自己补：
 
 设计文档（要改核心机制时再读）：
 [DM-NOTES.md](DM-NOTES.md)（备团页交接说明），
+[UX-SCENARIOS.md](UX-SCENARIOS.md)（按使用场景理界面：每个场景的操作、现状的问题、改动先后），
 [COMBAT-DESIGN.md](COMBAT-DESIGN.md)（战斗引擎，§十六是实现时的修订）、
 [SERVER-DESIGN.md](SERVER-DESIGN.md)（账户、战役、服务器遭遇）、
 [LIBRARY.md](LIBRARY.md)（账户资料库 + 数据面板 + AI 双写 + 全 5etools 搜索，取代 DATA-HUB.md 第一～三节）、

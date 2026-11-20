@@ -126,7 +126,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .panel > .body.flush { padding: 0; }
 
 .btn {
-  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px;
+  /* justify-content：按钮被拉宽时（行动栏右边那列、flex: 1 的一排）文字照样居中 */
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 28px; padding: 0 10px;
   border: 1px solid var(--line-2); border-radius: var(--r); background: var(--field); cursor: pointer; white-space: nowrap;
   transition: background .12s, border-color .12s, color .12s;
 }

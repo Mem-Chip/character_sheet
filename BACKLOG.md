@@ -76,6 +76,9 @@
   在哪：`src/combat/types.ts` / `exec.ts`（新节点）、`src/factory/lint.ts`、`audit.ts`、`spec.ts`。
 ## 中的
 
+界面重排的依据见 [UX-SCENARIOS.md](UX-SCENARIOS.md)（按使用场景列操作、对照现状，末尾有排好先后的改动表）。
+
+
 - **棋子自由移动**（像 Foundry 那样）：棋子能停在任意位置，不强制吸附格子。现在位置是格子坐标（`tokens[id] = { x, y }` 整数），
   距离、触及、区域、困难地形都按格子算，改成自由坐标牵涉面大；可以先做成遭遇的一个开关（吸附 / 自由），自由时距离按中心点连线算。
   在哪：`app/pages/combat/MapView.tsx`、`src/combat/space.ts`、`server/encounters.ts`（`token` 动作、`undoMoves`）。
