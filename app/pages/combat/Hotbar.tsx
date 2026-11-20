@@ -14,9 +14,10 @@ import { combat, type CombatUi } from '../../lib/combat';
 import { setResHidden, useHiddenRes } from '../../lib/hotres';
 import { togglePin, useCastAt, usePins } from '../../lib/hotpin';
 import { clamp, dragPointer, isNums, useStored } from '../../lib/layout';
+import { pickIcon, useIconData } from '../../lib/icons';
 import { Clip, sgn } from '../../components/ui';
 import type { Engine } from '../../lib/engine';
-import { Actor, CostIcon, actionsFor, costKind, freeSlots, runAction, type ActItem, type Group } from './Actor';
+import { Actor, COST_CN, CostIcon, actionsFor, costKind, freeSlots, runAction, type ActItem, type Group } from './Actor';
 import { woundOf } from './Initiative';
 import { ManagePanel } from './Manage';
 import { effectLabel } from './shared';
@@ -235,6 +236,7 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
   // 快捷栏：按角色名存（换一场遭遇照样在）
   const who = id ? s.state.combatants[id]?.name ?? id : '';
   const pins = usePins(who);
+  const icons = useIconData();
   /** 三列的宽度比例（拖中间的竖线改） */
   const [fr, setFr] = useStored<number[]>('dnd2024-engine:hot-cols', [1.4, 1, 1.2], isNums(3));
   const colsRef = useRef<HTMLDivElement>(null);
@@ -276,6 +278,8 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
         <button className={'btn sm' + (manage ? ' on' : '')} style={{ flex: 1 }} disabled={!id || combat.isSecret(id)} onClick={() => setManage(!manage)} title="生命骰、法术位、次数；时机能力要不要问">资源</button>
       </div>
       {fold}
+      {/* 图标的许可（CC BY 3.0）要求写出处 */}
+      <a className="hot-credit" href="https://game-icons.net" target="_blank" rel="noreferrer" title="动作图标来自 game-icons.net（Lorc、Delapouite 等作者），按 CC BY 3.0 使用">图标 game-icons.net</a>
     </div>
   );
 
@@ -316,29 +320,49 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
     bonus: inCombat && econ.bonus <= 0,
     other: false,
   };
+  // 图标格：只画图标，名字、代价、状态放进悬停卡片（下面跟着规则原文）
   const actBtn = (e: Entry, n?: number) => {
     const it = e.it;
     const avail = it.slot ? freeSlots(s, id, it.slot.min, it.slot.max) : [];
     const ok = fits(it);
-    // 额外攻击打到一半：武器按钮高亮「再打一次」
+    // 额外攻击打到一半：武器格亮绿框，角上是还剩几次
     const again = inCombat && !e.r && it.group === '武器攻击' && econ.attacksLeft > 0;
     const pinned = pins.includes(e.key);
-    const hint = n == null ? `右键：${pinned ? '从快捷栏拿掉' : '放进快捷栏'}` : `数字键 ${n + 1} · 右键：从快捷栏拿掉`;
+    const row = it.ref.startsWith('weapon:') ? v.attacks.find((x) => 'weapon:' + x.id === it.ref) : undefined;
+    const ic = pickIcon(icons, { ref: it.ref, name: it.name, group: it.group, dmgType: row?.damageType });
+    const body = ic.name ? icons?.icons[ic.name] : undefined;
+    const left = it.group === '物品' ? (v.resources['物品:' + it.name] ?? 0) - (c.live.resourcesUsed['物品:' + it.name] ?? 0) : null;
+    const lvl = it.slot ? (at != null && ok ? at : avail[0] ?? null) : null;
+    const kc = costKind(it, e.r);
+    const lead = [
+      // 名字在悬停卡片的标题上，这里不重复
+      e.r ? '借机攻击：用反应打' : '',
+      [COST_CN[kc], it.sub].filter(Boolean).join(' · '),
+      it.slot ? (lvl != null ? `按 ${lvl} 环放` : '没有能用的法术位') : '',
+      again ? `再打一次 · 还剩 ${econ.attacksLeft} 次攻击` : '',
+      left != null ? `还剩 ${left} 个` : '',
+      !okOf(e) && it.why ? '✗ ' + it.why : '',
+      it.passive ? '时机到了会问，不能主动点' : n == null ? `右键：${pinned ? '从快捷栏拿掉' : '钉到快捷栏'}` : `数字键 ${n + 1} · 右键：从快捷栏拿掉`,
+    ].filter(Boolean);
     return (
       <span key={e.key} className="hot-act-wrap">
         <button
-          className={'hot-act' + (okOf(e) ? '' : ' no') + (it.passive ? ' passive' : '') + (ok ? '' : ' off') + (again ? ' again' : '')}
+          className={`hot-act tile k-${ic.kind} t-${ic.tone}` + (okOf(e) ? '' : ' no') + (it.passive ? ' passive' : '') + (ok ? '' : ' off') + (again ? ' again' : '')}
           onClick={() => click(e)} disabled={(!mine && !it.passive) || !ok}
           onContextMenu={(ev) => { if (it.passive) return; ev.preventDefault(); togglePin(who, e.key); }}
-          title={(it.term ? '' : [it.sub, it.why].filter(Boolean).join('\n') + '\n') + hint}
+          aria-label={it.name} data-ref={it.ref} data-icon={ic.name ?? undefined}
         >
+          <Term kind={it.term?.kind ?? 'none'} name={it.term?.name ?? it.name} source={it.term?.source} cls={it.term?.cls} level={it.term?.level} lead={lead} className="tile-in">
+            {body
+              ? <svg viewBox={`0 0 ${body[0]} ${body[0]}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: body[1] }} />
+              : <span className="tile-txt">{it.name.slice(0, 2)}</span>}
+          </Term>
           {n != null && <i className="hot-key">{n + 1}</i>}
-          <CostIcon kind={costKind(it, e.r)} />
-          {it.term ? <Term {...it.term} inButton>{it.name}</Term> : it.name}
-          {e.r && <small>借机</small>}
-          {again && <small>再打 · 剩 {econ.attacksLeft}</small>}
-          {it.slot && <small>{at != null && ok ? `${at}环` : avail.length ? `${avail[0]}环` : '无位'}</small>}
-          {it.group === '物品' && <small>×{(v.resources['物品:' + it.name] ?? 0) - (c.live.resourcesUsed['物品:' + it.name] ?? 0)}</small>}
+          {e.r && <i className="tile-r"><CostIcon kind="reaction" /></i>}
+          {lvl != null && <i className="tile-n lv">{lvl}</i>}
+          {again && <i className="tile-n">{econ.attacksLeft}</i>}
+          {left != null && <i className="tile-n">{left}</i>}
+          {it.slot && lvl == null && <i className="tile-n">✗</i>}
         </button>
       </span>
     );

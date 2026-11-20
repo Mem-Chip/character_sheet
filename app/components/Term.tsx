@@ -14,7 +14,7 @@ import { canLookup, lookupTerm, type TermData, type TermRef } from '../lib/terms
 import { Entries } from './Entries';
 
 interface Box { left: number; top: number; bottom: number; right: number }
-interface Win { id: number; ref: TermRef; at: Box; x?: number; y?: number; z: number }
+interface Win { id: number; ref: TermRef; at: Box; x?: number; y?: number; z: number; /** 原文上面先列几行（动作栏的图标格：名字、代价、状态） */ lead?: string[] }
 
 let engine: Engine | null = null;
 let hover: Win | null = null;
@@ -38,30 +38,28 @@ const boxOf = (el: Element): Box => { const r = el.getBoundingClientRect(); retu
 const sameRef = (a: TermRef, b: TermRef) => a.kind === b.kind && a.name === b.name && a.source === b.source && a.cls === b.cls && a.level === b.level;
 
 const popups = {
-  hoverSoon(ref: TermRef, el: Element) {
+  hoverSoon(ref: TermRef, el: Element, lead?: string[]) {
     clearTimeout(hideTimer);
     clearTimeout(showTimer);
     owner = el;
-    if (hover && sameRef(hover.ref, ref)) return;
-    const delay = getApp().termDelay;
+    if (hover && sameRef(hover.ref, ref) && (hover.lead ?? []).join('|') === (lead ?? []).join('|')) return;
+    // 有 lead 的（图标格）就算关了术语悬浮窗也要弹：不弹就看不到这是什么
+    const delay = lead ? Math.max(0, Math.min(getApp().termDelay, 250)) : getApp().termDelay;
     if (delay < 0) return;
-    if (delay === 0) {
-      hover = { id: ++seq, ref, at: boxOf(el), z: 0 };
-      emit();
-      return;
-    }
-    showTimer = setTimeout(() => { hover = { id: ++seq, ref, at: boxOf(el), z: 0 }; emit(); }, delay);
+    const open = () => { hover = { id: ++seq, ref, at: boxOf(el), z: 0, ...(lead ? { lead } : {}) }; emit(); };
+    if (delay === 0) { open(); return; }
+    showTimer = setTimeout(open, delay);
   },
   leaveSoon() {
     clearTimeout(showTimer);
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => { if (hover) { hover = null; emit(); } }, 220);
   },
-  pin(ref: TermRef, at: Box, xy?: { x: number; y: number }) {
+  pin(ref: TermRef, at: Box, xy?: { x: number; y: number }, lead?: string[]) {
     clearTimeout(showTimer);
     clearTimeout(hideTimer);
     hover = null;
-    pins = [...pins, { id: ++seq, ref, at, z: ++zTop, ...(xy ?? {}) }];
+    pins = [...pins, { id: ++seq, ref, at, z: ++zTop, ...(xy ?? {}), ...(lead ? { lead } : {}) }];
     emit();
   },
   /** 术语元素没了：它的悬浮窗立刻收起 */
@@ -93,16 +91,16 @@ export function leaveTerm(): void { popups.leaveSoon(); }
  * 一个术语。点击不做任何事（交给外面的按钮）；固定靠 Ctrl。`inButton` 只影响样式。
  * 查不到的类别不加效果，只渲染文字。
  */
-export function Term(p: { kind: string; name: string; source?: string; cls?: string; level?: number; inButton?: boolean; children?: ReactNode }) {
+export function Term(p: { kind: string; name: string; source?: string; cls?: string; level?: number; inButton?: boolean; lead?: string[]; className?: string; children?: ReactNode }) {
   const self = useRef<HTMLSpanElement>(null);
   useEffect(() => { const el = self.current; return () => { if (el) popups.gone(el); }; }, []);
   const ref: TermRef = { kind: p.kind, name: p.name, ...(p.source ? { source: p.source } : {}), ...(p.cls ? { cls: p.cls } : {}), ...(p.level != null ? { level: p.level } : {}) };
-  if (!canLookup(p.kind) || !p.name) return <>{p.children ?? p.name}</>;
+  if (!p.lead && (!canLookup(p.kind) || !p.name)) return <>{p.children ?? p.name}</>;
   return (
     <span
       ref={self}
-      className={'term' + (p.inButton ? ' in-btn' : '')}
-      onMouseEnter={(e) => popups.hoverSoon(ref, e.currentTarget)}
+      className={(p.lead ? '' : 'term') + (p.inButton ? ' in-btn' : '') + (p.className ? ' ' + p.className : '')}
+      onMouseEnter={(e) => popups.hoverSoon(ref, e.currentTarget, p.lead)}
       onMouseLeave={() => popups.leaveSoon()}
     >
       {p.children ?? p.name}
@@ -116,7 +114,7 @@ export function TermLayer() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && (hover || pins.length)) popups.closeAll();
-      else if (e.key === 'Control' && !e.repeat && hover) popups.pin(hover.ref, hover.at, hoverPos ?? undefined);
+      else if (e.key === 'Control' && !e.repeat && hover) popups.pin(hover.ref, hover.at, hoverPos ?? undefined, hover.lead);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -137,7 +135,7 @@ function TermWindow({ w, pinned }: { w: Win; pinned: boolean }) {
 
   useEffect(() => {
     let alive = true;
-    if (!engine) { setData(null); return; }
+    if (!engine || !canLookup(w.ref.kind) || !w.ref.name) { setData(null); return; }
     void lookupTerm(engine, w.ref).then((d) => alive && setData(d));
     return () => { alive = false; };
   }, [w.ref]);
@@ -186,8 +184,9 @@ function TermWindow({ w, pinned }: { w: Win; pinned: boolean }) {
           : <span className="tiny faint">Ctrl 固定</span>}
       </header>
       <div className="body prose small">
-        {data === undefined ? <span className="faint">正在查…</span>
-          : data === null ? <span className="faint">没查到「{w.ref.name}」的原文。</span>
+        {w.lead && <div className="lead">{w.lead.map((l, i) => <div key={i}>{l}</div>)}</div>}
+        {w.lead && !canLookup(w.ref.kind) ? null : data === undefined ? <span className="faint">正在查…</span>
+          : data === null ? (w.lead ? null : <span className="faint">没查到「{w.ref.name}」的原文。</span>)
             : <>
               {data.meta.length > 0 && <div className="meta">{data.meta.map((m, i) => <div key={i}>{m}</div>)}</div>}
               <Entries entries={data.entries} />
