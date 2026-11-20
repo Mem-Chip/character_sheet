@@ -2,15 +2,17 @@
  * 战斗页。两种布局：
  * - 列表布局（本地遭遇，或战役遭遇里切过来）：参与者 / 选中者的行动 / 日志 三栏。
  * - 地图布局（战役遭遇默认）：地图铺满，四周一圈尺寸统一的浮层 ——
- *   顶栏（遭遇名 + 菜单 | 先攻条 | 参与者）、左边工具条（在 MapView 里）、右边日志、底部行动栏；
- *   参与者列表和完整的角色详情是从左边拉出来的抽屉；要做的决定是贴在行动栏上面的卡片，不挡地图。
+ *   顶栏（遭遇名 + 菜单 | 先攻条 | 参与者）、左上工具条（在 MapView 里）、左下人物框、右边日志、底部行动栏；
+ *   人物框「展开详情」= 贴左边整个高度的角色详情（工具条让开）；参与者列表是从左边拉出来的抽屉；
+ *   人物框、行动栏的高宽可以拖边改（存在浏览器里）；要做的决定是贴在行动栏上面的卡片，不挡地图。
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { combat, initCombat, replayedView, useCombat } from '../lib/combat';
 import type { Engine } from '../lib/engine';
 import { Actor } from './combat/Actor';
 import { AddMonsterDialog, AddPcDialog, DecisionDialog, SettingsDialog, SummonDialog, WildShapeDialog } from './combat/Dialogs';
-import { Hotbar } from './combat/Hotbar';
+import { CharCard, Hotbar } from './combat/Hotbar';
+import { clamp, dragPointer, isNum, useStored } from '../lib/layout';
 import { Initiative } from './combat/Initiative';
 import { Log } from './combat/Log';
 import { MapView } from './combat/MapView';
@@ -29,7 +31,7 @@ import { initNotes, openLoc, openVault, useNotes } from '../lib/notes';
 import { NotesPanel } from './Notes';
 import { NotesPreviewLayer, clearHoverNote } from './notes/Preview';
 
-type Drawer = null | 'roster' | 'detail';
+type Drawer = null | 'roster';
 
 const LOCAL_KEY = 'dnd2024-engine:localEncounter';
 
@@ -50,6 +52,13 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [logOpen, setLogOpen] = useState(() => { try { return localStorage.getItem('dnd2024-engine:dock:log') !== '0'; } catch { return true; } });
   const [hotOpen, setHotOpen] = useState(() => { try { return localStorage.getItem('dnd2024-engine:dock:hot') !== '0'; } catch { return true; } });
+  /** 人物框展开成整列的角色详情 */
+  const [detail, setDetail] = useState(false);
+  // 拖边改的尺寸：行动栏高、人物框宽高、展开后详情宽
+  const [hotH, setHotH] = useStored('dnd2024-engine:size:hot', 200, isNum);
+  const [charW, setCharW] = useStored('dnd2024-engine:size:charw', 250, isNum);
+  const [charH, setCharH] = useStored('dnd2024-engine:size:charh', 280, isNum);
+  const [detailW, setDetailW] = useStored('dnd2024-engine:size:detail', 380, isNum);
   const notes = useNotes();
   const [notesOpen, setNotesOpen] = useState(false);
   const [notesWidth, setNotesWidth] = useState(() => {
@@ -83,6 +92,7 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
       if (uiRef.current.targets.length) combat.clearTargets();
       // 能收起的面板都收起（行动栏除外）
       setDrawer(null);
+      setDetail(false);
       setLogOpen(false);
       try { localStorage.setItem('dnd2024-engine:dock:log', '0'); } catch { /* 无所谓 */ }
     };
@@ -237,8 +247,16 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
     const toggleHot = () => { setHotOpen(!hotOpen); try { localStorage.setItem('dnd2024-engine:dock:hot', hotOpen ? '0' : '1'); } catch { /* 无所谓 */ } };
     // 选目标时总是展开（要看确认按钮）
     const hotShown = hotOpen || !!ui.aim;
+    // 收起时只剩快捷栏那么高
+    const sizes = { '--hot': `${hotShown ? hotH : 104}px`, '--charw': `${charW}px`, '--charh': `${charH}px`, '--detail': `${detailW}px` } as React.CSSProperties;
+    /** 拖边：从按下时的尺寸出发，松手才存 */
+    const resize = (e: React.PointerEvent, from: number, set: (v: number, save?: boolean) => void, f: (dx: number, dy: number) => number, lo: number, hi: number) => {
+      let cur = from;
+      dragPointer(e, (dx, dy) => { cur = clamp(f(dx, dy), lo, hi); set(cur, false); }, () => set(cur));
+    };
+    const H = () => window.innerHeight, W = () => window.innerWidth;
     return (
-      <div className={'battle' + (logOpen ? '' : ' log-closed') + (hotShown ? '' : ' hot-closed') + (drawer ? ' drawer-open' : '')}>
+      <div className={'battle' + (logOpen ? '' : ' log-closed') + (hotShown ? '' : ' hot-closed') + (drawer ? ' drawer-open' : '') + (detail ? ' detail-open' : '')} style={sizes}>
         <MapView s={s} ui={ui} remote={remote!} name={name} />
         <div className="hud hud-top">
           <Menu label={remote!.name}>
@@ -266,15 +284,12 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
         {drawer && (
           <div className="hud hud-drawer">
             <div className="drawer-tabs">
-              <button className={drawer === 'roster' ? 'on' : ''} onClick={() => setDrawer('roster')}>参与者</button>
-              <button className={drawer === 'detail' ? 'on' : ''} onClick={() => setDrawer('detail')}>角色详情</button>
+              <button className="on">参与者</button>
               <span style={{ flex: 1 }} />
               <button className="btn ghost sm" onClick={() => setDrawer(null)}>收起</button>
             </div>
             <div className="drawer-body">
-              {drawer === 'roster'
-                ? <Roster s={s} ui={ui} onAddPc={() => setDlg('pc')} onAddMonster={() => setDlg('monster')} />
-                : <Actor s={s} ui={ui} engine={engine} name={name} />}
+              <Roster s={s} ui={ui} onAddPc={() => setDlg('pc')} onAddMonster={() => setDlg('monster')} />
             </div>
           </div>
         )}
@@ -285,8 +300,19 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
 
         {notesDrawer}
 
+        <div className={'hud hud-char' + (detail ? ' open' : '')}>
+          <CharCard s={s} ui={ui} engine={engine} name={name} open={detail} onOpen={setDetail} />
+          {detail
+            ? <div className="hud-resize e" title="拖动调整宽度" onPointerDown={(e) => resize(e, detailW, setDetailW, (dx) => detailW + dx, 300, W() * 0.6)} />
+            : <>
+              <div className="hud-resize n" title="拖动调整高度" onPointerDown={(e) => resize(e, charH, setCharH, (_, dy) => charH - dy, 150, H() * 0.75)} />
+              <div className="hud-resize e" title="拖动调整宽度" onPointerDown={(e) => resize(e, charW, setCharW, (dx) => charW + dx, 190, 420)} />
+            </>}
+        </div>
+
         <div className="hud hud-hot">
-          <Hotbar s={s} ui={ui} engine={engine} name={name} onDetail={() => setDrawer(drawer === 'detail' ? null : 'detail')} turnButton={turnButton} collapsed={!hotShown} onToggle={toggleHot} />
+          <Hotbar s={s} ui={ui} engine={engine} name={name} turnButton={turnButton} collapsed={!hotShown} onToggle={toggleHot} />
+          {hotShown && <div className="hud-resize n" title="拖动调整行动栏高度" onPointerDown={(e) => resize(e, hotH, setHotH, (_, dy) => hotH - dy, 140, H() * 0.7)} />}
         </div>
         <div className="hud-prompt">{prompts}</div>
         {dialogs}

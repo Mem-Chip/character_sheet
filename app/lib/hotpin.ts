@@ -1,11 +1,10 @@
 /**
- * 行动栏的快捷栏：每个角色钉了哪几个动作（按角色名存在这台浏览器上，换一场遭遇照样在），和快捷栏收没收起。
+ * 行动栏的快捷栏：每个角色钉了哪几个动作（按角色名存在这台浏览器上，换一场遭遇照样在）；还有人物框和行动栏共用的「按几环放」。
  * 动作用 key 记：动作引用（ActItem.ref），用反应打的武器攻击后面加 `#r`。
  */
 import { useEffect, useState } from 'react';
 
 const KEY = 'dnd2024-engine:hotpin';
-const OPEN_KEY = 'dnd2024-engine:hotpin-open';
 const EV = 'hotpin';
 
 function load(): Record<string, string[]> {
@@ -37,8 +36,19 @@ export function usePins(who: string): string[] {
   return v;
 }
 
-/** 快捷栏展开着没有（所有角色共用一个开关） */
-export function useQuickOpen(): [boolean, (open: boolean) => void] {
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem(OPEN_KEY) !== '0'; } catch { return true; } });
-  return [open, (o) => { setOpen(o); try { localStorage.setItem(OPEN_KEY, o ? '1' : '0'); } catch { /* 无所谓 */ } }];
+/**
+ * 升环：在人物框里点一个法术位环阶，行动栏里下一个法术就按这一环放（放完回到默认的最低环）。
+ * 人物框和行动栏是两个组件，所以放在这里共用。
+ */
+export type CastAt = { id: string; L: number } | null;
+let castAt: CastAt = null;
+const CAST_EV = 'hot-castat';
+export function useCastAt(): [CastAt, (v: CastAt) => void] {
+  const [v, setV] = useState<CastAt>(castAt);
+  useEffect(() => {
+    const on = () => setV(castAt);
+    window.addEventListener(CAST_EV, on);
+    return () => window.removeEventListener(CAST_EV, on);
+  }, []);
+  return [v, (n) => { castAt = n; window.dispatchEvent(new Event(CAST_EV)); }];
 }

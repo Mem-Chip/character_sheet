@@ -451,12 +451,44 @@ polyline.erasing { opacity: .25; }
 .map-ghost { fill: none; stroke: var(--warn); stroke-dasharray: 4 3; opacity: .7; }
 
 /* ───────── 地图布局（虚拟桌面） ─────────
- * 一套尺寸：边距 --g，顶栏高 --top，工具条宽 --rail，日志宽 --log，行动栏高 --hot。
- * 所有浮层同样的底色、边框、圆角、阴影（.hud），对齐在同一张网格上，不各自为政。 */
+ * 一套尺寸：边距 --g，顶栏高 --top，工具条宽 --rail，日志宽 --log，行动栏高 --hot，左下人物框宽高 --charw / --charh，
+ * 人物框展开成详情时的宽 --detail。--left = 左边那一列占多宽（平时是工具条，展开详情时是详情）；--cardw = 行动栏左边让出多少。
+ * 后五个可以拖边改，由 Combat.tsx 写在 .battle 的 style 上。 */
+ /* 所有浮层同样的底色、边框、圆角、阴影（.hud），对齐在同一张网格上，不各自为政。 */
 .battle {
   --g: 8px; --top: 48px; --rail: 52px; --log: 340px; --hot: 200px; --drawer: 340px;
+  --charw: 250px; --charh: 280px; --detail: 380px; --left: var(--rail); --cardw: var(--charw);
   position: relative; height: 100%; overflow: hidden;
 }
+.battle.detail-open { --left: var(--detail); --cardw: var(--detail); }
+.battle.detail-open .map-rail { display: none; }
+/* 细滚动条：默认的那种又粗又带箭头，占地方 */
+.battle * { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.battle ::-webkit-scrollbar { width: 6px; height: 6px; }
+.battle ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 3px; }
+.battle ::-webkit-scrollbar-button { display: none; }
+/* 拖边改尺寸的把手：贴在浮层边上的一条细线，悬停变色 */
+.hud-resize { position: absolute; z-index: 2; }
+.hud-resize.n { left: 12px; right: 12px; top: -4px; height: 8px; cursor: ns-resize; }
+.hud-resize.e { top: 12px; bottom: 12px; right: -4px; width: 8px; cursor: ew-resize; }
+.hud-resize::after { content: ''; position: absolute; border-radius: 2px; background: transparent; transition: background .12s; }
+.hud-resize.n::after { left: 40%; right: 40%; top: 3px; height: 2px; }
+.hud-resize.e::after { top: 40%; bottom: 40%; left: 3px; width: 2px; }
+.hud-resize:hover::after, body.dragging-size .hud-resize::after { background: var(--accent); }
+body.dragging-size { cursor: grabbing; user-select: none; }
+/* 左下人物框；展开 = 贴左边整个高度的角色详情 */
+.hud-char { left: var(--g); bottom: var(--g); width: var(--charw); height: var(--charh); display: flex; flex-direction: column; overflow: visible; }
+.hud-char.open { top: calc(var(--g) * 2 + var(--top)); height: auto; width: var(--detail); }
+.char-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; border-radius: var(--r-lg); }
+.char-body.detail { padding: 0; border-radius: 0 0 var(--r-lg) var(--r-lg); }
+.char-body.detail .panel { box-shadow: none; border: 0; border-radius: 0; }
+.char-body.detail .stack { gap: 0; }
+.char-body.detail .stack > .panel + .panel { border-top: 3px double var(--line); }
+.char-bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 3px double var(--line); }
+.char-bar b { color: var(--accent); letter-spacing: .06em; }
+.char-empty { padding: 14px; align-self: center; margin: auto 0; }
+.char-open { flex: none; border: 0; border-top: 1px solid var(--line); background: none; padding: 6px 12px; text-align: left; cursor: pointer; color: var(--ink-2); font-size: 12px; border-radius: 0 0 var(--r-lg) var(--r-lg); }
+.char-open:hover { background: var(--panel-2); color: var(--accent); }
 .battle.log-closed { --log: 0px; }
 .battle .map-root { position: absolute; inset: 0; }
 .battle .map-box { position: absolute; inset: 0; height: auto; min-height: 0; }
@@ -518,13 +550,13 @@ polyline.erasing { opacity: .25; }
 .map-rail > button.on { background: var(--accent); color: var(--accent-ink); }
 .map-rail > hr { border: 0; border-top: 1px solid var(--line); margin: 3px 2px; }
 /* 工具的选项、摆棋子：贴在工具条右边 */
-.map-fly { position: absolute; z-index: 20; top: calc(var(--g) * 2 + var(--top)); left: calc(var(--g) * 2 + var(--rail)); display: grid; gap: var(--g); justify-items: start; max-width: calc(100% - var(--rail) - var(--log) - var(--g) * 5); }
+.map-fly { position: absolute; z-index: 20; top: calc(var(--g) * 2 + var(--top)); left: calc(var(--g) * 2 + var(--left)); display: grid; gap: var(--g); justify-items: start; max-width: calc(100% - var(--rail) - var(--log) - var(--g) * 5); }
 .map-fly .hud { position: static; }
 .map-fly .map-bar { border: 0; padding: 6px 10px; }
-.battle.drawer-open .map-fly { left: calc(var(--g) * 3 + var(--rail) + var(--drawer)); }
+.battle.drawer-open .map-fly { left: calc(var(--g) * 3 + var(--left) + var(--drawer)); }
 
 /* 左边抽屉：参与者 / 角色详情 */
-.hud-drawer { top: calc(var(--g) * 2 + var(--top)); left: calc(var(--g) * 2 + var(--rail)); bottom: calc(var(--g) * 2 + var(--hot)); width: var(--drawer); display: flex; flex-direction: column; overflow: hidden; }
+.hud-drawer { top: calc(var(--g) * 2 + var(--top)); left: calc(var(--g) * 2 + var(--left)); bottom: calc(var(--g) * 2 + var(--hot)); width: var(--drawer); display: flex; flex-direction: column; overflow: hidden; }
 .drawer-tabs { display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 3px double var(--line); }
 .drawer-tabs > button:not(.btn) { border: 0; background: none; padding: 5px 10px; cursor: pointer; font-family: var(--font-display); color: var(--ink-2); border-radius: var(--r); }
 .drawer-tabs > button.on { color: var(--accent); font-weight: 700; }
@@ -545,12 +577,15 @@ polyline.erasing { opacity: .25; }
 .tx.latest .hd .who { font-weight: 700; }
 
 /* 底部行动栏 */
-.hud-hot { left: calc(var(--g) * 2 + var(--rail)); right: calc(var(--g) * 2 + var(--log)); bottom: var(--g); height: var(--hot); overflow: hidden; }
+.hud-hot { left: calc(var(--g) * 2 + var(--cardw)); right: calc(var(--g) * 2 + var(--log)); bottom: var(--g); height: var(--hot); }
+.hud-hot > .hotbar { border-radius: var(--r-lg); overflow: hidden; }
 .battle.log-closed .hud-hot { right: var(--g); }
 /* 行高锁死在行动栏高度：不然内容多的分页（资源 / 时机能力）会把整列撑高、溢出，里面的滚动条出不来 */
-.hotbar { display: grid; grid-template-columns: 250px minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); height: 100%; }
-.hot-empty { grid-column: 1 / 3; align-self: center; padding: 0 16px; }
-.hot-status { padding: 10px 14px; border-right: 1px solid var(--line); display: grid; align-content: start; gap: 6px; overflow: auto; }
+.hotbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); height: 100%; }
+.hot-empty { align-self: center; padding: 0 16px; }
+.hot-body { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.hot-body > .aimbar { height: 100%; align-content: start; border-bottom: 0; }
+.hot-quick-tit { font-family: var(--font-display); font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 .hot-name { font-weight: 700; font-size: 14px; letter-spacing: .06em; color: var(--accent); }
 .hot-name small { font-family: var(--font-ui); font-weight: 400; font-size: 11px; color: var(--ink-3); margin-left: 6px; letter-spacing: 0; }
 .hot-wound { font-family: var(--font-display); font-size: 18px; }
@@ -591,7 +626,10 @@ polyline.erasing { opacity: .25; }
 .hot-key { font-style: normal; font-size: 10px; line-height: 14px; min-width: 14px; text-align: center; color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 3px; }
 .hot-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr); }
 .hot-col { min-width: 0; min-height: 0; overflow: auto; padding: 5px 8px 8px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; }
-.hot-col:last-child { border-right: 0; }
+.hot-col { border-right: 0; }
+.hot-split { cursor: ew-resize; position: relative; }
+.hot-split::after { content: ''; position: absolute; top: 6px; bottom: 6px; left: 3px; width: 1px; background: var(--line); }
+.hot-split:hover::after, body.dragging-size .hot-split::after { background: var(--accent); width: 2px; left: 2.5px; }
 .hot-col h4 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
 .hot-col h4 span { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--good); }
 .hot-col.used h4 span { color: var(--ink-3); }
@@ -623,14 +661,10 @@ polyline.erasing { opacity: .25; }
 
 @media (max-width: 1280px) {
   .battle { --log: 300px; --drawer: 300px; }
-  .hotbar { grid-template-columns: 220px minmax(0, 1fr) auto; }
 }
 @media (max-width: 1000px) {
   .battle { --log: 0px; }
-  .hot-cols { grid-template-columns: repeat(3, minmax(150px, 1fr)); overflow-x: auto; }
   .battle .hud-log { display: none; }
-  .hotbar { grid-template-columns: minmax(0, 1fr) auto; }
-  .hot-status { display: none; }
 }
 .drawer-body .panel > header h3 { display: none; }
 .drawer-body .panel > header { border-bottom: 1px solid var(--line); }
@@ -911,9 +945,9 @@ polyline.erasing { opacity: .25; }
 .map-measure polyline { stroke: var(--warn); }
 /* 行动栏收起：只剩一行 */
 .battle.hot-closed { --hot: 46px; }
-.hotbar.folded { display: block; }
-.hot-fold-row { display: flex; align-items: center; gap: 10px; height: 100%; padding: 0 10px 0 14px; }
-.hot-fold-row .btn { height: 30px; }
+.hotbar.folded .hot-end { padding: 8px 12px; gap: 6px; }
+.hotbar.folded .hot-end .btn.primary { height: 36px; }
+.hotbar.folded .hot-quick { border-bottom: 0; }
 .map-shape.mine path { cursor: move; }
 .map-shape.sel path { stroke: var(--sel); stroke-dasharray: none; }
 .map-shape text, .map-trail text, .map-measure text { pointer-events: none; }
@@ -1256,13 +1290,10 @@ polyline.erasing { opacity: .25; }
 .split-left .combat-grid { grid-template-columns: minmax(220px, 260px) minmax(0, 1fr); }
 .split-left .combat-grid > :last-child { grid-column: 1 / -1; }
 .split-left .battle { --log: 260px; --drawer: 280px; }
-.split-left .hotbar { grid-template-columns: 200px minmax(0, 1fr) auto; }
 @media (max-width: 1180px) {
   .split-left .sheet-grid, .split-left .combat-grid { grid-template-columns: minmax(0, 1fr); }
   .split-left .battle { --log: 0px; }
   .split-left .battle .hud-log { display: none; }
-  .split-left .hotbar { grid-template-columns: minmax(0, 1fr) auto; }
-  .split-left .hot-status { display: none; }
 }
 @media (max-width: 720px) {
   .split-wrap { grid-template-columns: minmax(0, 1fr); grid-template-rows: calc(var(--split, 50%) - 3px) 6px minmax(0, 1fr); }
