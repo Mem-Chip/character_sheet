@@ -454,7 +454,7 @@ polyline.erasing { opacity: .25; }
  * 一套尺寸：边距 --g，顶栏高 --top，工具条宽 --rail，日志宽 --log，行动栏高 --hot。
  * 所有浮层同样的底色、边框、圆角、阴影（.hud），对齐在同一张网格上，不各自为政。 */
 .battle {
-  --g: 8px; --top: 48px; --rail: 52px; --log: 340px; --hot: 172px; --drawer: 340px;
+  --g: 8px; --top: 48px; --rail: 52px; --log: 340px; --hot: 200px; --drawer: 340px;
   position: relative; height: 100%; overflow: hidden;
 }
 .battle.log-closed { --log: 0px; }
@@ -581,6 +581,25 @@ polyline.erasing { opacity: .25; }
 .hot-tabs > button.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 .hot-tabs > .tiny { margin-left: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
 .hot-grid { flex: 1; overflow: auto; padding: 8px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; }
+/* 行动栏中间：快捷栏（可收起）+ 按花什么分的三列 */
+.hot-quick-head { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 3px 8px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.hot-quick-tog { border: 0; background: none; padding: 2px 4px; cursor: pointer; color: var(--ink-2); font-family: var(--font-display); white-space: nowrap; }
+.hot-quick-tog small { font-family: var(--font-ui); font-size: 10px; color: var(--ink-3); margin-left: 3px; }
+.hot-targets { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--ink-2); }
+.hot-targets .tag { cursor: pointer; border-color: var(--accent-line); }
+.hot-quick { display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; border-bottom: 1px solid var(--line); min-height: 43px; align-items: center; }
+.hot-key { font-style: normal; font-size: 10px; line-height: 14px; min-width: 14px; text-align: center; color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 3px; }
+.hot-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr); }
+.hot-col { min-width: 0; min-height: 0; overflow: auto; padding: 5px 8px 8px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; }
+.hot-col:last-child { border-right: 0; }
+.hot-col h4 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+.hot-col h4 span { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--good); }
+.hot-col.used h4 span { color: var(--ink-3); }
+.hot-col.used .hot-col-list { opacity: .4; }
+.hot-col-list { display: flex; flex-wrap: wrap; gap: 5px; align-content: flex-start; }
+.hot-more summary { cursor: pointer; font-size: 11.5px; color: var(--ink-3); margin-bottom: 4px; }
+.hot-act.again { border-color: var(--good); box-shadow: inset 0 0 0 1px var(--good); }
+.hot-act.again small { color: var(--good); }
 .hot-act-wrap { position: relative; display: inline-flex; }
 .hot-act {
   height: 30px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--field); cursor: pointer;
@@ -608,6 +627,7 @@ polyline.erasing { opacity: .25; }
 }
 @media (max-width: 1000px) {
   .battle { --log: 0px; }
+  .hot-cols { grid-template-columns: repeat(3, minmax(150px, 1fr)); overflow-x: auto; }
   .battle .hud-log { display: none; }
   .hotbar { grid-template-columns: minmax(0, 1fr) auto; }
   .hot-status { display: none; }

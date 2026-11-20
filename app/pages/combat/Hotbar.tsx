@@ -1,14 +1,17 @@
 /**
- * 地图布局底部的行动栏：选中者的状态 | 分组的动作（小按钮，悬停看原文）| 结束回合。
+ * 地图布局底部的行动栏：选中者的状态 | 动作 | 结束回合。
+ * 中间的动作按**花什么**分三列（动作 / 附赠 / 反应·免费·其他），用掉的那列变灰 —— 玩家想的是「我还剩什么」，不是「这是武器还是特性」。
+ * 上面一条可收起的快捷栏：右键任何动作钉上去，数字键 1～9 直接用；同一条上显示当前目标。
  * 只放每回合都用的东西；效应、手动调整、资源明细在「详情」抽屉里（完整的 Actor 面板）。
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ABILS, ABIL_CN, SKILLS, type Json } from '../../../src/sheet';
 import { skillBonus, type Session } from '../../../src/combat';
 import { Term } from '../../components/Term';
 import { termOfEffect, termOfKey, termOfResource } from '../../lib/terms';
 import { combat, type CombatUi } from '../../lib/combat';
 import { setResHidden, useHiddenRes } from '../../lib/hotres';
+import { togglePin, usePins, useQuickOpen } from '../../lib/hotpin';
 import { Clip, sgn } from '../../components/ui';
 import type { Engine } from '../../lib/engine';
 import { CostIcon, actionsFor, costKind, freeSlots, runAction, type ActItem, type Group } from './Actor';
@@ -19,15 +22,16 @@ import type { Namer } from './shared';
 
 const ECON_CN = { action: '动作', bonus: '附赠', reaction: '反应' } as const;
 
-/** 动作分页：未自动化的法术并进「法术」；时机能力只是列出来让人知道 */
-const TABS: Array<{ k: string; label: string; groups: Group[] }> = [
-  { k: 'weapon', label: '武器', groups: ['武器攻击'] },
-  { k: 'spell', label: '法术', groups: ['法术', '法术（未自动化）'] },
-  { k: 'feature', label: '特性', groups: ['特性'] },
-  { k: 'item', label: '物品', groups: ['物品'] },
-  { k: 'general', label: '通用', groups: ['通用动作'] },
-  { k: 'timed', label: '时机', groups: ['时机到了会问'] },
-];
+/** 行动栏里的一个按钮：一个动作；武器攻击在「反应」那列再出现一次（r = 用反应打，借机攻击） */
+interface Entry { it: ActItem; r: boolean; key: string }
+type Col = 'action' | 'bonus' | 'other';
+/** 放哪一列：花动作 / 花附赠 / 其余（反应、免费、要花好几轮的、时机到了会问的） */
+const colOf = (e: Entry): Col => {
+  const k = costKind(e.it, e.r);
+  return k === 'action' ? 'action' : k === 'bonus' ? 'bonus' : 'other';
+};
+/** 动作那列里收进「更多」的：疾走、撤离这类通用动作 */
+const isGeneral = (it: ActItem) => it.group === ('通用动作' satisfies Group);
 
 /** 选目标模式的条：选了谁（可重复的显示 ×N）、还能选几个、确认 / 取消 */
 export function AimBar({ ui, name }: { ui: CombatUi; name: Namer }) {
@@ -66,10 +70,28 @@ export function Hotbar({ s, ui, engine, name, onDetail, turnButton, collapsed, o
   const id = ui.selected && s.state.combatants[ui.selected] && !combat.isHidden(ui.selected) ? ui.selected : null;
   const spells: Json[] = useMemo(() => [...engine.env.store.spellsAll, ...[...engine.env.store.bookSpells.values()].flat()], [engine, ui.version]);
   const items = useMemo(() => (id && !combat.isSecret(id) ? actionsFor(s, engine.rules, spells, id) : []), [s, engine.rules, spells, id, ui.version]);
-  const [tab, setTab] = useState('weapon');
   /** 升环：点左边的法术位选一个环阶，下一个法术就按这一环放（放完回到默认的最低环）；换人就清掉 */
   const [castAt, setCastAt] = useState<{ id: string; L: number } | null>(null);
-  const [asReaction, setAsReaction] = useState(false);
+  // 快捷栏：按角色名存（换一场遭遇照样在）
+  const who = id ? s.state.combatants[id]?.name ?? id : '';
+  const pins = usePins(who);
+  const [quickOpen, setQuickOpen] = useQuickOpen();
+  /** 数字键 1～9 触发快捷栏第几个；每次画的时候更新成当前这一份 */
+  const fireQuick = useRef<(n: number) => boolean>(() => false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || !/^[1-9]$/.test(e.key)) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest('input, textarea, select, [contenteditable="true"]'))) return;
+      // 有弹窗 / 对话框开着时不抢键
+      if (document.querySelector('.overlay, .dialog:not(.docked)')) return;
+      if (fireQuick.current(Number(e.key) - 1)) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  // 收起 / 没选人 / 看的是别人的怪物时没有快捷栏：先清掉，免得按键触发上一个人的动作
+  fireQuick.current = () => false;
   /** 快速掷骰面板（在详情/收起处切换）：怪物可选 6 围检定/豁免，玩家额外可选 18 项技能检定 */
   const [quickRoll, setQuickRollState] = useState(false);
   /** 资源 / 触发面板（和快速掷骰互斥，占动作区） */
@@ -157,8 +179,6 @@ export function Hotbar({ s, ui, engine, name, onDetail, turnButton, collapsed, o
     );
   }
 
-  const tabs = TABS.map((t) => ({ ...t, list: items.filter((x) => t.groups.includes(x.group)) })).filter((t) => t.list.length);
-  const cur = tabs.find((t) => t.k === tab) ?? tabs[0];
   const econ = c.economy;
   const resList = Object.entries(v.resources).filter(([k, n]) => n > 0 && !hiddenRes.includes(k) && !k.startsWith('物品:'));
   const slots = Object.entries(v.slots).filter(([, n]) => n > 0);
@@ -167,12 +187,71 @@ export function Hotbar({ s, ui, engine, name, onDetail, turnButton, collapsed, o
   const at = castAt?.id === id ? castAt.L : null;
   /** 选了环阶时，这个法术能不能用这一环放 */
   const fits = (it: ActItem) => !it.slot || at == null || (it.slot.min <= at && at <= (it.slot.max ?? 9));
-  const click = (it: ActItem) => {
+  const click = (e: Entry) => {
+    const it = e.it;
     if (it.passive || !mine || !fits(it)) return;
     // 默认按最低的可用环；选了环阶就按那一环（放完回到默认）
-    runAction(s, ui, id, it, it.slot && at != null ? at : undefined, asReaction);
+    runAction(s, ui, id, it, it.slot && at != null ? at : undefined, e.r);
     if (it.slot && at != null) setCastAt(null);
   };
+
+  // 所有按钮：每个动作一个；战斗中武器再以「借机攻击」（花反应）出现一次
+  const entries: Entry[] = items.flatMap((it) => [
+    { it, r: false, key: it.ref },
+    ...(inCombat && it.group === '武器攻击' ? [{ it, r: true, key: `${it.ref}#r` }] : []),
+  ]);
+  const byKey = new Map(entries.map((e) => [e.key, e]));
+  const quick = pins.map((k) => byKey.get(k)).filter((e): e is Entry => !!e);
+  fireQuick.current = (n) => {
+    const e = quick[n];
+    if (!e || !mine || ui.aim || manage || quickRoll) return false;
+    click(e);
+    return true;
+  };
+  /** 这一下现在能不能做：用反应打的看反应，别的看 actionsFor 算好的 */
+  const okOf = (e: Entry) => (e.r ? !c.live.dead && (!inCombat || econ.reaction > 0) : e.it.ok);
+  const colUsed: Record<Col, boolean> = {
+    action: inCombat && econ.action <= 0 && econ.attacksLeft <= 0,
+    bonus: inCombat && econ.bonus <= 0,
+    other: false,
+  };
+  const actBtn = (e: Entry, n?: number) => {
+    const it = e.it;
+    const avail = it.slot ? freeSlots(s, id, it.slot.min, it.slot.max) : [];
+    const ok = fits(it);
+    // 额外攻击打到一半：武器按钮高亮「再打一次」
+    const again = inCombat && !e.r && it.group === '武器攻击' && econ.attacksLeft > 0;
+    const pinned = pins.includes(e.key);
+    const hint = n == null ? `右键：${pinned ? '从快捷栏拿掉' : '放进快捷栏'}` : `数字键 ${n + 1} · 右键：从快捷栏拿掉`;
+    return (
+      <span key={e.key} className="hot-act-wrap">
+        <button
+          className={'hot-act' + (okOf(e) ? '' : ' no') + (it.passive ? ' passive' : '') + (ok ? '' : ' off') + (again ? ' again' : '')}
+          onClick={() => click(e)} disabled={(!mine && !it.passive) || !ok}
+          onContextMenu={(ev) => { if (it.passive) return; ev.preventDefault(); togglePin(who, e.key); }}
+          title={(it.term ? '' : [it.sub, it.why].filter(Boolean).join('\n') + '\n') + hint}
+        >
+          {n != null && <i className="hot-key">{n + 1}</i>}
+          <CostIcon kind={costKind(it, e.r)} />
+          {it.term ? <Term {...it.term} inButton>{it.name}</Term> : it.name}
+          {e.r && <small>借机</small>}
+          {again && <small>再打 · 剩 {econ.attacksLeft}</small>}
+          {it.slot && <small>{at != null && ok ? `${at}环` : avail.length ? `${avail[0]}环` : '无位'}</small>}
+          {it.group === '物品' && <small>×{(v.resources['物品:' + it.name] ?? 0) - (c.live.resourcesUsed['物品:' + it.name] ?? 0)}</small>}
+        </button>
+      </span>
+    );
+  };
+  const inCol = (k: Col) => entries.filter((e) => colOf(e) === k);
+  const actionCol = inCol('action');
+  const mainActs = actionCol.filter((e) => !isGeneral(e.it));
+  const general = actionCol.filter((e) => isGeneral(e.it));
+  const otherCol = inCol('other');
+  const otherActs = otherCol.filter((e) => !e.it.passive);
+  const timed = otherCol.filter((e) => e.it.passive);
+  const econState = (k: 'action' | 'bonus' | 'reaction') => !inCombat ? '' : k === 'action' && econ.attacksLeft > 0
+    ? `攻击还剩 ${econ.attacksLeft} 次` : econ[k] > 0 ? (econ[k] > 1 ? `可用 ×${econ[k]}` : '可用') : '已用';
+  const targets = ui.targets.filter((t) => s.state.combatants[t]);
 
   const parsedDc = rollDc.trim() !== '' && Number.isFinite(Number(rollDc)) ? Number(rollDc) : undefined;
   const isPc = c.kind === 'pc';
@@ -324,41 +403,71 @@ export function Hotbar({ s, ui, engine, name, onDetail, turnButton, collapsed, o
           )}
         </div>
       ) : <div className="hot-actions">
-        <div className="hot-tabs">
-          {tabs.map((t) => (
-            <button key={t.k} className={t.k === cur?.k ? 'on' : ''} onClick={() => setTab(t.k)}>{t.label}<small>{t.list.length}</small></button>
-          ))}
+        {/* 快捷栏的头：开关、当前目标、升环提示 */}
+        <div className="hot-quick-head">
+          <button className="hot-quick-tog" onClick={() => setQuickOpen(!quickOpen)} title={quickOpen ? '收起快捷栏' : '展开快捷栏'}>
+            {quickOpen ? '▾' : '▸'} 快捷栏{quick.length > 0 && <small>{quick.length}</small>}
+          </button>
+          <span className="hot-targets">
+            {targets.length
+              ? <>目标 {targets.map((t) => (
+                <button key={t} className="tag" onClick={() => combat.toggleTarget(t)} title="不再以它为目标">
+                  {combat.isHidden(t) ? '看不见的东西' : name(t)} ✕
+                </button>
+              ))}</>
+              : <span className="faint">没选目标：点攻击、法术时再在地图上点</span>}
+          </span>
           <span style={{ flex: 1 }} />
           {at != null && <span className="tiny cast-at">按 {at} 环放 <button className="tag-x" onClick={() => setCastAt(null)} title="回到默认（最低环）">✕</button></span>}
-          {cur?.k === 'weapon' && <label className="tiny faint"><input type="checkbox" checked={asReaction} onChange={(e) => setAsReaction(e.target.checked)} /> 用反应攻击</label>}
         </div>
-        <div className="hot-grid">
-          {!cur && <span className="faint small">没有可用的动作。</span>}
-          {cur?.list.map((it) => {
-            const avail = it.slot ? freeSlots(s, id, it.slot.min, it.slot.max) : [];
-            const ok = fits(it);
-            return (
-              <span key={it.ref} className="hot-act-wrap">
-                <button
-                  className={'hot-act' + (it.ok ? '' : ' no') + (it.passive ? ' passive' : '') + (ok ? '' : ' off')}
-                  onClick={() => click(it)} disabled={(!mine && !it.passive) || !ok}
-                  title={it.term ? undefined : [it.sub, it.why].filter(Boolean).join('\n')}
-                >
-                  <CostIcon kind={costKind(it, asReaction)} />
-                  {it.term ? <Term {...it.term} inButton>{it.name}</Term> : it.name}
-                  {it.slot && <small>{at != null && ok ? `${at}环` : avail.length ? `${avail[0]}环` : '无位'}</small>}
-                  {it.group === '物品' && <small>×{(v.resources['物品:' + it.name] ?? 0) - (c.live.resourcesUsed['物品:' + it.name] ?? 0)}</small>}
-                </button>
-              </span>
-            );
-          })}
+        {quickOpen && (
+          <div className="hot-quick">
+            {quick.length
+              ? quick.slice(0, 9).map((e, n) => actBtn(e, n))
+              : <span className="faint small">在下面任何一个按钮上点右键，就钉到这里；数字键 1～9 直接用。</span>}
+          </div>
+        )}
+        <div className="hot-cols">
+          <div className={'hot-col' + (colUsed.action ? ' used' : '')}>
+            <h4><CostIcon kind="action" />动作<span>{econState('action')}</span></h4>
+            <div className="hot-col-list">
+              {mainActs.map((e) => actBtn(e))}
+              {!mainActs.length && <span className="faint small">没有要花动作的攻击、法术或特性。</span>}
+            </div>
+            {general.length > 0 && (
+              <details className="hot-more">
+                <summary>通用动作（{general.map((e) => e.it.name).slice(0, 3).join('、')}…）</summary>
+                <div className="hot-col-list">{general.map((e) => actBtn(e))}</div>
+              </details>
+            )}
+          </div>
+          <div className={'hot-col' + (colUsed.bonus ? ' used' : '')}>
+            <h4><CostIcon kind="bonus" />附赠<span>{econState('bonus')}</span></h4>
+            <div className="hot-col-list">
+              {inCol('bonus').map((e) => actBtn(e))}
+              {!inCol('bonus').length && <span className="faint small">没有附赠动作。</span>}
+            </div>
+          </div>
+          <div className="hot-col">
+            <h4><CostIcon kind="reaction" />反应 · 其他<span title="反应、免费动作、要花好几轮的">{inCombat ? `反应${econ.reaction > 0 ? '可用' : '已用'}` : ''}</span></h4>
+            <div className="hot-col-list">
+              {otherActs.map((e) => actBtn(e))}
+              {!otherActs.length && <span className="faint small">没有。</span>}
+            </div>
+            {timed.length > 0 && (
+              <details className="hot-more">
+                <summary>时机到了会问（{timed.length}）</summary>
+                <div className="hot-col-list">{timed.map((e) => actBtn(e))}</div>
+              </details>
+            )}
+          </div>
         </div>
       </div>}
 
       <div className="hot-end">
         {turnButton}
         <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-          <button className={'btn sm' + (quickRoll ? ' on' : '')} style={{ flex: 1 }} disabled={!mine} onClick={() => setQuickRoll(!quickRoll)} title={isPc ? '快速选择六围检定、豁免或技能检定' : '快速选择六围检定或豁免'}>快速掷骰</button>
+          <button className={'btn sm' + (quickRoll ? ' on' : '')} style={{ flex: 1 }} disabled={!mine} onClick={() => setQuickRoll(!quickRoll)} title={isPc ? '快速选择六围检定、豁免或技能检定' : '快速选择六围检定或豁免'}>掷骰</button>
           <button className={'btn sm' + (manage ? ' on' : '')} style={{ flex: 1 }} onClick={() => setManage(!manage)} title="生命骰、法术位、次数；时机能力要不要问">资源</button>
           <button className="btn sm" style={{ flex: 1 }} onClick={onDetail} title="效应、手动调整、资源明细、检定">详情</button>
         </div>
