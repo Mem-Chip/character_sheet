@@ -554,57 +554,80 @@ export function createRules(): Pipeline {
   R.add('spellcasting', (ctx) => {
     const c = ctx.char;
     const res = c._resolved || {};
-    const casters = (res.classes || []).filter((k: Json) => k.cls.casterProgression);
+    // 施法来源：职业本身（法师、圣武士…）或子职（奥法骑士、诡术师：职业没有施法，子职带 1/3 施法）
+    const casters: Json[] = [];
+    for (const k of res.classes || []) {
+      const src = k.cls.casterProgression ? k.cls : k.subclass?.casterProgression && k.level >= 3 ? k.subclass : null;
+      if (!src) continue;
+      // 子职施法用的法术列表写在 additionalSpells.expanded 里（「class=法师」），没写就当法师
+      let list = k.cls.name;
+      if (src !== k.cls) {
+        const m = JSON.stringify(src.additionalSpells || []).match(/class=([^|"]+)/);
+        list = m ? m[1] : '法师';
+      }
+      casters.push({ k, src, prog: src.casterProgression, ability: src.spellcastingAbility, list });
+    }
     const sc: Json = { casters: [], slots: null, pact: null, cantripsKnown: 0, preparedMax: 0, ability: null, dc: null, atk: null, byLevel: {} };
     // 法术位：2024 多职业规则（半施法向上取整）
     let casterLevels = 0;
     const roundNote: string[] = [];
-    for (const k of casters) {
-      const fam = CASTER_FAMILY(k.cls.casterProgression);
-      if (!fam || fam === 'pact') continue;
-      const raw = k.level * CASTER_CONTRIB[fam];
+    const slotCasters = casters.filter((c) => { const f = CASTER_FAMILY(c.prog); return f && f !== 'pact'; });
+    for (const c of slotCasters) {
+      const fam = CASTER_FAMILY(c.prog)!;
+      const raw = c.k.level * CASTER_CONTRIB[fam];
       const contrib = fam === 'half' ? Math.ceil(raw) : Math.floor(raw);
       casterLevels += contrib;
-      roundNote.push(`${k.cls.name} ${k.level}×${CASTER_CONTRIB[fam]}${fam === 'half' ? '(向上)' : ''}=${contrib}`);
+      roundNote.push(`${c.src === c.k.cls ? c.k.cls.name : c.k.subclassName} ${c.k.level}×${CASTER_CONTRIB[fam] === 1 / 3 ? '1/3' : CASTER_CONTRIB[fam]}${fam === 'half' ? '(向上)' : ''}=${contrib}`);
     }
-    if (casterLevels > 0) {
+    // 只有一个三分之一施法者时，法术位按它自己的表（奥法骑士 7 级是 4/2，套多职业表只有 3）
+    const ownRows = slotCasters.length === 1 && CASTER_FAMILY(slotCasters[0].prog) === 'third'
+      ? [...(slotCasters[0].src.subclassTableGroups || []), ...(slotCasters[0].src.classTableGroups || [])].find((g: Json) => g.rowsSpellProgression)?.rowsSpellProgression
+      : null;
+    if (ownRows) {
+      const row = (ownRows[clamp(slotCasters[0].k.level - 1, 0, ownRows.length - 1)] || []) as number[];
+      if (row.some((v) => v > 0)) {
+        sc.slots = Array.from({ length: 9 }, (_, i) => row[i] || 0);
+        sc.slotNote = `${slotCasters[0].k.subclassName || slotCasters[0].k.cls.name} ${slotCasters[0].k.level} 级施法表`;
+      }
+    } else if (casterLevels > 0) {
       sc.slots = SLOT_TABLE[clamp(Math.floor(casterLevels), 0, 20)];
-      sc.casterLevels = casterLevels;
       sc.slotNote = roundNote.join('，') + ` → 施法者等级 ${casterLevels}`;
     }
-    const pact = casters.find((k: Json) => CASTER_FAMILY(k.cls.casterProgression) === 'pact');
+    if (casterLevels > 0) sc.casterLevels = casterLevels;
+    const pact = casters.find((c) => CASTER_FAMILY(c.prog) === 'pact');
     if (pact) {
-      const row = PACT_TABLE[clamp(pact.level - 1, 0, 19)];
-      sc.pact = { count: row[0], level: row[1], cls: pact.cls.name };
+      const row = PACT_TABLE[clamp(pact.k.level - 1, 0, 19)];
+      sc.pact = { count: row[0], level: row[1], cls: pact.k.cls.name };
     }
-    // 职业等级表里的已知戏法 / 准备法术
-    const tableVal = (cls: Json, labels: string[]) => {
-      for (const g of cls.classTableGroups || []) {
+    // 已知戏法 / 准备法术：优先用数据里的进度数组，没有再从等级表的列里找。都按「这个职业的等级」取行
+    const tableVal = (src: Json, level: number, labels: string[]) => {
+      for (const g of [...(src.classTableGroups || []), ...(src.subclassTableGroups || [])]) {
         const idx = (g.colLabels || []).map((l: unknown, i: number) => ({ l: String(l), i }))
           .filter(({ l }: { l: string }) => labels.some((x) => l.includes(x))).map(({ i }: { i: number }) => i);
         const rows = g.rows || g.rowsSpellProgression;
-        if (idx.length && rows) return idx.map((i: number) => rows[clamp(ctx.out.level - 1, 0, rows.length - 1)]?.[i]);
+        if (idx.length && rows) return idx.map((i: number) => rows[clamp(level - 1, 0, rows.length - 1)]?.[i]);
       }
       return null;
     };
-    for (const k of casters) {
-      const cantrips = tableVal(k.cls, ['戏法']);
-      const prepared = tableVal(k.cls, ['准备法术', '已知法术']);
+    const prog = (arr: unknown, level: number) => (Array.isArray(arr) && arr.length ? arr[clamp(level - 1, 0, arr.length - 1)] : undefined);
+    for (const c of casters) {
+      const { k, src } = c;
       const val = (a: Json) => (Array.isArray(a) ? a.find((x: Json) => typeof x === 'number' || (x && x.type === 'bonus')) : a);
       const num = (x: Json) => (typeof x === 'number' ? x : x && x.type === 'bonus' ? x.value : null);
-      const cv = num(val(cantrips));
-      const pv = num(val(prepared));
+      const cv = num(prog(src.cantripProgression, k.level) ?? val(tableVal(src, k.level, ['戏法'])));
+      const pv = num(prog(src.preparedSpellsProgression, k.level) ?? prog(src.spellsKnownProgression, k.level)
+        ?? val(tableVal(src, k.level, ['准备法术', '法术准备', '已知法术'])));
       if (cv != null) sc.cantripsKnown += cv;
       if (pv != null) sc.preparedMax += pv;
-      sc.casters.push({ name: k.cls.name, level: k.level, prog: k.cls.casterProgression, ability: k.cls.spellcastingAbility, subclass: k.subclassName, cantrips: cv, prepared: pv });
+      sc.casters.push({ name: k.cls.name, level: k.level, prog: c.prog, ability: c.ability, subclass: k.subclassName, list: c.list, cantrips: cv, prepared: pv });
     }
-    const abilSet = [...new Set(casters.map((k: Json) => k.cls.spellcastingAbility).filter(Boolean))] as string[];
+    const abilSet = [...new Set(casters.map((c) => c.ability).filter(Boolean))] as string[];
     if (abilSet.length) {
       sc.ability = abilSet[0];
       sc.allAbilities = abilSet;
       sc.dc = 8 + ctx.out.pb + (ctx.out['mod:' + sc.ability] || 0);
       sc.atk = ctx.out.pb + (ctx.out['mod:' + sc.ability] || 0) + ctx.sumEffects('spellAtkBonus');
-      const dcBonus = ctx.pluck('spellDcBonus').filter((e) => !e.list || e.list === sc.abilityCls || casters.some((k: Json) => k.cls.name === e.list));
+      const dcBonus = ctx.pluck('spellDcBonus').filter((e) => !e.list || e.list === sc.abilityCls || casters.some((c) => c.k.cls.name === e.list || c.list === e.list));
       const dcSum = dcBonus.reduce((a, e) => a + (e.bonus || 0), 0);
       if (dcSum) {
         sc.dc += dcSum;

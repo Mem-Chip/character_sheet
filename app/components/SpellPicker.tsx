@@ -41,8 +41,9 @@ export function SpellPicker({ engine, id, char, sheet, activeBookId, onClose }: 
   // 当前能施展的最高环
   const maxSlot = Math.max(0, ...(sc.slots || []).map((v: number, i: number) => (v ? i + 1 : 0)), sc.pact?.level ?? 0);
   const list: Json[] = useMemo(() => {
-    return classSpells(engine.env, caster.name, { maxLevel: Math.max(maxSlot, 0) });
-  }, [engine.env, caster.name, maxSlot]);
+    // 奥法骑士、诡术师从法师列表里选（caster.list），其他职业就是本职业的列表
+    return classSpells(engine.env, caster.list || caster.name, { maxLevel: Math.max(maxSlot, 0) });
+  }, [engine.env, caster.list, caster.name, maxSlot]);
 
   // 当前激活的法术书
   const books = getSpellbooks(char);
