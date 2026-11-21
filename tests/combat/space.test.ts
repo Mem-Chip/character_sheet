@@ -3,6 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { RuleBook, Session, createEncounter, makeCombatant, makeView, scriptedDice, type Positions, type RuleFile } from '../../src/combat';
 import { FILES, done, evs, fighter, goblin, last, pending, wizard, type Who } from './helpers';
 
+import type { DispatchResult } from '../../src/combat';
+/** 借机攻击会问用哪件武器（武器 + 徒手打击）：答长剑 */
+const withSword = (s: { decide: (v: unknown) => DispatchResult }, r: DispatchResult): DispatchResult =>
+  r.status === 'pending' && r.decision.prompt.includes('用哪件武器') ? s.decide([r.decision.options.find((o) => o.label === '长剑')!.id]) : r;
+
+
 const TEST: RuleFile = {
   entries: {
     'T:spell:震波': {
@@ -49,11 +55,11 @@ describe('借机攻击', () => {
     done(s.dispatch({ type: 'startCombat', order: ['g', 'f'] }));
     const d = pending(s.dispatch({ type: 'move', id: 'g', ft: 10, path: path([1, 0], [2, 0], [3, 0]) }));
     expect(d.to).toBe('f');
-    // 借机攻击是规则数据里的反应：和别的「离开触及范围时」能力在同一个决定里问；只有一件近战武器就不再问用哪件
+    // 借机攻击是规则数据里的反应：和别的「离开触及范围时」能力在同一个决定里问；再问用哪件武器（长剑 / 徒手打击）
     expect(d.prompt).toContain('离开了');
     expect(d.options.map((o) => o.label)).toContain('战士：借机攻击');
     dice.push(15, 4);
-    done(s.decide([d.options.find((o) => o.label === '战士：借机攻击')!.id]));
+    done(withSword(s, s.decide([d.options.find((o) => o.label === '战士：借机攻击')!.id])));
     expect(hp(s, 'g')).toBe(30 - 7);
     expect(s.state.combatants.f.economy.reaction).toBe(0);
     expect(last(s, 'moved').to).toEqual({ x: 3, y: 0 });
@@ -64,7 +70,7 @@ describe('借机攻击', () => {
     done(a.s.dispatch({ type: 'startCombat', order: ['g', 'f'] }));
     const d = pending(a.s.dispatch({ type: 'move', id: 'g', ft: 10, path: path([1, 0], [2, 0], [3, 0]) }));
     a.dice.push(15, 4);
-    done(a.s.decide([d.options.find((o) => o.label === '战士：借机攻击')!.id]));
+    done(withSword(a.s, a.s.decide([d.options.find((o) => o.label === '战士：借机攻击')!.id])));
     expect(hp(a.s, 'g')).toBe(0);
     expect(evs(a.s, 'moved')).toHaveLength(0);
 

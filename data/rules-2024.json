@@ -12,6 +12,7 @@
     "initiative": "individual",
     "rest": { "short": 60, "long": 480 },
     "opportunityAttack": "XPHB:action:借机攻击#opportunityAttack",
+    "unarmedStrike": "XPHB:action:徒手打击#use",
     "downed": "XPHB:condition:昏迷",
     "exhaustion": "XPHB:condition:力竭"
   },
@@ -312,6 +313,22 @@
         ]
       }]
     },
+    "XPHB:action:徒手打击": {
+      "name": "徒手打击",
+      "tags": ["basic"],
+      "text": "用拳打、脚踢、头槌之类的方式进行近战攻击：攻击检定加力量调整值和熟练加值，命中造成 1 + 力量调整值的钝击伤害。（擒抱、推撞是徒手打击的另外两种用法，单独列出。武僧用自己的「武艺」徒手打击。）",
+      "actions": [{
+        "id": "use", "name": "徒手打击", "activation": "none",
+        "cost": [{ "economy": "attack" }],
+        "targeting": { "type": "creature", "count": 1, "range": "reach" },
+        "tags": ["weapon"],
+        "root": [{
+          "kind": "attack", "bonus": "self.pb + self.mod.str",
+          "attack": { "melee": true, "unarmed": true, "ability": "str", "damageType": "钝击", "item": "徒手打击" },
+          "onHit": [{ "kind": "damage", "dice": "1 + self.mod.str", "type": "钝击" }]
+        }]
+      }]
+    },
     "XPHB:action:擒抱": {
       "name": "擒抱",
       "tags": ["basic"],
@@ -375,7 +392,7 @@
         "id": "opportunityAttack", "name": "借机攻击", "activation": "reaction",
         "trigger": { "on": "leftReach", "role": "target", "aim": "actor", "when": "event.provokes" },
         "root": [
-          { "kind": "choose", "prompt": "用哪件武器借机攻击？", "var": "weapon", "pool": { "from": "attacks", "melee": true } },
+          { "kind": "choose", "prompt": "用哪件武器借机攻击？", "var": "weapon", "pool": { "from": "attacks", "melee": true, "unarmed": true } },
           { "kind": "castFrom", "fromVar": "weapon", "to": "target", "cost": [] }
         ]
       }]

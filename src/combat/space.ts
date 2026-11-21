@@ -6,7 +6,7 @@
  */
 import { activeTemplates, effectiveView, effectsOf, endEffect, entryOf } from './effects';
 import { currentAction, spellMetaOf, type ActionInstance } from './instance';
-import { runNodes, collectDamageDefs } from './exec';
+import { runNodes, collectDamageDefs, unarmedRef } from './exec';
 import { nameOf } from './scope';
 import { fireWindow } from './triggers';
 import type { Positions, Tx } from './tx';
@@ -101,10 +101,13 @@ export function lineCells(a: Cell, b: Cell): Cell[] {
 
 /* ------------------------------ 借机攻击 ------------------------------ */
 
-/** 近战触及（尺）：有触及词条的武器 10 尺，否则 5 尺；没有近战攻击 = null */
+/**
+ * 近战触及（尺）：有触及词条的武器 10 尺，否则 5 尺。
+ * 没有近战武器的也能徒手打击（规则书登记了 core.unarmedStrike 时）= 5 尺；都没有 = null
+ */
 export function reachOf(tx: Tx, id: Id): number | null {
   const melee = effectiveView(tx, id).attacks.filter((a) => a.melee);
-  if (!melee.length) return null;
+  if (!melee.length) return unarmedRef(tx, id) ? 5 : null;
   return melee.some((a) => a.reach) ? 10 : 5;
 }
 

@@ -439,6 +439,8 @@ export type Node =
         from: 'ownSpells' | 'ownCantrips' | 'spells' | 'attacks'; maxLevel?: ExprSrc; minLevel?: ExprSrc;
         /** attacks：只要近战 / 远程的 */
         melee?: boolean; ranged?: boolean;
+        /** attacks：再加一项「徒手打击」（自己带的，如武僧武艺；没有就用规则书 core.unarmedStrike）。借机攻击用 */
+        unarmed?: boolean;
         castTime?: 'action' | 'bonus' | 'reaction'; singleTarget?: boolean;
         /** 只要某个学派的（中文名：预言、塑能…） / 只要在某个职业法术列表里的 */
         school?: string; list?: string;

@@ -615,9 +615,12 @@ type Pool = NonNullable<Extract<Node, { kind: 'choose' }>['pool']>;
  */
 function poolOptions(tx: Tx, ctx: ExecCtx, pool: Pool): Array<{ label: string; value: string }> {
   if (pool.from === 'attacks') {
-    return effectiveView(tx, ctx.self).attacks
+    const out = effectiveView(tx, ctx.self).attacks
       .filter((a) => (pool.melee === undefined || a.melee === pool.melee) && (pool.ranged === undefined || a.ranged === pool.ranged))
       .map((a) => ({ label: a.name, value: `weapon:${a.id}` }));
+    const un = pool.unarmed ? unarmedRef(tx, ctx.self) : null;
+    if (un) out.push({ label: '徒手打击', value: un });
+    return out;
   }
   const keys = pool.from === 'spells' ? [...tx.rules.keys()] : effectiveView(tx, ctx.self).sources ?? [];
   return spellPoolOptions(tx, ctx, pool, keys);
@@ -1280,6 +1283,23 @@ export function weaponAction(row: AttackRow): Action {
     }],
     tags: ['weapon'],
   };
+}
+
+/** 动作本身是不是一次徒手打击（根上有 attack.unarmed 的攻击节点） */
+const isUnarmedAction = (a: Action) => (a.root ?? []).some((n) => n.kind === 'attack' && !!n.attack?.unarmed);
+
+/**
+ * 这个人的徒手打击动作（`键#动作 id`，交给 castFrom 跑）：自己能力里带的优先（武僧「武艺」用武艺骰），
+ * 没有就用规则书登记的通用那条（core.unarmedStrike）。规则书没登记 = null。
+ */
+export function unarmedRef(tx: Tx, actor: Id): string | null {
+  const v = effectiveView(tx, actor);
+  for (const key of v.sources ?? []) {
+    const a = entryOf(tx, actor, key)?.actions?.find((x) => !x.trigger && x.activation === 'none' && isUnarmedAction(x));
+    if (a) return `${key}#${a.id}`;
+  }
+  const ref = tx.rules.coreAll().unarmedStrike;
+  return typeof ref === 'string' && ref ? ref : null;
 }
 
 export function findAction(tx: Tx, actor: Id, ref: string): { key: string; action: Action } {

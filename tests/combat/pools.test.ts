@@ -4,6 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { RuleBook, Session, createEncounter, makeCombatant, makeView, scriptedDice, type Positions, type RuleFile } from '../../src/combat';
 import { FILES, done, evs, fighter, goblin, pending, wizard, type Who } from './helpers';
 
+import type { DispatchResult } from '../../src/combat';
+/** 借机攻击会问用哪件武器（武器 + 徒手打击）：答长剑 */
+const withSword = (s: { decide: (v: unknown) => DispatchResult }, r: DispatchResult): DispatchResult =>
+  r.status === 'pending' && r.decision.prompt.includes('用哪件武器') ? s.decide([r.decision.options.find((o) => o.label === '长剑')!.id]) : r;
+
+
 const OA = 'XPHB:action:借机攻击';
 
 const TEST = {
@@ -98,7 +104,7 @@ describe('借机攻击是规则数据', () => {
     done(s.dispatch({ type: 'startCombat', order: ['g', 'f'] }));
     const d = pending(s.dispatch({ type: 'move', id: 'g', ft: 10, path: path([1, 0], [2, 0], [3, 0]) }));
     dice.push(15, 4);
-    done(s.decide(pick(d, '战士：借机攻击')));
+    done(withSword(s, s.decide(pick(d, '战士：借机攻击'))));
     expect(hp('g')).toBe(30 - 7 - 1);
   });
 
@@ -118,7 +124,7 @@ describe('借机攻击是规则数据', () => {
     const d = pending(s.dispatch({ type: 'move', id: 'g', ft: 10, path: path([1, 0], [2, 0], [3, 0]) }));
     expect(d.options.map((o) => o.label)).toEqual(['战士：守护']);
     dice.push(15, 4);
-    done(s.decide(pick(d, '战士：守护')));
+    done(withSword(s, s.decide(pick(d, '战士：守护'))));
     expect(hp('g')).toBe(30 - 7 - 1);
     expect(s.state.combatants.f.economy.reaction).toBe(0);
   });
