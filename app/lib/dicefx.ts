@@ -145,8 +145,13 @@ export function useDiceHold(): DiceHold {
   return useSyncExternalStore((l) => { holdSubs.add(l); return () => holdSubs.delete(l); }, () => hold);
 }
 type HoldKey = { tx: number } | { chat: string };
-/** 挂上一次等待，返回放开的函数（只放一次；最多等 15 秒，排队太久或动画卡住也不至于一直藏着） */
-function holdOn(k: HoldKey): () => void {
+/**
+ * 挂上一次等待，返回放开的函数（只放一次）和「轮到它播了」的函数。
+ * 保险：轮到它之后最多再等 15 秒（动画卡住也不至于一直藏着）；还在排队时最多等 2 分钟（加载卡住）。
+ * ⚠️ 15 秒不能从排队时算起：一笔里掷好几次骰（攻击 + 伤害、多次攻击）时，后面那次还没播就超时了，
+ *   日志会在最后一次骰子刚扔出去时就出结果。
+ */
+function holdOn(k: HoldKey): { release: () => void; started: () => void } {
   if ('tx' in k) holdTx.set(k.tx, (holdTx.get(k.tx) ?? 0) + 1);
   else holdChat.add(k.chat);
   holdChanged();
@@ -159,8 +164,9 @@ function holdOn(k: HoldKey): () => void {
     else holdChat.delete(k.chat);
     holdChanged();
   };
-  const timer = setTimeout(release, 15_000);
-  return release;
+  let timer = setTimeout(release, 120_000);
+  const started = () => { if (done) return; clearTimeout(timer); timer = setTimeout(release, 15_000); };
+  return { release, started };
 }
 /** 换了遭遇：之前的等待都不算了 */
 function clearHold(): void {
@@ -174,8 +180,9 @@ let chain: Promise<void> = Promise.resolve();
 /** 排队播；轮到这一次时换上它的提示条，播完收起。hold：日志里哪一笔要等它停稳 */
 function play(req: RollRequest, physics?: DicePhysics, cap?: { title: string; result?: string; detail?: string }, holdKey?: HoldKey): Promise<void> {
   if (!req.dice.length) return Promise.resolve();
-  const release = holdKey ? holdOn(holdKey) : () => {};
+  const { release, started } = holdKey ? holdOn(holdKey) : { release: () => {}, started: () => {} };
   const job = chain.then(async () => {
+    started();
     const c: DiceCaption | null = cap ? { id: ++capSeq, ...cap, settled: false } : null;
     setCaption(c);
     const onSettle = () => { release(); if (c && caption?.id === c.id) setCaption({ ...c, settled: true }); };

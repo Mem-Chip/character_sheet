@@ -6,7 +6,7 @@
  *   人物框「展开详情」= 贴左边整个高度的角色详情（工具条让开）；参与者列表是从左边拉出来的抽屉；
  *   人物框、行动栏的高宽可以拖边改（存在浏览器里）；要做的决定是贴在行动栏上面的卡片，不挡地图。
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { combat, initCombat, replayedView, useCombat } from '../lib/combat';
 import type { Engine } from '../lib/engine';
 import { Actor } from './combat/Actor';
@@ -107,8 +107,9 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
     const cur = st.order[st.turnIndex];
     if (cur && combat.canControl(cur) && !combat.isHidden(cur)) combat.select(cur);
   }, [turnKey]);
-  // 3D 掷骰动画：新掷出来的骰子（引擎掷的、指令框 /r）播一下
-  useEffect(() => {
+  // 3D 掷骰动画：新掷出来的骰子（引擎掷的、指令框 /r）播一下。
+  // 用 layout effect：画面绘制之前就把「日志等骰子」挂上，不然新的一笔会先在日志里闪一下结果（战役遭遇里明显）
+  useLayoutEffect(() => {
     const ss = ui.session;
     const r = ui.remote;
     // 战役遭遇：服务器的状态到了再扫（不然先记下的是空的历史，状态一到就把旧骰子全播一遍）
