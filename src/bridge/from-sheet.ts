@@ -224,6 +224,7 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
       mastery: masteries.has(row.name) ? (row.mastery?.[0] ?? null) : null,
       range,
       long,
+      held: row.held !== false,
     };
   });
 

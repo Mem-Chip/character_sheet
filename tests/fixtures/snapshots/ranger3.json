@@ -211,12 +211,37 @@
    {
     "abil": "dex",
     "atk": 5,
+    "dmg": "1d6",
+    "dmg2": null,
+    "dmgText": "1d6 +3 穿刺",
+    "dmgType": "穿刺",
+    "ent": "短剑|XPHB",
+    "finesse": true,
+    "held": true,
+    "mastery": [
+     "侵扰"
+    ],
+    "name": "短剑",
+    "note": "",
+    "prof": true,
+    "props": [
+     "灵巧",
+     "轻型"
+    ],
+    "range": null,
+    "ranged": false,
+    "twoHanded": false
+   },
+   {
+    "abil": "dex",
+    "atk": 5,
     "dmg": "1d8",
     "dmg2": null,
     "dmgText": "1d8 +3 穿刺",
     "dmgType": "穿刺",
     "ent": "长弓|XPHB",
     "finesse": false,
+    "held": false,
     "mastery": [
      "缓速"
     ],
@@ -231,29 +256,6 @@
     "range": "150/600",
     "ranged": true,
     "twoHanded": true
-   },
-   {
-    "abil": "dex",
-    "atk": 5,
-    "dmg": "1d6",
-    "dmg2": null,
-    "dmgText": "1d6 +3 穿刺",
-    "dmgType": "穿刺",
-    "ent": "短剑|XPHB",
-    "finesse": true,
-    "mastery": [
-     "侵扰"
-    ],
-    "name": "短剑",
-    "note": "",
-    "prof": true,
-    "props": [
-     "灵巧",
-     "轻型"
-    ],
-    "range": null,
-    "ranged": false,
-    "twoHanded": false
    }
   ],
   "base:cha": 8,

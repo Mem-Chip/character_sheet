@@ -10,6 +10,7 @@ import type { SheetEnv } from './env';
 import type { Json } from './store';
 import { totalLevel } from './abilities';
 import { decisionOwner, staleFeatDecisions } from '../keys';
+import { assignSlots } from './slots';
 
 /** 角色数据（与原项目 Character.blank() 同形；`_` 开头的是计算时挂上去的派生物，不存盘） */
 export type CharData = Record<string, any>;
@@ -203,6 +204,11 @@ export async function resolveCharacter(env: SheetEnv, char: CharData): Promise<J
     }
     return { ...(typeof eq === 'string' ? { name: n, qty: 1, equipped: true } : eq), name: n, _ent: ent };
   });
+  // 装备槽：有槽 = 装备中。老卡只写了 equipped 的按种类自动放，放不下的（第三把武器、第二件护甲）算在背包里
+  {
+    const slots = assignSlots(res.equipment, char.customSlots);
+    res.equipment.forEach((e: Json, i: number) => { e.slot = slots[i]; e.equipped = !!slots[i]; });
+  }
   res.props = env.store.props || {};
 
   res.languagesGranted = [];

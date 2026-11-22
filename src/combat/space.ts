@@ -102,11 +102,12 @@ export function lineCells(a: Cell, b: Cell): Cell[] {
 /* ------------------------------ 借机攻击 ------------------------------ */
 
 /**
- * 近战触及（尺）：有触及词条的武器 10 尺，否则 5 尺。
+ * 近战触及（尺）：手上拿着有触及词条的武器 10 尺，否则 5 尺。
  * 没有近战武器的也能徒手打击（规则书登记了 core.unarmedStrike 时）= 5 尺；都没有 = null
  */
 export function reachOf(tx: Tx, id: Id): number | null {
-  const melee = effectiveView(tx, id).attacks.filter((a) => a.melee);
+  // 背包里的武器来不及拔：只看拿在手上的
+  const melee = effectiveView(tx, id).attacks.filter((a) => a.melee && a.held !== false);
   if (!melee.length) return unarmedRef(tx, id) ? 5 : null;
   return melee.some((a) => a.reach) ? 10 : 5;
 }

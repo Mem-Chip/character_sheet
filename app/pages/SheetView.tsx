@@ -196,7 +196,8 @@ function Attacks({ sheet }: Props) {
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>
-                <td className="serif"><Term kind="item" name={r.name}>{r.name}</Term>{!r.prof && <span className="warnline tiny"> 未熟练</span>}</td>
+                <td className="serif"><Term kind="item" name={r.name}>{r.name}</Term>{!r.prof && <span className="warnline tiny"> 未熟练</span>}
+                  {r.held === false && <span className="faint tiny" title="在背包里：攻击时可以顺手拔出来，但借机攻击来不及拔"> 背包</span>}</td>
                 <td className="r num serif">{sgn(r.atk)}</td>
                 <td className="num">{r.dmgText}{r.dmg2 && <span className="faint tiny"> / 双手 {r.dmg2}</span>}</td>
                 <td>{(sheet.masteries || []).includes(r.name) && r.mastery?.[0] ? <Tag tone="accent"><Term kind="itemMastery" name={r.mastery[0]}>{r.mastery[0]}</Term></Tag> : <span className="faint">—</span>}</td>
@@ -205,7 +206,7 @@ function Attacks({ sheet }: Props) {
             ))}
           </tbody>
         </table>
-      ) : <div className="empty">没有装备武器。去「物品」页加。</div>}
+      ) : <div className="empty">没有武器。去「物品」页加。</div>}
     </Panel>
   );
 }

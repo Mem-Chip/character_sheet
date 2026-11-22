@@ -1108,6 +1108,14 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .items-table td.nowrap { white-space: nowrap; }
 .items-table td.nowrap > * { margin-left: 4px; }
 .items-meta { padding: 0 4px; font-size: 13px; }
+/* 装备槽：每个槽一格，写着放了什么 */
+.slot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.slot-cell { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 8px; border: 1px dashed var(--line-2); border-radius: 6px; font-size: 13px; }
+.slot-cell.on { border-style: solid; border-color: var(--accent-line); background: var(--accent-bg); }
+.slot-cell .slot-name { flex: none; color: var(--ink-2); font-size: 12px; }
+.slot-cell .slot-item { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot-cell.add { grid-column: span 2; border: none; padding: 0; }
+.slot-cell.add input { flex: 1; min-width: 0; }
 
 /* 人物卡顶栏立绘与先攻栏 / 参与者列表 / 地图棋子头像 */
 .hero-id-wrap { display: flex; align-items: center; gap: 16px; min-width: 0; }

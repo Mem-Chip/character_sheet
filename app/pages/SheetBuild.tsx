@@ -325,7 +325,7 @@ function Equipment({ engine, id, char, sheet }: Props) {
                   {idx > 0 && '、'}
                   <Term kind="item" name={e.name}>{e.name}</Term>
                   {(e.qty ?? 1) > 1 ? ` ×${e.qty}` : ''}
-                  {e.equipped ? '（装备中）' : ''}
+                  {char._resolved?.equipment?.[idx]?.slot ? `（${char._resolved.equipment[idx].slot}）` : ''}
                 </span>
               ))
             : <span className="faint">还没有物品。点右上角一键导入起始装备，或在「物品」页添加。</span>}

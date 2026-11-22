@@ -439,6 +439,8 @@ export type Node =
         from: 'ownSpells' | 'ownCantrips' | 'spells' | 'attacks'; maxLevel?: ExprSrc; minLevel?: ExprSrc;
         /** attacks：只要近战 / 远程的 */
         melee?: boolean; ranged?: boolean;
+        /** attacks：只要拿在手上的（AttackRow.held 不是 false；借机攻击来不及拔武器） */
+        held?: boolean;
         /** attacks：再加一项「徒手打击」（自己带的，如武僧武艺；没有就用规则书 core.unarmedStrike）。借机攻击用 */
         unarmed?: boolean;
         castTime?: 'action' | 'bonus' | 'reaction'; singleTarget?: boolean;
@@ -592,6 +594,11 @@ export interface AttackRow {
   long?: number;
   /** 命中时另外的伤害（怪物的「外加 5 (2d4) 火焰伤害」） */
   extra?: Array<{ dice: string; type: string }>;
+  /**
+   * 拿在手上（人物卡装备槽：右手 / 左手 / 双手）。false = 在背包里：攻击动作里可以顺手拔出来打（2024 规则），
+   * 但借机攻击这种反应来不及拔，触及范围也不算它。没写（怪物、测试）= 在手上
+   */
+  held?: boolean;
 }
 
 /** 静态数值快照（PC 来自人物卡管线，怪物来自数据卡，测试里手搓） */

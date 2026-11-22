@@ -7,6 +7,7 @@
  * 卡面文字（acNote / hpNotes …）与原项目逐字一致 —— 对比测试会比这些字符串。
  */
 import { ABILS, ABIL_CN, CASTER_CONTRIB, CASTER_FAMILY, DMG_CN, SKILLS, clamp, modOf, parseDiceText, sgn } from './constants';
+import { inHand } from './slots';
 import { resolveNum, totalLevel } from './abilities';
 import type { SheetEnv } from './env';
 import type { Json } from './store';
@@ -518,7 +519,10 @@ export function createRules(): Pipeline {
       return false;
     };
     const rows: Json[] = [];
-    for (const eq of (ctx.char._resolved?.equipment || []).filter((e: Json) => e.equipped)) {
+    // 身上所有武器都列出来（2024：攻击时可以顺手拔一把），held = 拿在手上（装备槽：右手 / 左手 / 双手），借机攻击只能用手上的
+    const weaponsOwned = (ctx.char._resolved?.equipment || []).filter((e: Json) => e._ent?.weapon);
+    weaponsOwned.sort((a: Json, b: Json) => Number(inHand(b.slot)) - Number(inHand(a.slot)));
+    for (const eq of weaponsOwned) {
       const w = eq._ent;
       if (!w || !w.weapon) continue;
       const props: string[] = (w.property || []).map((p: unknown) => String(p).split('|')[0]);
@@ -538,7 +542,7 @@ export function createRules(): Pipeline {
       const isTwo = props.includes('2H');
       const dmgMod = ctx.out['mod:' + abil] + bonus + plus + (magicOn ? num(w.bonusWeaponDamage) : 0);
       rows.push({
-        name: w.name, ent: w, prof, abil, atk, dmg,
+        name: w.name, ent: w, prof, abil, atk, dmg, held: inHand(eq.slot),
         dmgText: `${dmg} ${dmgMod >= 0 ? '+' + dmgMod : dmgMod} ${DMG_CN[w.dmgType] || ''}`.trim(),
         dmgType: DMG_CN[w.dmgType] || w.dmgType,
         dmg2: w.dmg2 ? `${w.dmg2} ${dmgMod >= 0 ? '+' + dmgMod : dmgMod}` : null,

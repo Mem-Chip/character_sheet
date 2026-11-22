@@ -20,3 +20,4 @@ export {
   addSpellToBook, removeSpellFromBook, togglePrepareFromBook, type SpellbookItem,
 } from './spellbook';
 export { CAT_KIND, KIND_CN, SUPPORTED, hitWhere, loadSearchHits, parseIndex, resetSearchCache, searchHits, type SearchHit, type SearchOptions } from './search';
+export { DEFAULT_SLOTS, HANDS, BOTH_HANDS, WORN, LOOSE, allSlots, slotsFor, assignSlots, materializeSlots, inHand, isShield, isTwoHanded } from './slots';

@@ -144,7 +144,6 @@ export function StartingEquipmentDialog({ engine, id, char, onClose, onApplied }
               <span key={idx} className="chip">
                 <Term kind="item" name={it.name} inButton>{it.name}</Term>
                 {it.qty > 1 && <b className="tiny"> ×{it.qty}</b>}
-                {it.equipped && <small className="faint"> (装备)</small>}
               </span>
             );
           })}

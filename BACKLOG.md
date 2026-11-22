@@ -5,6 +5,12 @@
 
 ## 刚做完、待实战检验（用的时候留意，出问题记下来）
 
+- **装备槽 + 徒手打击**（`src/sheet/slots.ts`、`app/pages/SheetItems.tsx`、`tests/sheet/slots.test.ts`、`tests/combat/unarmed-oa.test.ts`）：
+  槽位：右手、左手（双手武器占两只）、头部、手部、脚部、身体、腿部、随身（不限件数），可加自定义槽（`char.customSlots`）。
+  老卡只有 `equipped` 的按种类自动放（护甲 → 身体、盾牌 → 左手、近战武器先上手），放不下的算背包；起始装备不再靠手写名单。
+  攻击栏列出**所有**武器（攻击时能顺手拔），手上的标 `held`；借机攻击和触及范围只看手上的，手上没有近战武器就用通用动作「徒手打击」（`core.unarmedStrike`）。
+  已知简化：穿戴物（头盔、靴子）按名字猜部位；武器不能放自定义槽；背包里的魔法武器没装备，同调效果不算。
+
 - **备团页（DM 面板第一、二步 + 网站分屏）**（顶栏「备团」/ 顶栏「分屏」/ 独立窗口 `?notes=1` / 战斗页「备团」抽屉，`app/App.tsx`、`app/pages/Notes.tsx`、`app/lib/notes.ts`、`app/pages/notes/`、`app/pages/Combat.tsx`、`src/notes/`、`tests/notes/`）：把本地 Markdown 文件夹导进浏览器（IndexedDB，不上传）看：
   目录树、标签页（双击置顶）、Ctrl+K 搜索、右边大纲、「只看这一节」+ ← → 翻同级、`[[双链]]` / 相对链接 / `` `路径.md` `` 都能点、悬停预览（按 Ctrl 固定成可拖动浮窗，可开多个）、
   人物 / 地点名自动链接（看文件头 `type`、`aliases`）、`> [!note]` 说明框、`[建议]` 小标签；战斗页右侧可拖宽度抽屉（目录收进下拉框，不抢地图方向键）、顶栏「分屏」左右分屏（左看人物卡 / 战斗等、右常驻备团，中间拖动 / 双击均分）、弹出成独立窗口（双屏）、资料夹绑到战役、回到页面时静默比对刷新。范本是 `claude_campaign_gemini`（它的 `方法/格式约定.md`）。
@@ -71,6 +77,10 @@
   要启动的物品（飞翼之靴、飞翼斗篷、药水…）不再算常驻速度 —— 是按原文猜的（`src/sheet/pipeline.ts` 的 `needsUse`），猜错了在那里改。
 
 ## 小的（一个 worktree 一两天能做完）
+
+- **战斗里换武器**：人物卡的装备槽决定开战时手上拿什么（`AttackRow.held`），但战斗中用背包里的武器攻击后，它不会变成「拿在手上」，
+  借机攻击也就还用不了它；也没有「收起 / 拔出武器」的操作。要做的话：攻击时顺手拔（2024：每次攻击可拔或收一把）、物品交互换武器，写回人物卡的槽位。
+  在哪：`src/combat/exec.ts`（`weaponAction`）、`src/bridge/from-sheet.ts`（`syncLiveToChar`）、`app/pages/combat/Actor.tsx`。
 
 - **战斗视图里的特殊资源**：「详情」抽屉的「资源」表能记术法点、气这类次数池，但底部动作栏里看不到，用起来不方便。待确认要怎么改（先问用户）。
   在哪：`app/pages/combat/Hotbar.tsx`、`app/lib/hotres.ts`。

@@ -39,15 +39,11 @@ export const ARTISAN_OPTIONS = [
 ];
 export const GAMING_OPTIONS = ['骰子组', '牌具', '三龙牌', '龙棋'];
 
-const EQUIPPED_ITEMS = new Set([
-  // 护甲与盾牌
-  '皮甲', '镶钉皮甲', '链甲衫', '鳞甲', '胸甲', '半身板甲', '环甲', '链甲', '板条甲', '板甲', '法袍', '盾牌',
-  // 主要武器
-  '巨斧', '手斧', '战斧', '长剑', '短剑', '大剑', '巨剑', '弯刀', '细剑', '长戟', '巨槌', '长枪', '矛', '三叉戟',
-  '战锤', '链枷', '硬头锤', '短棒', '巨棒', '短弓', '长弓', '轻弩', '重弩', '手弩', '标枪', '飞镖', '投石索', '镰刀',
-  // 服装
-  '旅行服装', '高档服装', '戏服',
-]);
+/**
+ * 起始装备一律标「想装备」：护甲、盾牌、武器、穿戴物由装备槽自动放（slots.ts：近战武器先占手），
+ * 绳子、口粮这类杂物放不进槽，自动留在背包。以前靠手写名单，漏了匕首、长棍、刺剑这些，拿不到攻击。
+ */
+const EQUIP_ON_START = true;
 
 /** 清除 5etools 标签语法：{@item 巨斧|XPHB} → 巨斧 */
 export function clean5eTags(text: string): string {
@@ -67,7 +63,7 @@ function parseOptionItems(list: Json[], className?: string, optKey?: string): { 
   for (const it of list || []) {
     if (typeof it === 'string') {
       const nm = it.split('|')[0].trim();
-      items.push({ name: nm, qty: 1, equipped: EQUIPPED_ITEMS.has(nm) });
+      items.push({ name: nm, qty: 1, equipped: EQUIP_ON_START });
       continue;
     }
     if (it.value != null) {
@@ -82,13 +78,13 @@ function parseOptionItems(list: Json[], className?: string, optKey?: string): { 
     }
     if (it.displayName) {
       const nm = String(it.displayName).trim();
-      items.push({ name: nm, qty: Number(it.quantity) || 1, equipped: EQUIPPED_ITEMS.has(nm) });
+      items.push({ name: nm, qty: Number(it.quantity) || 1, equipped: EQUIP_ON_START });
       continue;
     }
     if (it.item) {
       const nm = String(it.item).split('|')[0].trim();
       const qty = Number(it.quantity) || 1;
-      items.push({ name: nm, qty, equipped: EQUIPPED_ITEMS.has(nm) });
+      items.push({ name: nm, qty, equipped: EQUIP_ON_START });
       continue;
     }
     if (it.special === '法术书' || it.special) {

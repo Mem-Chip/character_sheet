@@ -1,7 +1,7 @@
-/** 人物卡「物品」页：钱包（收支流水）、负重、同调、装备中 / 背包、加物品（普通装备、魔法物品、自定义） */
+/** 人物卡「物品」页：钱包（收支流水）、负重、同调、装备槽（装备中）/ 背包、加物品（普通装备、魔法物品、自定义） */
 import { useMemo, useState } from 'react';
 import type { CharData, Json } from '../../src/sheet';
-import { Source } from '../../src/sheet';
+import { BOTH_HANDS, DEFAULT_SLOTS, LOOSE, Source, allSlots, materializeSlots, slotsFor } from '../../src/sheet';
 import { healDiceOf, isConsumable } from '../../src/bridge/from-sheet';
 import { NumInput, Panel } from '../components/ui';
 import { Term } from '../components/Term';
@@ -86,6 +86,52 @@ export function SheetItems({ engine, id, char, sheet }: { engine: Engine; id: st
   };
 
   const rows = eq.map((e, i) => ({ e, r: resolved[i], i }));
+  // ---- 装备槽 ----
+  const slotOf = (i: number): string | null => resolved[i]?.slot ?? null;
+  const slots = allSlots(char.customSlots);
+  const custom = slots.filter((s) => !DEFAULT_SLOTS.includes(s));
+  /** 某个槽现在放着谁（双手武器两只手都算） */
+  const holders = (s: string) => rows.filter(({ i }) => slotOf(i) === s || (slotOf(i) === BOTH_HANDS && (s === '右手' || s === '左手')));
+  /** 放进 / 拿出某个槽：先把自动放的位置固化下来，再把占着位置的换回背包 */
+  const setSlot = (i: number, s: string | null) => upd(id, (c) => {
+    const list: Json[] = c.equipment || [];
+    materializeSlots(list, resolved, c.customSlots);
+    if (s && s !== LOOSE) {
+      const hit = (x: string | undefined) => x === s || (s === BOTH_HANDS && (x === '右手' || x === '左手' || x === BOTH_HANDS))
+        || (x === BOTH_HANDS && (s === '右手' || s === '左手'));
+      list.forEach((e, k) => { if (k !== i && hit(e.slot)) { delete e.slot; e.equipped = false; } });
+    }
+    if (s) { list[i].slot = s; list[i].equipped = true; } else { delete list[i].slot; list[i].equipped = false; }
+    c.equipment = list;
+  });
+  const slotLabel = (s: string) => (s === BOTH_HANDS ? '双手' : s);
+  /** 「装备到…」下拉：能放的槽，占着的写上会换下谁 */
+  const slotPicker = (i: number, cur: string | null) => {
+    const opts = slotsFor(resolved[i]?._ent, eq[i].name, custom);
+    return (
+      <select value={cur ?? ''} title="装备到哪个槽" onChange={(ev) => setSlot(i, ev.target.value || null)}>
+        {!cur && <option value="">装备到…</option>}
+        {opts.map((s) => {
+          const who = s === LOOSE ? [] : (s === BOTH_HANDS ? [...holders('右手'), ...holders('左手')] : holders(s)).filter((x) => x.i !== i);
+          const names = [...new Set(who.map((x) => x.e.name))];
+          return <option key={s} value={s}>{slotLabel(s)}{names.length ? `（换下 ${names.join('、')}）` : ''}</option>;
+        })}
+      </select>
+    );
+  };
+  const [newSlot, setNewSlot] = useState('');
+  const addSlot = () => {
+    const nm = newSlot.trim();
+    if (!nm || slots.includes(nm) || nm === BOTH_HANDS) return;
+    upd(id, (c) => { c.customSlots = [...(c.customSlots || []), nm]; });
+    setNewSlot('');
+  };
+  const removeSlot = (s: string) => upd(id, (c) => {
+    const list: Json[] = c.equipment || [];
+    materializeSlots(list, resolved, c.customSlots);
+    for (const e of list) if (e.slot === s) { delete e.slot; e.equipped = false; }
+    c.customSlots = (c.customSlots || []).filter((x: string) => x !== s);
+  });
   const table = (list: typeof rows) => (
     <table className="rows items-table">
       <tbody>
@@ -145,7 +191,8 @@ export function SheetItems({ engine, id, char, sheet }: { engine: Engine; id: st
                     title={!e.attuned && attuned >= 3 ? '同调已满 3 个' : ''}
                     onClick={() => upd(id, (c) => { c.equipment[i].attuned = !e.attuned; })}>{e.attuned ? '解除同调' : '同调'}</button>
                 )}
-                <button className={'btn sm' + (e.equipped ? ' on' : '')} onClick={() => upd(id, (c) => { c.equipment[i].equipped = !e.equipped; })}>{e.equipped ? '卸下' : '装备'}</button>
+                {slotPicker(i, slotOf(i))}
+                {slotOf(i) && <button className="btn sm" onClick={() => setSlot(i, null)}>卸下</button>}
                 <button className="btn ghost sm" onClick={() => { if (confirm(`扔掉「${e.name}」？`)) upd(id, (c) => { c.equipment.splice(i, 1); }); }}>移除</button>
               </td>
             </tr>
@@ -188,11 +235,30 @@ export function SheetItems({ engine, id, char, sheet }: { engine: Engine; id: st
       </div>
       {msg && <div className="okline small">{msg} <button className="tag-x" onClick={() => setMsg('')}>✕</button></div>}
 
-      <Panel title="装备中" aside={<span className="tiny">护甲、盾牌、武器算进 AC 和攻击；魔法物品的加值要装备（和同调）才算</span>} flush>
-        {rows.some((x) => x.e.equipped) ? table(rows.filter((x) => x.e.equipped)) : <div className="empty">没有装备任何东西。</div>}
+      <Panel title="装备中" aside={<span className="tiny">借机攻击只能用手上拿着的武器（背包里的攻击时可以顺手拔）；护甲穿在身体、盾牌拿在手上才算 AC；魔法物品要装备（和同调）才生效</span>} flush>
+        <div className="slot-grid">
+          {slots.map((s) => {
+            const hs = holders(s);
+            const two = hs.some((x) => slotOf(x.i) === BOTH_HANDS);
+            return (
+              <div key={s} className={'slot-cell' + (hs.length ? ' on' : '')}>
+                <span className="slot-name">{s}</span>
+                <span className="slot-item">
+                  {hs.length ? hs.map((x) => x.e.name).join('、') + (two ? '（双手）' : '') : <span className="faint">空</span>}
+                </span>
+                {custom.includes(s) && <button className="tag-x" title={`删掉槽位「${s}」（里面的东西回背包）`} onClick={() => removeSlot(s)}>✕</button>}
+              </div>
+            );
+          })}
+          <div className="slot-cell add">
+            <input value={newSlot} onChange={(ev) => setNewSlot(ev.target.value)} placeholder="自定义槽位：颈部、戒指…" onKeyDown={(ev) => ev.key === 'Enter' && addSlot()} />
+            <button className="btn sm" disabled={!newSlot.trim() || slots.includes(newSlot.trim())} onClick={addSlot}>加槽位</button>
+          </div>
+        </div>
+        {rows.some((x) => slotOf(x.i)) ? table(rows.filter((x) => slotOf(x.i))) : <div className="empty">没有装备任何东西。</div>}
       </Panel>
       <Panel title="背包" flush>
-        {rows.some((x) => !x.e.equipped) ? table(rows.filter((x) => !x.e.equipped)) : (
+        {rows.some((x) => !slotOf(x.i)) ? table(rows.filter((x) => !slotOf(x.i))) : (
           <div className="empty">
             背包是空的。
             <button className="btn sm primary" style={{ marginLeft: 8 }} onClick={() => setOpenEq(true)}>填写起始装备…</button>

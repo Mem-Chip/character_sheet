@@ -342,7 +342,7 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
     - **用一件武器打一下**：先 \`choose\`（\`pool: { from: 'attacks', melee: true }\`，选项的 value 是 \`weapon:<id>\`），再 \`castFrom\`（\`fromVar\`、\`cost: []\`）。只有一件就不问。
 30. **\`choose\` 的现算池还能过滤**（战地施法者要求「施法时间是动作 + 只以那个生物为唯一目标」）：
     \`{ kind: 'choose', pool: { from: 'ownSpells', castTime: 'action', singleTarget: true }, var: 'pick' }\`
-    - \`from\`：\`ownSpells\`（自己身上带施法动作的法术）/ \`ownCantrips\`（只要戏法）/ \`spells\`（规则书里所有法术，配 \`list\` / \`school\` / 环阶筛：巫术帽「从法师法术列表里挑一道」）/ \`attacks\`（自己的武器攻击，\`melee\` / \`ranged\` 筛）；
+    - \`from\`：\`ownSpells\`（自己身上带施法动作的法术）/ \`ownCantrips\`（只要戏法）/ \`spells\`（规则书里所有法术，配 \`list\` / \`school\` / 环阶筛：巫术帽「从法师法术列表里挑一道」）/ \`attacks\`（自己的武器攻击，\`melee\` / \`ranged\` 筛；\`held: true\` 只要拿在手上的——反应来不及拔武器；\`unarmed: true\` 再加一项徒手打击）；
     - \`castTime: 'action'\` 只列施法时间为动作的；\`singleTarget: true\` 只列单体目标的；\`maxLevel\` / \`minLevel\` 卡环阶。
 31. **移动 / 传送**：\`{ kind: 'move', mode: 'teleport', maxFt: '30' }\` —— 引擎会提示玩家**在地图上点落点**（超出 \`maxFt\` 会被拒）；
     \`mode: 'push' | 'pull'\` 是强制位移（\`ft\`，\`origin: 'source'\`），会自己算方向和距离，不用写坐标。

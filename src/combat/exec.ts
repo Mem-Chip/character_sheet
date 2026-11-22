@@ -616,7 +616,7 @@ type Pool = NonNullable<Extract<Node, { kind: 'choose' }>['pool']>;
 function poolOptions(tx: Tx, ctx: ExecCtx, pool: Pool): Array<{ label: string; value: string }> {
   if (pool.from === 'attacks') {
     const out = effectiveView(tx, ctx.self).attacks
-      .filter((a) => (pool.melee === undefined || a.melee === pool.melee) && (pool.ranged === undefined || a.ranged === pool.ranged))
+      .filter((a) => (pool.melee === undefined || a.melee === pool.melee) && (pool.ranged === undefined || a.ranged === pool.ranged) && (!pool.held || a.held !== false))
       .map((a) => ({ label: a.name, value: `weapon:${a.id}` }));
     const un = pool.unarmed ? unarmedRef(tx, ctx.self) : null;
     if (un) out.push({ label: '徒手打击', value: un });

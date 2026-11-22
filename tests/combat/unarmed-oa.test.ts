@@ -2,7 +2,7 @@
 // 没拿近战武器的人也有 5 尺触及（能徒手打），敌人从身边走开照样会问借机攻击
 import { describe, expect, it } from 'vitest';
 import { unarmedRef, type Positions } from '../../src/combat';
-import { SHORTBOW, done, evs, fighter, goblin, pending, setup, wizard } from './helpers';
+import { LONGSWORD, SHORTBOW, done, evs, fighter, goblin, pending, setup, wizard } from './helpers';
 
 /** 站位：玩家 p（1,0）｜地精 g（2,0）；轮到地精，它往右走一格 = 离开 p 的触及 */
 function scene(pc: ReturnType<typeof fighter>) {
@@ -45,6 +45,16 @@ describe('徒手打击与借机攻击', () => {
     done(s.decide([pick.options.find((o) => o.label === '徒手打击')!.id]));
     expect(evs(s, 'attackHit').at(-1)?.label).toBe('徒手打击');
     expect(s.state.combatants.g.live.hp, '1 + 力量 3 = 4 点').toBe(16);
+  });
+
+  it('背包里的长剑（held: false）来不及拔：借机攻击只能徒手，不问用哪件', () => {
+    const { s, dice, walk } = scene(fighter({ attacks: [{ ...LONGSWORD, held: false }] }));
+    dice.push(15);
+    const d = pending(walk());
+    let r = s.decide([d.options[0].id]);
+    for (let i = 0; i < 5 && r.status === 'pending'; i++) r = s.decide([]);
+    done(r);
+    expect(evs(s, 'attackHit').at(-1)?.label).toBe('徒手打击');
   });
 
   it('武僧：徒手打击用自己「武艺」那条（武艺骰），不用通用的', () => {
