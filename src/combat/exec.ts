@@ -201,6 +201,20 @@ function runNode(tx: Tx, n: Node, ctx: ExecCtx): void {
     }
     case 'runBranch': return runBranch(tx, n, ctx);
     case 'refund': return refund(tx, n, ctx);
+    case 'restore': {
+      for (const id of recipients(tx, ctx, n.to)) {
+        const c = tx.state.combatants[id];
+        if (!c) continue;
+        const used = c.live.resourcesUsed[n.resource] ?? 0;
+        const max = effectiveView(tx, id).resources[n.resource];
+        if (max === undefined) { tx.emit('note', { text: `${ctx.actionName}：${nameOf(tx, id)} 没有「${n.resource}」这项资源`, owner: ctx.self }, ctx.cause); continue; }
+        const k = Math.max(0, Math.min(used, n.n === undefined ? 1 : num(tx, ctx, n.n, '恢复次数')));
+        if (!k) { tx.emit('note', { text: `${ctx.actionName}：${nameOf(tx, id)} 的「${n.resource}」已经是满的`, owner: ctx.self }, ctx.cause); continue; }
+        tx.emit('resourceUsed', { id, resource: n.resource, used: used - k }, ctx.cause);
+        tx.emit('note', { text: `${ctx.actionName}：${nameOf(tx, id)} 恢复「${n.resource}」${k} 次`, owner: ctx.self, target: id }, ctx.cause);
+      }
+      return;
+    }
     case 'chooseTargets': {
       const picks = pickTargets(tx, ctx, n, n.prompt);
       if (n.var) (ctx.vars ??= {})[n.var] = picks.length;

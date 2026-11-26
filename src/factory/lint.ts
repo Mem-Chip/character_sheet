@@ -82,6 +82,7 @@ const NODE_KEYS = {
   mark: ['name', 'value'],
   runBranch: ['branch', 'damageOnly', 'scale', 'ifNoDamage'],
   refund: ['what', 'id'],
+  restore: ['resource', 'n', 'to'],
   chooseTargets: ['prompt', 'do', 'addTo', 'var', 'count', 'min', 'from', 'within', 'filter', 'exclude'],
   allocate: ['prompt', 'total', 'maxEach', 'var', 'do', 'count', 'min', 'from', 'within', 'filter', 'exclude'],
   retype: ['value'],

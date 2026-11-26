@@ -16,6 +16,13 @@ const TEST = {
         grant: { statics: [{ kind: 'resist', values: ['毒素'] }, { kind: 'conditionImmune', values: ['恐慌'] }] },
       }],
     },
+    'T:护卫灵光': {
+      name: '护卫灵光',
+      auras: [{
+        id: 'guard', name: '护卫灵光', radius: 10, affects: 'allies', includeSelf: false,
+        grant: { triggers: [{ id: 'cut', label: '护卫灵光：减伤', on: 'damageIncoming', window: 'before', role: 'target', modify: [{ op: 'reduceDamage', value: 3 }] }] },
+      }],
+    },
     'T:毒针': {
       name: '毒针',
       actions: [{
@@ -27,7 +34,7 @@ const TEST = {
   },
 } as unknown as RuleFile;
 
-function scene(dist: number) {
+function scene(dist: number, extra: string[] = []) {
   const dice = scriptedDice();
   const positions = { current: { p: { x: 0, y: 0, s: 1 }, a: { x: dist, y: 0, s: 1 } } as Positions };
   const s = new Session(createEncounter('a'), {
@@ -38,7 +45,7 @@ function scene(dist: number) {
     type: 'addCombatant',
     combatant: makeCombatant({ id, kind: 'pc', view: makeView({ name: id, hpMax: 60, ac: 12, ...view }) }),
   }));
-  add('p', { level: 5, score: { wis: 16 }, pb: 3, spell: { dc: 13, atk: 5, mod: 3, ability: 'wis' }, slots: { 1: 2 }, sources: ['T:防护灵光', 'T:毒针'] });
+  add('p', { level: 5, score: { wis: 16 }, pb: 3, spell: { dc: 13, atk: 5, mod: 3, ability: 'wis' }, slots: { 1: 2 }, sources: ['T:防护灵光', 'T:毒针', ...extra] });
   add('a', { level: 1 });
   done(s.dispatch({ type: 'startCombat', order: ['p', 'a'] }));
   return { s, dice };
@@ -68,5 +75,18 @@ describe('灵光授予的静态修正', () => {
     done(s.dispatch({ type: 'useAction', actor: 'p', action: 'T:毒针#cast', targets: ['a'], slotLevel: 1 }));
     const applied = evs(s, 'damageApplied').at(-1);
     expect(applied.total ?? applied.amount).toBe(10);
+  });
+});
+
+describe('灵光授予的触发器要看半径', () => {
+  it('10 尺灵光：5 尺内的盟友减伤，15 尺外的不减', () => {
+    const near = scene(1, ['T:护卫灵光']);
+    near.dice.push(10);
+    done(near.s.dispatch({ type: 'useAction', actor: 'p', action: 'T:毒针#cast', targets: ['a'], slotLevel: 1 }));
+    expect(near.s.state.combatants.a.live.hp).toBe(60 - Math.floor((10 - 3) / 2));
+    const far = scene(3, ['T:护卫灵光']);
+    far.dice.push(10);
+    done(far.s.dispatch({ type: 'useAction', actor: 'p', action: 'T:毒针#cast', targets: ['a'], slotLevel: 1 }));
+    expect(far.s.state.combatants.a.live.hp).toBe(60 - 5);
   });
 });

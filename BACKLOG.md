@@ -84,19 +84,14 @@
   借机攻击也就还用不了它；也没有「收起 / 拔出武器」的操作。要做的话：攻击时顺手拔（2024：每次攻击可拔或收一把）、物品交互换武器，写回人物卡的槽位。
   在哪：`src/combat/exec.ts`（`weaponAction`）、`src/bridge/from-sheet.ts`（`syncLiveToChar`）、`app/pages/combat/Actor.tsx`。
 
-- **战斗视图里的特殊资源**：「详情」抽屉的「资源」表能记术法点、气这类次数池，但底部动作栏里看不到，用起来不方便。待确认要怎么改（先问用户）。
-  在哪：`app/pages/combat/Hotbar.tsx`、`app/lib/hotres.ts`。
 - **冰刃**：攻击 + 爆开的范围伤害（要范围预览）。在哪：`data/dyn/spells.json`、`app/lib/area.ts`。
-- **状态名缩写**：`/cond`、`/uncond` 现在要写全名（中毒、力竭），想能写缩写。在哪：`app/lib/commands.ts`、`app/lib/combat.ts`（`batch`）。
-- **英雄激励重骰任何骰子**：规则上是任何骰子（伤害骰也行），现在只接了 d20（`XPHB:rule:英雄激励` 挂在 `d20Rolled`）。
-  要先有「伤害骰掷出后」能重骰其中一颗的窗口操作。在哪：`src/combat/damage.ts`、`data/dyn/features.json`。
 - **状态细节**：魅惑者对你的社交检定有优势；擒抱者移动时拖着被擒的人；恐慌时地图上禁止靠近恐惧源。
   在哪：`data/rules-2024.json`（状态）、`src/combat/space.ts`（移动）。（审查报告里「状态语义」这一类 18 条）
 - **跨轮记住选择 / 数据**：比如「第一次用时选元素，之后每轮沿用」，现在只能每轮重新问一次。先看看 `effect.state` / `vars` 够不够用。
   在哪：`src/combat/types.ts`（`applyEffect` 的 `state`）、`src/combat/exec.ts`、`src/combat/effects.ts`。
 - **数据里「给别人英雄激励」的能力改成自动**：人物卡和战斗里现在有英雄激励了（资源 `英雄激励`，上限 1，「用掉 1」= 没有），
   但 AI 数据里十来条还写着「请在人物卡上手动记录」（鼓舞之曲、重整姿态、勇战英豪、激励打击…，在 `data/dyn/ai/` 里搜「英雄激励」）。
-  要先有一个「把某人的某项资源恢复 N」的效果节点（现在只有 `refund`，只退这次动作花的），再重写这些条目。
+  `restore` 节点已经有了（`{ kind: 'restore', resource: '英雄激励', to: 'target' }`，说明书里写了），剩下的是重写这些条目（数据活，交给下一波外包）。
   在哪：`src/combat/types.ts` / `exec.ts`（新节点）、`src/factory/lint.ts`、`audit.ts`、`spec.ts`。
 ## 中的
 
@@ -116,12 +111,6 @@
 - **房规系统重新梳理**：现在的操作流程不直观（卡上的家规、账户资料库、挂到战役、遭遇里「更新本团规则」几处各管一段）。
   先从需求分析起：谁在什么时候想改什么、改完在哪生效，再定交互。在哪：[LIBRARY.md](LIBRARY.md)、`app/pages/SheetData.tsx`、`DataPanel.tsx`、`CampaignHub.tsx`。
 
-- **按动作实例 / 菜单选择重写数据**（引擎都有了，COMBAT-DESIGN §16.11；已经重写的样板：偷袭 + 诡诈打击、维持生命、横扫攻击、
-  强效 / 转化 / 孪生 / 谨慎 / 升阶法术、强力戏法、强效塑能、强力施法，都在 `data/dyn/features.json`）：
-  **外包包已出**：`datafy/redo-instance/`（462 条，60 批，审查里要动作实例 / 卡在菜单选择 / 现在就能写的全在里面），说明看它的 README；
-  收回来跑 `npx tsx tools/factory/batch.ts collect datafy/redo-instance`（会顺带删掉 reviewed.json 里被取代的同键条目）。
-  另有 15 条手写数据也在审查名单上、工具不出题，要人改：README 末尾列着。
-  注意：手写的盖 AI 的是**逐字段合并**，要去掉 AI 那份的触发器得显式写 `triggers: []`。
 - **疾风连击里换徒手打击的剩下两条**（数据，引擎够用）：予命之手已经做了（疾风连击开头问换不换，`data/dyn/features.json`）；
   还剩 11 级生杀予夺（每一次都能换成予命之手、命中附带免费夺命之手）、AU 精通秘法战斗风格（两次换一道 1～2 环术士法术）。照疾风连击里那个 choose 的写法加选项就行。
 - **批量 AI 数据化**：从启用的书里勾一批条目，排队跑单条的 AI 循环，失败的列出来、可以重试；结果进账户资料库（或某个战役）。
@@ -148,9 +137,7 @@
   - 检查器已经补上：`reach` / `melee` / `ranged` / `finesse` 写数字会报、`attack != null` 会报（改用 `ask('这次伤害来自一次攻击吗？')`）。
   - **还剩下的**：审查报告里还有 **约 433 条**没铺到（都在**别的**类别里：condition 63、timing 61、resource 56、other 49、reactModify 44、move 40、choice 29、item 26…），
     另有 80 条属于「暂时不做」（视线 / 传送 / 三维 / 困难地形）。这 433 条里很多要新引擎概念（移出战场、改变体型、链式跳跃、阻挡弹道、生命骰池…），一次做不完，按类别一轮一轮来。
-- **灵光（aura）的两个引擎缺口**（第二轮复核实测出来的）：① aura 授予的触发器**不检查半径**（`src/combat/triggers.ts` 没走 auraGate）—— 至圣光轮 30 尺、迅捷灵光 10 尺，实测 60 尺 / 20 尺外照样生效；数据侧暂时可以补 `when: 'dist(source, self) <= N'` 兜。
-  ② `aura.grant.statics` **根本没被读取**（`effectiveView` 只看 rollMods / triggers）—— 勇气灵光授予的「免疫恐慌」、净化灵光的毒素抗性是死数据（第五轮又实测了一次）。在哪：`src/combat/triggers.ts`、`src/combat/effects.ts`（要把 `aurasCovering` 挪出来或抽成独立模块才能给 `effectiveView` 用）。
-- **触发窗口里正规地花反应**：`leftReach` 这类窗口里数据写 `cost: [{ economy: 'reaction' }]` 不扣反应（实测反应 0 也能用、还能反复花）；另外 `flags.cannot: ['provoke']` 的效应活到**回合结束**而不是「这次移动结束」，数据要配 `endsOn: moved` 才对（散兵战术踩过）。在哪：`src/combat/tx.ts`（payCosts / canPay）、`src/combat/effects.ts`（disengaged）、`triggers.ts`。
+- **`flags.cannot: ['provoke']` 活到回合结束**：应该只管「这次移动」，数据现在要配 `endsOn: moved` 才对（散兵战术踩过）。在哪：`src/combat/effects.ts`（disengaged）。（同一条里「窗口里花反应不扣」是误报，见下面第三轮第 7 条）
 - **区域的界面操作**：引擎已经有 `moveZone` 命令（玩家能挪 / 撤自己放下的，服务器查过），地图上还不能拖区域、不能编辑区域、DM 对话框没有 `while` / 预设。在哪：`app/pages/combat/MapView.tsx`、`ZoneDialog.tsx`。
 - **还没改成新区域写法的数据**：炽焰法球「撞进生物空间」那次豁免还是手动动作（区域挪过去压到周围 5 尺的人不算）、自然庇护、黑暗术 / 云雾术（遮蔽要视线机制）、埋骨墓地、扩散孢子等；`data/dyn/ai/` 里写着「区域不能移动 / 请手动拖」的条目按 `src/factory/spec.ts` 第 32 条重写。
 - **第三轮复核又挖出的引擎语义缺口**（写召唤数据时踩到的）：

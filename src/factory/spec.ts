@@ -215,6 +215,7 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
 ] }
 \`\`\`
 - **退还代价**（\`refund\`）：退还触发窗口的那次动作花的法术位（\`what: 'slot'\`）或资源。
+- **恢复资源**（\`restore\`）：让某人的一项资源恢复几次，不超过上限：\`{ kind: 'restore', resource: '英雄激励', to: 'target' }\`（给别人英雄激励就这么写，不要再写「请在人物卡上手动记录」）；\`n\` 缺省 1。
 
 **菜单选择**（要人在结算中途挑东西）：
 - **挑生物** \`chooseTargets\`：候选按 \`from\`（all / enemies / allies / targets = 这次动作的目标）、\`within\`（离自己或当前目标几尺）、\`filter\`（target = 候选）、\`exclude\` 筛，

@@ -32,7 +32,7 @@ export const EMITTED_EVENTS = new Set([
 const NODE_KINDS = new Set([
   'attack', 'save', 'check', 'damage', 'addDamage', 'heal', 'tempHp', 'applyEffect', 'removeEffect', 'extendEffect', 'endConcentration', 'grantAction', 'removeGrant', 'castFrom', 'modifyCast',
   'resource', 'economy', 'choose', 'if', 'forEach', 'repeat', 'move', 'note', 'number', 'modify', 'zone', 'moveZone', 'summon',
-  'mark', 'runBranch', 'refund', 'chooseTargets', 'allocate', 'retype', 'trimDamage', 'repeatAction',
+  'mark', 'runBranch', 'refund', 'restore', 'chooseTargets', 'allocate', 'retype', 'trimDamage', 'repeatAction',
 ]);
 const ROLL_OPS = new Set(['adv', 'disadv', 'noAdv', 'add', 'addDice', 'autoFail', 'autoSucceed', 'critRange', 'autoCritOnHit', 'minD20', 'minDie', 'targetAdd', 'maxDice']);
 const MODIFY_OPS = new Set(['reroll', 'addToRoll', 'setD20', 'reduceDamage', 'halveDamage', 'doubleDamage', 'setHp', 'cancel', 'evasion', 'succeed', 'redirect', 'absorb', 'clearAdv', 'cancelUnlessSave', 'unlessSave', 'setDc', 'setAttackBonus', 'setDamageType', 'rerollDamage', 'adv', 'disadv']);
@@ -146,6 +146,10 @@ function auditEntry(book: RuleBook, key: string, e: Entry, out: string[]): void 
         break;
       case 'runBranch':
         if (!['onHit', 'onMiss', 'onFail', 'onSuccess'].includes(n.branch)) out.push(`${where(at)}：runBranch 的 branch 只认 onHit / onMiss / onFail / onSuccess`);
+        break;
+      case 'restore':
+        if (!n.resource) out.push(`${where(at)}：restore 要写 resource（资源名，比如 英雄激励）`);
+        if (n.n !== undefined) expr(n.n, 'node', NUM, `${at}.n`);
         break;
       case 'refund':
         if (n.what !== 'slot' && n.what !== 'resource') out.push(`${where(at)}：refund 的 what 只认 slot / resource`);

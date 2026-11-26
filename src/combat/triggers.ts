@@ -1,6 +1,6 @@
 import { ABIL_CN, Unknown, runBool, runInt, type Question, type Value } from '../expr';
 import { d20Test } from './d20';
-import { triggeredActionsOf, triggersOf } from './collect';
+import { auraGate, triggeredActionsOf, triggersOf } from './collect';
 import { activeTemplates, effectiveView } from './effects';
 import { actionCosts, canPay, describeCost, executeAction, forbiddenAgainst, payCosts, runNodes, triggeredActionUsable, type ExecCtx } from './exec';
 import { normType, type DamagePacket } from './damage';
@@ -135,11 +135,18 @@ function collect(tx: Tx, spec: WindowSpec, done: Set<string>): TriggerCand[] {
     for (const d of triggersOf(tx, owner)) {
       const t = d.item;
       const cost = [...(t.cost ?? [])];
+      // 灵光给的触发器：要在灵光半径内（至圣光轮 30 尺、迅捷灵光 10 尺）；没有地图时问一句（按回合记住）
+      let gateQs: Question[] = [];
+      if (d.auraGate) {
+        const g = auraGate(tx, d.auraGate, owner);
+        if (g === false) continue;
+        if (g instanceof Unknown) gateQs = [...g.questions];
+      }
       consider({
         key: limitKey({ from: d.effect ? `${d.from}@${d.effect.id}` : d.from, id: t.id }),
         owner, source: d.source, effect: d.effect, from: d.from,
         label: t.label ?? t.id, trigger: t, optional: !!t.optional, cost,
-      }, t);
+      }, t, gateQs);
     }
     for (const { key, action } of triggeredActionsOf(tx, owner)) {
       // 窗口不对的先跳过（requires 的求值可能要问问题，别为不相干的窗口问）

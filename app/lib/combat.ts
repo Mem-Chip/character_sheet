@@ -4,6 +4,7 @@
  * 存的是 Session 的存档（起点 + 每笔事务的命令、骰面、回答、裁定），读档时重跑一遍，
  * 所以刷新页面、等待中的决定、撤销历史都不丢。
  */
+import { condName } from './conditions';
 import { useSyncExternalStore } from 'react';
 import { combatantFromSheet, syncLiveToChar, viewFromSheet } from '../../src/bridge/from-sheet';
 import {
@@ -642,6 +643,12 @@ export const combat = {
       // 暗中执行的不发掷骰（结果在这一笔里，只有 DM 看得到）
       if (!ui.remote && !quiet) set({ chat: [...ui.chat, entry].slice(-100) });
     }
+    // 状态名可以写缩写：一个字（毒）、拼音首字母（zd）、英文（poisoned）
+    if (kind === 'cond' || kind === 'uncond') {
+      const r = condName(extra ?? '');
+      if (typeof r !== 'string') return r.error;
+      extra = r;
+    }
     if (kind === 'uncond') {
       const tpl = keyByName(engineRef?.rules.keys() ?? [], 'condition', extra ?? '');
       const s = ui.session;
@@ -904,4 +911,5 @@ export function replayedView(u: CombatUi): { s: Session | null; remote: Remote |
     : null;
   return { s, remote };
 }
+
 

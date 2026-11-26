@@ -401,6 +401,8 @@ export type Node =
   | { kind: 'runBranch'; branch: 'onHit' | 'onMiss' | 'onFail' | 'onSuccess'; damageOnly?: boolean; scale?: number; ifNoDamage?: boolean }
   /** **退还**触发这个窗口的那次动作花掉的法术位（what: 'slot'）或资源（what: 'resource'，id 缺省 = 它花的第一种资源） */
   | { kind: 'refund'; what: 'slot' | 'resource'; id?: string }
+  /** 让某人的一项资源恢复 n 次（缺省 1，不超过上限）：给别人英雄激励（resource: '英雄激励'）、恢复气 / 术法点…… */
+  | { kind: 'restore'; resource: string; n?: ExprSrc; to?: NodeTarget | 'each' }
   /**
    * **让人挑生物**（菜单选择）：从候选里挑 min～count 个，对每个执行 do（do 里 target = 挑中的那个）。
    * 横扫攻击「5 尺内另一个生物」、风暴之心「10 尺内你选择的生物」、巩固法术「法术的目标之一」用它。
