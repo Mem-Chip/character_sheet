@@ -112,6 +112,7 @@ export function describe(ev: GameEvent, name: (id: unknown) => string, secret: S
     case 'timeAdvanced': return L(`时间流逝 ${p.minutes} 分钟`);
     case 'settingsChanged': return L(`设置变更：${Object.entries(p.patch).map(([k, v]) => `${SETTING_CN[k] ?? k} = ${SETTING_VAL_CN[String(v)] ?? v}`).join('，')}`, 'dm');
     case 'answersRemembered': return null;
+    case 'wielded': return null;   // 日志里那行是同一笔里的 note
     default: return null;
   }
 }

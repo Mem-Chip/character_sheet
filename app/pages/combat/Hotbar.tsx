@@ -345,6 +345,7 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
       [COST_CN[kc], it.sub].filter(Boolean).join(' · '),
       it.slot ? (lvl != null ? `按 ${lvl} 环放` : '没有能用的法术位') : '',
       again ? `再打一次 · 还剩 ${econ.attacksLeft} 次攻击` : '',
+      it.held === false ? '不在手上：攻击时顺手拔出（借机攻击用不了）' : '',
       left != null ? `还剩 ${left} 个` : '',
       !okOf(e) && it.why ? '✗ ' + it.why : '',
       it.passive ? '时机到了会问，不能主动点' : n == null ? `右键：${pinned ? '从快捷栏拿掉' : '钉到快捷栏'}` : `数字键 ${n + 1} · 右键：从快捷栏拿掉`,
@@ -352,7 +353,7 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
     return (
       <span key={e.key} className="hot-act-wrap">
         <button
-          className={`hot-act tile t-${ic.tone}` + (hotLabels ? ' labeled' : '') + (okOf(e) ? '' : ' no') + (it.passive ? ' passive' : '') + (ok ? '' : ' off') + (again ? ' again' : '')}
+          className={`hot-act tile t-${ic.tone}` + (hotLabels ? ' labeled' : '') + (okOf(e) ? '' : ' no') + (it.passive ? ' passive' : '') + (ok ? '' : ' off') + (again ? ' again' : '') + (it.held === false ? ' sheathed' : '')}
           onClick={() => click(e)} disabled={(!mine && !it.passive) || !ok}
           onContextMenu={(ev) => { if (it.passive) return; ev.preventDefault(); togglePin(who, e.key); }}
           aria-label={it.name} data-ref={it.ref} data-icon={ic.name ?? undefined}

@@ -3648,6 +3648,75 @@
     "ai",
     "未审"
    ]
+  },
+  "XPHB:spell:冰刃": {
+   "name": "冰刃",
+   "automation": "full",
+   "text": "远程法术攻击，命中造成 1d10 穿刺伤害。无论命中与否，冰刃都会爆开：目标和它 5 尺内的每个生物（有地图自动挑，没有地图问一下）做敏捷豁免，失败受到 (1 + 环阶)d6 寒冷伤害（掷一次，所有人共用）。",
+   "actions": [
+    {
+     "id": "cast",
+     "name": "冰刃",
+     "activation": "action",
+     "tags": [
+      "spell",
+      "magical"
+     ],
+     "cost": [
+      {
+       "slot": {
+        "min": 1
+       }
+      }
+     ],
+     "targeting": {
+      "type": "creature",
+      "count": 1,
+      "range": 60
+     },
+     "root": [
+      {
+       "kind": "attack",
+       "attack": {
+        "ranged": true,
+        "spell": true
+       },
+       "onHit": [
+        {
+         "kind": "damage",
+         "dice": "1d10",
+         "type": "穿刺"
+        }
+       ]
+      },
+      {
+       "kind": "chooseTargets",
+       "prompt": "冰刃爆开：目标和它 5 尺内的生物",
+       "within": {
+        "ft": 5,
+        "of": "target"
+       },
+       "count": 99,
+       "min": 99,
+       "do": [
+        {
+         "kind": "save",
+         "ability": "dex",
+         "dc": "self.spell.dc",
+         "onFail": [
+          {
+           "kind": "damage",
+           "id": "burst",
+           "dice": "(1 + slot.level)d6",
+           "type": "寒冷"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
   }
  }
 }

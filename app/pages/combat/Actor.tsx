@@ -44,6 +44,9 @@ export interface ActItem {
   passive?: boolean;
   /** 悬浮窗查哪一条 */
   term?: TermRef | null;
+  /** 武器：现在拿在手上没有（不在手上的攻击时会顺手拔出，借机攻击用不了）；武器攻击行的 id 在 weaponId */
+  held?: boolean;
+  weaponId?: string;
 }
 
 const TIME_UNIT: Record<string, 'action' | 'bonus' | 'reaction'> = { action: 'action', bonus: 'bonus', reaction: 'reaction' };
@@ -79,7 +82,7 @@ export function actionsFor(s: Session, rules: RuleBook, spells: Json[], id: stri
   for (const row of v.attacks) {
     const can = !c.live.dead && (!inCombat || c.economy.attacksLeft > 0 || c.economy.action > 0);
     out.push({
-      ref: `weapon:${row.id}`, group: '武器攻击', name: row.name, term: { kind: 'item', name: row.name },
+      ref: `weapon:${row.id}`, group: '武器攻击', name: row.name, term: { kind: 'item', name: row.name }, held: row.held !== false, weaponId: row.id,
       sub: `${sgn(row.bonus)} · ${row.damage} ${row.damageType}${row.mastery ? ` · ${row.mastery}` : ''}`,
       action: weaponAction(row), slot: null, needsTargets: true, ok: can,
       why: can ? '' : c.live.dead ? '已经死亡' : '本回合的动作和攻击次数都用完了',
@@ -313,6 +316,10 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
                         : <span className="tiny faint">没有可用法术位</span>
                     )}
                     {!it.ok && <span className="tiny faint">{it.why}</span>}
+                    {it.weaponId && combat.canControl(id) && (
+                      <button className="btn ghost sm" style={{ marginLeft: 'auto' }} title={it.held ? '放回背包（借机攻击就用不了它了）' : '拿到手上（攻击时也会自动拔出）'}
+                        onClick={() => combat.dispatch({ type: 'wield', id, attack: it.weaponId!, held: !it.held })}>{it.held ? '收起' : '拔出'}</button>
+                    )}
                   </div>
                 );
               })}

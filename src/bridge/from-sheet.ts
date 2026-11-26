@@ -9,7 +9,7 @@ import { freshEconomy } from '../combat/view';
 import type { AttackRow, Combatant, CombatantView, Entry, LiveState } from '../combat/types';
 import { plain } from './from-monster';
 import { RULE_FILES } from './rule-files';
-import { ABILS, COUNT_ONLY, SIZE_CN, sourceKeyOf, type CharData, type Json, type SheetEnv } from '../sheet';
+import { ABILS, BOTH_HANDS, COUNT_ONLY, HANDS, SIZE_CN, inHand, isTwoHanded, sourceKeyOf, type CharData, type Json, type SheetEnv } from '../sheet';
 import { inspiredByLongRest } from '../sheet/resources';
 import type { Ability } from '../expr';
 
@@ -373,6 +373,21 @@ export function syncLiveToChar(char: CharData, sheet: Json, c: Combatant): void 
     if (i < 0) continue;
     if (left <= 0) char.equipment.splice(i, 1);
     else char.equipment[i] = { ...(typeof char.equipment[i] === 'string' ? { name } : char.equipment[i]), qty: left };
+  }
+  // 战斗中拔出 / 收起的武器：改卡上的装备槽（收起 = 放回背包；拔出 = 放进空着的手，双手武器要两只手都空）
+  for (const [attackId, held] of Object.entries(c.live.wield ?? {})) {
+    const row = c.base.attacks.find((a) => a.id === attackId);
+    if (!row || (row.held !== false) === held) continue;
+    const eq: Json[] = char.equipment || [];
+    const i = eq.findIndex((e) => typeof e === 'object' && e?.name === row.name && (held ? !inHand(e.slot) : inHand(e.slot)));
+    if (i < 0) continue;
+    if (!held) { eq[i] = { ...eq[i], slot: null, equipped: false }; continue; }
+    const used = new Set(eq.filter((e) => typeof e === 'object' && inHand(e?.slot)).map((e) => String(e.slot)));
+    const both = used.has(BOTH_HANDS);
+    const ent = (sheet.attacks || []).find((r: Json) => r?.name === row.name)?.ent;
+    const free = HANDS.filter((h) => !used.has(h) && !both);
+    const slot = isTwoHanded(ent) ? (free.length === 2 ? BOTH_HANDS : null) : free[0] ?? null;
+    if (slot) eq[i] = { ...eq[i], slot, equipped: true };
   }
   const view = c.base;
   char.hp = { ...(char.hp || {}), current: c.live.hp >= view.hpMax ? null : c.live.hp, temp: c.live.tempHp };

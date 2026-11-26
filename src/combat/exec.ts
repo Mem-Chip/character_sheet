@@ -1045,7 +1045,8 @@ function pickTargets(tx: Tx, ctx: ExecCtx, pick: TargetPick, prompt: string): Id
     tx.emit('note', { text: `${ctx.actionName}：${prompt}——没有符合条件的生物`, owner: ctx.self }, ctx.cause);
     return [];
   }
-  if (cands.length <= min) return cands;
+  // 候选不超过「至少几个」就全要（「目标 5 尺内的每个生物」写 count = min = 很大的数）；量不出距离时不能全要，得问
+  if (cands.length <= min && !unsure) return cands;
   const where = ft !== null && unsure ? `（${of === ctx.self ? '你' : nameOf(tx, of)} ${ft} 尺内的才算，没有地图请自己把握）` : '';
   const options = cands.map((id) => ({ id, label: nameOf(tx, id) }));
   if (max === 1 && min === 0) options.push({ id: '__none', label: '不选' });

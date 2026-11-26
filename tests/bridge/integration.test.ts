@@ -42,6 +42,27 @@ describe.skipIf(!hasLocalData())('真实角色卡进战斗', () => {
     return { s, dice, sheets };
   }
 
+  it('战斗里拔出 / 收起武器：用背包里的武器攻击自动拔出，收起写回卡上的装备槽', async () => {
+    const char = fixture('fighter5-plate');
+    char.equipment = [...char.equipment, { name: '匕首', qty: 1 }];
+    const { s, dice, sheets } = await encounter([{ id: 'f', char }], [{ id: 'g', hp: 80 }]);
+    const row = (n: string) => s.view('f').attacks.find((a) => a.name === n)!;
+    expect(row('长剑').held).toBe(true);
+    expect(row('匕首').held).toBe(false);
+    done(s.dispatch({ type: 'startCombat', order: ['f', 'g'] }));
+    // 收起长剑，空出右手；再用匕首攻击 → 自动拔出
+    done(s.dispatch({ type: 'wield', id: 'f', attack: row('长剑').id, held: false }));
+    expect(row('长剑').held).toBe(false);
+    dice.push(1);   // 没打中
+    done(s.dispatch({ type: 'useAction', actor: 'f', action: `weapon:${row('匕首').id}`, targets: ['g'] }));
+    expect(row('匕首').held).toBe(true);
+    expect(evs(s, 'note').some((e) => String(e.text).includes('拔出 匕首'))).toBe(true);
+    syncLiveToChar(char, sheets.f, s.state.combatants.f);
+    const slot = (n: string) => (char.equipment as Array<{ name: string; slot?: string | null }>).find((e) => e.name === n)?.slot ?? null;
+    expect(slot('长剑')).toBeNull();
+    expect(slot('匕首')).toBe('右手');
+  });
+
   it('每个测试角色都能转成战斗参与者，条目键都在规则书里能找到或是纯静态条目', async () => {
     for (const { id } of chars) {
       const char = fixture(id);

@@ -5,7 +5,8 @@ import { applyEffect, checkEndsOn, concentrationOf, effectiveView, endConcentrat
 import { Dice } from '../expr';
 import { engineDice } from './dice';
 import { executeAction, findAction } from './exec';
-import { difficultExtra, ignoresDifficult, placeSummon, placeZone, relocateZone, removeZone, travel } from './space';
+import { difficultExtra, dragAlong, dragCostMult, fearBlocks, grappledBy, ignoresDifficult, placeSummon, placeZone, relocateZone, removeZone, travel } from './space';
+import { nameOf } from './scope';
 import { advanceTime, joinInitiative, nextTurn, rest, setOrder, startCombat } from './turns';
 import { NeedDecision, Rejected, Tx, setPostEmit, type EngineCtx, type TapeEntry, type TxInput } from './tx';
 import type { Action, CombatantView, Command, Decision, EncounterState, GameEvent, OverridePatch, Settings, UserId, Zone } from './types';
@@ -110,6 +111,14 @@ function handle(tx: Tx, cmd: Command): void {
     }
     case 'useAction': {
       const { key, action } = findAction(tx, cmd.actor, cmd.action);
+      // 用背包里的武器攻击：2024 每次攻击可以顺手拔出一把
+      if (cmd.action.startsWith('weapon:')) {
+        const row = effectiveView(tx, cmd.actor).attacks.find((a) => `weapon:${a.id}` === cmd.action);
+        if (row && row.held === false) {
+          const seq = tx.emit('wielded', { id: cmd.actor, attack: row.id, held: true });
+          tx.emit('note', { text: `${nameOf(tx, cmd.actor)} 拔出 ${row.name}`, owner: cmd.actor }, seq);
+        }
+      }
       executeAction(tx, {
         actor: cmd.actor, actionKey: key, action, targets: cmd.targets ?? [], slotLevel: cmd.slotLevel,
         force: cmd.force, cause: null, options: cmd.options,
@@ -239,6 +248,14 @@ function handle(tx: Tx, cmd: Command): void {
       });
       return;
     }
+    case 'wield': {
+      const row = tx.state.combatants[cmd.id] ? effectiveView(tx, cmd.id).attacks.find((a) => a.id === cmd.attack) : undefined;
+      if (!row) throw new Rejected('没有这把武器');
+      if ((row.held !== false) === cmd.held) return;
+      const seq = tx.emit('wielded', { id: cmd.id, attack: cmd.attack, held: cmd.held });
+      tx.emit('note', { text: `${nameOf(tx, cmd.id)} ${cmd.held ? '拔出' : '收起'} ${row.name}`, owner: cmd.id }, seq);
+      return;
+    }
     case 'setUsage': {
       if (!tx.state.combatants[cmd.id]) throw new Rejected(`没有参与者 ${cmd.id}`);
       const v = effectiveView(tx, cmd.id);
@@ -296,14 +313,23 @@ function handle(tx: Tx, cmd: Command): void {
       // 困难地形：路上每走进一格多花 5 尺（服务器给的 ft 只按格数算）
       const me = tx.pos?.[cmd.id];
       const extra = cmd.path && me && !ignoresDifficult(tx, cmd.id) ? difficultExtra(tx.state.zones, cmd.path, me.s) : 0;
-      const ft = Math.max(0, Math.round(cmd.ft)) + extra;
+      // 恐慌：不能自愿往恐惧源靠近
+      const fear = cmd.path && !cmd.force ? fearBlocks(tx, cmd.id, cmd.path) : null;
+      if (fear) throw new Rejected(fear);
+      // 拖着被擒的人走：每尺多花 1 尺
+      const dragged = cmd.path ? grappledBy(tx, cmd.id) : [];
+      const mult = dragged.length ? dragCostMult(tx, cmd.id, dragged) : 1;
+      const ft = (Math.max(0, Math.round(cmd.ft)) + extra) * mult;
       const left = c.economy.move;
-      const rough = extra ? `，困难地形多 ${extra} 尺` : '';
+      const rough = (extra ? `，困难地形多 ${extra} 尺` : '') + (mult > 1 ? `，拖着 ${dragged.map((g) => nameOf(tx, g)).join('、')} 移动花双倍` : '');
       if (ft > left && !cmd.force) throw new Rejected(`${c.name} 只剩 ${left} 尺移动，这一步要 ${ft} 尺${rough}`);
       const seq = tx.emit('note', { text: `${c.name} 移动 ${ft} 尺（${rough ? rough.slice(1) + '，' : ''}剩 ${Math.max(0, left - ft)} 尺）`, owner: cmd.id });
       tx.emit('economyChanged', { id: cmd.id, patch: { move: Math.max(0, left - ft) } }, seq);
       // 一格一格走：借机攻击、进入区域
-      if (cmd.path && cmd.path.length > 1) travel(tx, cmd.id, cmd.path, { forced: false, cause: seq });
+      if (cmd.path && cmd.path.length > 1) {
+        travel(tx, cmd.id, cmd.path, { forced: false, cause: seq, with: dragged });
+        if (dragged.length) dragAlong(tx, cmd.id, cmd.path, dragged, seq);
+      }
       return;
     }
     case 'createZone': {

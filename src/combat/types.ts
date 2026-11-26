@@ -667,6 +667,8 @@ export interface LiveState {
   /** 已用生命骰：骰面 → 已用颗数 */
   hitDiceUsed?: Record<number, number>;
   heroicInspiration: boolean;
+  /** 战斗中拔出 / 收起的武器：攻击行 id → 拿在手上没有（盖过卡上装备槽算出来的 AttackRow.held） */
+  wield?: Record<string, boolean>;
   stable: boolean;
   dead: boolean;
 }
@@ -828,6 +830,8 @@ export type Command =
     }
   /** 手动改次数：资源、某一环法术位或某一种生命骰「已用」多少 */
   | { type: 'setUsage'; id: Id; resource?: string; slot?: number; hitDie?: number; used: number }
+  /** 拔出 / 收起一把武器（attack = AttackRow.id）。攻击时用不在手上的武器会自动拔出 */
+  | { type: 'wield'; id: Id; attack: string; held: boolean }
   /** 花生命骰回血（1d<faces> + 体质调整值，至少 1 点） */
   | { type: 'spendHitDie'; id: Id; faces: number; count?: number }
   /** 某个可选触发能力要不要问（off = 不问、直接跳过） */

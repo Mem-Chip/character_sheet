@@ -148,6 +148,9 @@ export function applyEvent(s: EncounterState, ev: GameEvent): void {
     case 'deadChanged':
       c(p.id).live.dead = p.dead as boolean;
       break;
+    case 'wielded':
+      c(p.id).live.wield = { ...(c(p.id).live.wield ?? {}), [p.attack as string]: p.held as boolean };
+      break;
     case 'resourceUsed':
       c(p.id).live.resourcesUsed[p.resource as string] = p.used as number;
       break;

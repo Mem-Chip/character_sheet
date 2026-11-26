@@ -333,6 +333,9 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
       vuln: [...startView.vuln],
       conditionImmune: [...startView.conditionImmune],
     };
+    // 战斗中拔出 / 收起过的武器
+    const wield = c.live.wield;
+    if (wield && Object.keys(wield).length) v.attacks = v.attacks.map((a) => (a.id in wield ? { ...a, held: wield[a.id] } : a));
     let acBonus = 0;
     let dcBonus = 0;
     let speedBonus = 0;

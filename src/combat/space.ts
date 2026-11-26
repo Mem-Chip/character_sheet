@@ -149,8 +149,9 @@ function disengaged(tx: Tx, id: Id): boolean {
  * 挂在这个窗口上的反应），哨兵、战地施法者这些和它在同一个窗口里一起问。
  * event.provokes = 这次移动会不会引发借机攻击（撤离了就不会；哨兵这类「撤离了也能打」的看它）。
  */
-function opportunity(tx: Tx, mover: Id, from: Cell, to: Cell, cause: number | null): void {
+function opportunity(tx: Tx, mover: Id, from: Cell, to: Cell, cause: number | null, with_: Id[] = []): void {
   for (const e of provokers(tx, mover, from, to)) {
+    if (with_.includes(e)) continue;   // 被拖着一起走的人：一直贴着，不算离开触及
     if (!tx.state.combatants[mover] || tx.state.combatants[mover].live.dead) return;
     const provokes = !disengaged(tx, mover);
     const seq = tx.emit('leftReach', { id: mover, from: e, provokes }, cause);
@@ -169,7 +170,7 @@ function opportunity(tx: Tx, mover: Id, from: Cell, to: Cell, cause: number | nu
  * 每一步：先看离开了谁的触及范围（还在原来那格时，借机攻击挂在 leftReach 上），走过去，再看进了谁的触及范围（enteredReach：
  * 长柄武器大师）、进出了哪些区域。forced = 被推、被拉（不引发借机攻击；进触及、进区域照算）。走的人倒下 / 速度变成 0 就停下。
  */
-export function travel(tx: Tx, id: Id, path: Cell[], o: { forced: boolean; by?: Id; cause: number | null }): void {
+export function travel(tx: Tx, id: Id, path: Cell[], o: { forced: boolean; by?: Id; cause: number | null; with?: Id[] }): void {
   const me = tx.pos?.[id];
   if (!me || path.length < 2) return;
   const by = o.by ?? id;
@@ -191,7 +192,7 @@ export function travel(tx: Tx, id: Id, path: Cell[], o: { forced: boolean; by?: 
     if (!c || c.live.dead || c.live.hp <= 0) break;
     const prev = { x: me.x, y: me.y };
     if (!o.forced) {
-      opportunity(tx, id, prev, path[i], o.cause);
+      opportunity(tx, id, prev, path[i], o.cause, o.with);
       const after = tx.state.combatants[id];
       if (!after || after.live.dead || after.live.hp <= 0) break;
       if (effectiveView(tx, id).speed === 0) break;
@@ -219,6 +220,63 @@ export function travel(tx: Tx, id: Id, path: Cell[], o: { forced: boolean; by?: 
       event: 'moved', window: 'after', actor: by, target: id,
       scope: { event: { id, by, forced: o.forced, ft: steps * 5, from, to: { x: me.x, y: me.y } } }, cause: seq,
     });
+  }
+}
+
+/* ------------------------------ 状态对移动的限制 ------------------------------ */
+
+/** 某格到某人的距离（临时把 id 挪到那一格量，量完放回） */
+function distFrom(tx: Tx, id: Id, at: Cell, other: Id): number | null {
+  const me = tx.pos?.[id];
+  if (!me || !tx.spatial) return null;
+  const save = { x: me.x, y: me.y };
+  me.x = at.x; me.y = at.y;
+  const d = tx.spatial.distance(id, other);
+  me.x = save.x; me.y = save.y;
+  return d;
+}
+
+/**
+ * 恐慌：不能自愿往恐惧源靠近（效应 flags.cannot 里的 `moveCloser:source`）。
+ * 路上任何一步比上一步离恐惧源近就不行；返回拦下的原因，没问题返回 null。
+ */
+export function fearBlocks(tx: Tx, id: Id, path: Cell[]): string | null {
+  for (const at of activeTemplates(tx, id)) {
+    const src = at.effect.source;
+    if (!src || src === id || !at.tpl.flags?.cannot?.includes('moveCloser:source') || !tx.pos?.[src]) continue;
+    for (let i = 1; i < path.length; i++) {
+      const a = distFrom(tx, id, path[i - 1], src), b = distFrom(tx, id, path[i], src);
+      if (a !== null && b !== null && b < a) return `${nameOf(tx, id)} ${at.effect.name}：不能往 ${nameOf(tx, src)} 靠近`;
+    }
+  }
+  return null;
+}
+
+const SIZE_RANK = ['微型', '小型', '中型', '大型', '巨型', '超巨型'];
+const rankOf = (sz?: string) => { const i = SIZE_RANK.indexOf(sz ?? ''); return i < 0 ? 2 : i; };
+
+/** 被这个人擒抱着的（受擒效应的来源是他，且在地图上） */
+export function grappledBy(tx: Tx, id: Id): Id[] {
+  return Object.values(tx.state.effects)
+    .filter((e) => e.source === id && e.bearer !== id && /:condition:受擒(#|$)/.test(e.key) && !e.suppressed && tx.pos?.[e.bearer])
+    .map((e) => e.bearer)
+    .filter((b, i, xs) => xs.indexOf(b) === i && !tx.state.combatants[b]?.live.dead);
+}
+
+/** 拖着被擒的人走，每尺多花 1 尺（被擒的比你小两级以上不算） */
+export function dragCostMult(tx: Tx, id: Id, dragged: Id[]): number {
+  const me = rankOf(effectiveView(tx, id).size);
+  return dragged.some((g) => me - rankOf(effectiveView(tx, g).size) < 2) ? 2 : 1;
+}
+
+/** 擒抱者走完之后，被擒的人跟着平移同样的路线（保持相对位置；强迫移动，不引借机攻击） */
+export function dragAlong(tx: Tx, id: Id, path: Cell[], dragged: Id[], cause: number | null): void {
+  const start = path[0];
+  for (const g of dragged) {
+    const gp = tx.pos?.[g];
+    if (!gp) continue;
+    const ox = gp.x - start.x, oy = gp.y - start.y;
+    travel(tx, g, path.map((c) => ({ x: c.x + ox, y: c.y + oy })), { forced: true, by: id, cause });
   }
 }
 
