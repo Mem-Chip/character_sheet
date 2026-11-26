@@ -197,6 +197,12 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
 伤害修正写 \`on: { kind: 'damage', part: '偷袭' }\` 就只管那几项：这次没有偷袭就不生效；\`minDie\` / \`maxDice\` 只改偷袭的骰子（恐怖化身：偷袭骰的 1、2 当 3）。
 **检定防的是什么**：\`roll.against\` 是这次检定防的状态名 —— 豁免失败那一支会挂上的（连隐含的：恐惧术的效应隐含恐慌），回合末摆脱效应的豁免就是那个效应带的。
 「对抗中毒的豁免有优势」写 rollMod \`when: "includes(roll.against, '中毒')"\`，不用问人。数据照常写，不用另标。
+**这次检定有没有熟练 / 是不是法术引起的**：\`roll.proficient\`、\`roll.expertise\`（这项技能 / 豁免熟练、专精没有；人物卡给的熟练表，怪物按总值推），
+\`roll.spell\`（法术攻击、法术逼的豁免）。可靠才能写 \`on: { kind: 'check' }, when: 'roll.proficient', op: 'minD20', value: 10\`，不要再 ask；
+「对抗法术的豁免有优势」写 \`on: { kind: 'save', spell: true }\`。伤害窗口里也有 \`damage.spell\`（「法术造成的伤害有抗性」：damageIncoming 触发器 \`when: 'damage.spell'\` + halveDamage）。
+**本回合做过什么**：\`self.usedThisTurn('攻击')\`（执行过攻击动作；也能写动作名 / 键，或 spell / weapon / bonus / action 这些性质）、
+\`self.attackedThisTurn(target)\`、\`self.hitThisTurn(target)\`、\`self.damagedThisTurn(target)\`。「本回合用攻击动作之后可以用附赠动作」写 \`requires: "self.usedThisTurn('攻击')"\`。
+动作上的标签在 \`action.tags\`。
 不在动作里（回合开始的触发器这类）时 \`action\` 是 null，读它的字段得到空值：\`action.spell.level == 0\` 为假。
 触发器的 do 读到的就是**触发它的那次动作**；带 \`trigger\` 的反应动作进了 root 之后读到的是它自己，触发它的那次在 \`action.parent\`。
 
@@ -215,18 +221,33 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
 ] }
 \`\`\`
 - **退还代价**（\`refund\`）：退还触发窗口的那次动作花的法术位（\`what: 'slot'\`）或资源。
+- **对抗检定**（\`contest\`）：\`{ kind: 'contest', ability: 'cha', skill: '游说', vs: { ability: 'wis', skill: '洞悉' }, onWin: [...], onLose: [...] }\`，
+  自己高于对方才算赢（打平算没赢）；\`vs\` 写数组 = 对方挑加值高的（\`ability: ['str', 'dex'], skill: ['运动', '体操']\`）。
+- **念出目标的信息**（\`reveal\`）：「得知目标的抗性 / 免疫 / 易伤」写 \`{ kind: 'reveal' }\`（猎手感知），\`what\` 可以列 ac / hp / saves / speed / level。不要再写「请 DM 告知」。
 - **恢复资源**（\`restore\`）：让某人的一项资源恢复几次，不超过上限：\`{ kind: 'restore', resource: '英雄激励', to: 'target' }\`（给别人英雄激励就这么写，不要再写「请在人物卡上手动记录」）；\`n\` 缺省 1。
 
 **菜单选择**（要人在结算中途挑东西）：
 - **挑生物** \`chooseTargets\`：候选按 \`from\`（all / enemies / allies / targets = 这次动作的目标）、\`within\`（离自己或当前目标几尺）、\`filter\`（target = 候选）、\`exclude\` 筛，
   挑 \`min\`～\`count\` 个，对每个执行 \`do\`（target = 它）。必须挑的写 \`min: '1'\`（候选不多于下限时不问，直接全要）。没有地图时不按距离筛，提示里会写「N 尺内」让人自己把握。
   「5 尺内另一个生物」：\`within: { ft: '5', of: 'target' }, exclude: ['self', 'target']\`；「法术的目标之一」：\`from: 'targets'\`。
-  在 \`spellCast\` before 窗口里写 \`addTo: 'cast'\`：把挑中的加进这次施法的目标（孪生法术，配 \`modifyCast\` 的 \`slotDelta: '1'\` 按高一环算）。
+  在 \`spellCast\` before 窗口里写 \`addTo: 'cast'\`：把挑中的加进这次施法的目标（孪生法术，配 \`modifyCast\` 的 \`slotDelta: '1'\` 按高一环算）；
+  \`addTo: 'spare'\`（配 \`from: 'targets'\`）：挑中的不受这次施法影响 —— 豁免自动成功，成功本该受一半伤害的改为不受伤害（法术塑形）。
+- **改这次施法的参数**（\`spellCast\` before 窗口里的 \`modifyCast\`）：\`noConcentration: true\` = 这次不用专注（持续时间照旧）；
+  \`durationMult: '2'\` = 持续时间翻倍，最长 24 小时（延效法术）。射程在选目标之前就定了，改射程用效应的 \`actionMods\`（见下）。
 - **分配点数** \`allocate\`：总共 \`total\` 点，候选同上（先挑给谁），再逐个问给多少（每个最多 \`maxEach\`，表达式里 target = 那个生物），分到的数在 \`vars.<var>\`。维持生命、鼓舞斩用它。\`total\` 可以带骰子（\`2d8 + level\`），先掷出总数再分；\`resource\` 节点的 \`delta\` 也一样（「重获 1d4 点」写 \`delta: '1d4'\`）。
 - **几选一** \`choose\`：\`count\` 可以是表达式（11 级起选两种）；\`pool\` 可以按学派 / 职业列表筛（\`school: '预言'\`、\`list: '牧师'\`）。
 - **改伤害类型** \`retype\`：命中窗口 / 受伤窗口里改正在结算的伤害；施法窗口里改这次施法的。配 \`choose\` 的 \`var\`：\`{ kind: 'retype', value: 'vars.elem' }\`。
 - **扣骰子** \`trimDamage\`：命中窗口里从伤害包的某一项去掉几颗骰（诡诈打击：\`from: '偷袭'\`，那一项的来源名就是加伤害的那个能力的 label）。
 - **重掷伤害骰**：\`damageIncoming\` before 窗口里 \`modify: [{ op: 'rerollDamage', count: 'max(1, self.mod.cha)' }]\`（role: 'actor'），重掷点数最小的几颗；共享掷骰只重掷一次。
+  \`below: '1'\` = 点数不超过 1 的都重掷一次（弗莱格索斯之焰，配 \`when: "damage.type == '火焰'"\`）；
+  \`keep: 'higher'\`（不写 count）= 第一项伤害（武器 / 法术本身的）整组再掷一次，取总数高的（凶蛮打手，配 \`limit: 'oncePerTurn'\`、\`when: 'damage.isAttack && attack.weapon'\`）；\`part\` 指定别的一项。
+- **无视某一种抗性**：效应的 \`flags: { ignores: ['resistance:火焰'] }\`（加 \`@spell\` 只管法术造成的：\`'resistance:火焰@spell'\`）；\`'immunity:毒素'\` 同理。
+  **让目标失去某种抗性**（元素灾厄）：效应的 \`statics: [{ kind: 'loseResist', values: ['effect.state.type'] }]\`（类型可以写施加时记下的 state）。
+- **临时改武器**（魔化武器、橡棍术、元素武器、魔石术）：效应的 \`weaponMods\`：
+  \`[{ weapon: 'effect.state.weapon', bonus: '1' }]\`（施法时用 \`choose\` 的 \`pool: { from: 'attacks' }\` 挑武器、\`var\` 记下，再放进 applyEffect 的 \`state\`）；
+  橡棍术 \`[{ names: ['木棒', '长棍'], ability: 'spell', die: "cond(level >= 11, '1d12', cond(level >= 5, '1d10', '1d8'))" }]\`；
+  元素武器 \`[{ weapon: 'effect.state.weapon', bonus: '1', extra: [{ dice: '1d4', type: '火焰' }] }]\`。字段：bonus（攻击和伤害都加）/ attackBonus / damageBonus / die / ability / damageType / extra / magic。
+  攻击里能读 \`attack.props\`（武器词条：轻型 重型 双手 多用 投掷 灵巧 触及 弹药 装填）和 \`attack.magic\`：双持「用轻型武器」写 \`includes(attack.props, '轻型')\`。
 - **对另一目标再来一次** \`repeatAction\`：结算期间（命中 / 失手窗口里）对挑中的目标再执行一次这次动作，不再付代价。要配记号限制次数，不然会一直跳。
 - **把一次攻击换成施展戏法**（战争魔法、额外攻击换戏法）：写一个动作 \`activation: 'none'\`、\`cost: [{ economy: 'attack' }]\`、\`targeting: { type: 'creature', count: 1 }\`，
   root 里先 \`choose\`（\`pool: { from: 'ownCantrips', castTime: 'action', list: '法师' }\`、\`var: 'k'\`）再 \`castFrom\`（\`fromVar: 'k'\`、\`to: 'target'\`）。
@@ -263,6 +284,9 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
 「光环内由你选择的生物」不要用 \`within\`（那是离**你**多远，光环的中心不在你身上）：写 \`chooseTargets\` 的 \`filter: 'inZone(target, self)'\`。
 
 **推离 / 拉近**（\`move\` 节点）在地图上会真的移动目标：沿两者连线的方向走直线，碰到别的棋子停下；拉近到贴身为止。传送还是提示人手动拖。
+**让某人现在走一段**（灵感织衣「盟友用反应移动」、推击剑舞「命中后你移动 5 尺」、凶蛮打击）：\`{ kind: 'move', mode: 'walk', ft: '15', to: 'target', provoke: false }\` ——
+给他一笔这个回合内有效的免费移动（不花他自己的移动力），他在地图上拖棋子时先花这笔；\`provoke: false\` = 这段不引借机攻击。\`to: 'self'\` = 自己走。
+走完的 \`moved\` after 窗口里 \`event.near\` 是一路上到过 5 尺以内的生物（四象神通这类「移动经过的生物」）。
 
 **带 \`trigger\` 的反应动作也能改正在结算的东西**：在 \`root\` 里写 \`{ kind: 'modify', modify: [ … ] }\`（和触发器的 modify 一样的写法），只能挂在 before 窗口。
 值在动作自己的作用域里求，所以能用 \`slot.level\`：反冲术 = \`damageIncoming\` before 的反应法术，\`root: [{ kind: 'modify', modify: [{ op: 'reduceDamage', value: '(slot.level)d6 + self.spell.mod' }] }, …]\`。

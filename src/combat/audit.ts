@@ -32,11 +32,11 @@ export const EMITTED_EVENTS = new Set([
 const NODE_KINDS = new Set([
   'attack', 'save', 'check', 'damage', 'addDamage', 'heal', 'tempHp', 'applyEffect', 'removeEffect', 'extendEffect', 'endConcentration', 'grantAction', 'removeGrant', 'castFrom', 'modifyCast',
   'resource', 'economy', 'choose', 'if', 'forEach', 'repeat', 'move', 'note', 'number', 'modify', 'zone', 'moveZone', 'summon',
-  'mark', 'runBranch', 'refund', 'restore', 'chooseTargets', 'allocate', 'retype', 'trimDamage', 'repeatAction',
+  'mark', 'runBranch', 'refund', 'restore', 'chooseTargets', 'allocate', 'retype', 'trimDamage', 'repeatAction', 'contest', 'reveal',
 ]);
 const ROLL_OPS = new Set(['adv', 'disadv', 'noAdv', 'add', 'addDice', 'autoFail', 'autoSucceed', 'critRange', 'autoCritOnHit', 'minD20', 'minDie', 'targetAdd', 'maxDice']);
 const MODIFY_OPS = new Set(['reroll', 'addToRoll', 'setD20', 'reduceDamage', 'halveDamage', 'doubleDamage', 'setHp', 'cancel', 'evasion', 'succeed', 'redirect', 'absorb', 'clearAdv', 'cancelUnlessSave', 'unlessSave', 'setDc', 'setAttackBonus', 'setDamageType', 'rerollDamage', 'adv', 'disadv']);
-const STATIC_KINDS = new Set(['ac', 'speed', 'hpMax', 'speedSet', 'spellDc', 'resist', 'resistAll', 'immune', 'vuln', 'conditionImmune']);
+const STATIC_KINDS = new Set(['ac', 'speed', 'hpMax', 'speedSet', 'spellDc', 'resist', 'resistAll', 'immune', 'vuln', 'conditionImmune', 'loseResist']);
 
 const NUM = T.num;
 const DICE = T.dice;
@@ -103,6 +103,13 @@ function auditEntry(book: RuleBook, key: string, e: Entry, out: string[]): void 
         nodes(n.onFail, `${at}.onFail`);
         nodes(n.onSuccess, `${at}.onSuccess`);
         break;
+      case 'contest':
+        if (!n.vs?.ability) out.push(`${where(at)}：contest 要写 vs.ability（对方用什么属性对抗）`);
+        nodes(n.onWin, `${at}.onWin`);
+        nodes(n.onLose, `${at}.onLose`);
+        break;
+      case 'reveal':
+        break;
       case 'damage':
         if (!n.dice && !n.ref) out.push(`${where(at)}：伤害节点既没有 dice 也没有 ref`);
         expr(n.dice, 'node', DICE, `${at}.dice`);
@@ -138,7 +145,8 @@ function auditEntry(book: RuleBook, key: string, e: Entry, out: string[]): void 
         if (n.dc !== undefined) expr(n.dc, 'node', NUM, `${at}.dc`);
         if (n.attackBonus !== undefined) expr(n.attackBonus, 'node', NUM, `${at}.attackBonus`);
         if (n.slotDelta !== undefined) expr(n.slotDelta, 'node', NUM, `${at}.slotDelta`);
-        if (!n.cancel && n.dc === undefined && n.attackBonus === undefined && !n.damageType && n.slotDelta === undefined) out.push(`${where(at)}：modifyCast 什么也没改（cancel / dc / attackBonus / damageType / slotDelta 至少写一个）`);
+        if (n.durationMult !== undefined) expr(n.durationMult, 'node', NUM, `${at}.durationMult`);
+        if (!n.cancel && n.dc === undefined && n.attackBonus === undefined && !n.damageType && n.slotDelta === undefined && !n.noConcentration && n.durationMult === undefined && !n.note) out.push(`${where(at)}：modifyCast 什么也没改（cancel / dc / attackBonus / damageType / slotDelta / noConcentration / durationMult 至少写一个）`);
         break;
       case 'mark':
         if (!n.name) out.push(`${where(at)}：mark 缺少 name（记号叫什么）`);

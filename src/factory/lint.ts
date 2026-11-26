@@ -8,7 +8,7 @@
  * 纯逻辑，浏览器和 Node 共用。
  */
 import { RuleBook, auditRuleBook, type Entry, type RuleFile } from '../combat';
-import type { Action, ActionMod, AttackInfo, Aura, Duration, EffectTemplate, Flags, Modify, Node, RollFilter, RollMod, Trigger } from '../combat/types';
+import type { Action, ActionMod, AttackInfo, Aura, Duration, EffectTemplate, Flags, Modify, Node, RollFilter, RollMod, Trigger, WeaponMod } from '../combat/types';
 
 /** 联合类型里 tag 为 K 的那几种合起来有哪些字段（分配律：每一种各自取 keyof） */
 type FieldsOf<U, Tag extends string, K> = U extends Record<Tag, K> ? Exclude<keyof U, Tag> : never;
@@ -26,7 +26,7 @@ const KEYS = {
   rollMod: ['on', 'who', 'when', 'op', 'value', 'label', 'mark'],
   rollFilter: ['kind', 'ability', 'skill', 'attack', 'spell', 'part'],
   attackFilter: ['melee', 'ranged', 'weapon', 'spell'],
-  template: ['name', 'duration', 'statics', 'rollMods', 'triggers', 'aura', 'flags', 'actionMods', 'implies', 'stackKey', 'stack', 'deathAtLevel', 'onApply', 'onEnd', 'grants', 'tags', 'text'],
+  template: ['name', 'duration', 'statics', 'rollMods', 'triggers', 'aura', 'flags', 'actionMods', 'weaponMods', 'implies', 'stackKey', 'stack', 'deathAtLevel', 'onApply', 'onEnd', 'grants', 'tags', 'text'],
   duration: ['instant', 'rounds', 'minutes', 'hours', 'until', 'max', 'saveEnds', 'endsOn', 'manual'],
   until: ['at', 'of', 'nth'],
   saveEnds: ['ability', 'dc', 'at'],
@@ -38,7 +38,8 @@ const KEYS = {
   grant: ['rollMods', 'statics', 'triggers'],
   targeting: ['type', 'count', 'repeat', 'range', 'area', 'filter'],
   area: ['shape', 'radius', 'size', 'length', 'width'],
-  attackInfo: ['melee', 'ranged', 'weapon', 'spell', 'unarmed', 'finesse', 'reach', 'ability', 'damageType', 'item', 'mastery'],
+  attackInfo: ['melee', 'ranged', 'weapon', 'spell', 'unarmed', 'finesse', 'reach', 'ability', 'damageType', 'item', 'mastery', 'props', 'magic'],
+  weaponMod: ['weapon', 'melee', 'ranged', 'names', 'bonus', 'attackBonus', 'damageBonus', 'die', 'ability', 'damageType', 'extra', 'magic'],
 } as const;
 
 // 同上：清单要和 types.ts 里对应的类型一致（多了 / 少了字段，typecheck 报在这里）
@@ -52,7 +53,7 @@ type KeysDrift =
   | Clean<Diff<Flags, typeof KEYS.flags>> | Clean<Diff<Aura, typeof KEYS.aura>>
   | Clean<Diff<Trigger, typeof KEYS.trigger>> | Clean<Diff<Action, typeof KEYS.action>>
   | Clean<Diff<AttackInfo, typeof KEYS.attackInfo>> | Clean<Diff<ActionMod, typeof KEYS.actionMod>>
-  | Clean<Diff<NonNullable<ActionMod['on']>, typeof KEYS.actionModOn>>;
+  | Clean<Diff<NonNullable<ActionMod['on']>, typeof KEYS.actionModOn>> | Clean<Diff<WeaponMod, typeof KEYS.weaponMod>>;
 const keysInSync: [KeysDrift] extends [never] ? true : KeysDrift = true;
 void keysInSync;
 
@@ -60,13 +61,15 @@ const NODE_KEYS = {
   attack: ['bonus', 'attack', 'critRange', 'onHit', 'onMiss'],
   save: ['ability', 'dc', 'to', 'onFail', 'onSuccess'],
   check: ['ability', 'skill', 'dc', 'onFail', 'onSuccess'],
+  contest: ['ability', 'skill', 'vs', 'onWin', 'onLose'],
+  reveal: ['what'],
   damage: ['dice', 'type', 'id', 'ref', 'scale', 'to', 'ignoreResist', 'ignoreImmunity'],
   addDamage: ['dice', 'type', 'ignoreResist', 'ignoreImmunity'],
   modify: ['modify'],
   heal: ['amount', 'to'],
   tempHp: ['amount', 'to'],
   applyEffect: ['template', 'inline', 'name', 'to', 'duration', 'link', 'potency', 'state', 'whileInZone'],
-  removeEffect: ['match', 'from'],  extendEffect: ['template'], endConcentration: [], grantAction: ['key', 'from', 'fromVar', 'action', 'name', 'text', 'cost', 'activation', 'targeting', 'until'], removeGrant: ['key'], castFrom: ['from', 'fromVar', 'to', 'cost', 'activation', 'with'], modifyCast: ['cancel', 'refundSlot', 'dc', 'attackBonus', 'damageType', 'note', 'slotDelta'],
+  removeEffect: ['match', 'from'],  extendEffect: ['template'], endConcentration: [], grantAction: ['key', 'from', 'fromVar', 'action', 'name', 'text', 'cost', 'activation', 'targeting', 'until'], removeGrant: ['key'], castFrom: ['from', 'fromVar', 'to', 'cost', 'activation', 'with'], modifyCast: ['cancel', 'refundSlot', 'dc', 'attackBonus', 'damageType', 'note', 'slotDelta', 'noConcentration', 'durationMult'],
   resource: ['id', 'delta'],
   economy: ['action', 'bonus', 'reaction', 'attacks', 'move'],
   choose: ['prompt', 'var', 'options', 'pool', 'count'],
@@ -74,7 +77,7 @@ const NODE_KEYS = {
   if: ['when', 'then', 'else'],
   forEach: ['in', 'do'],
   repeat: ['n', 'do'],
-  move: ['mode', 'ft'],
+  move: ['mode', 'ft', 'to', 'provoke'],
   zone: ['name', 'on', 'affects', 'oncePerTurn', 'rounds', 'do', 'while', 'difficult', 'fully', 'withEffect'],
   moveZone: ['key'],
   summon: ['name', 'count', 'size', 'type', 'creatureType', 'ac', 'hp', 'speed', 'pb', 'score', 'attacksPerAction', 'attacks', 'actions', 'triggers', 'rollMods', 'resist', 'immune', 'conditionImmune', 'notes', 'link', 'group'],
@@ -97,7 +100,7 @@ void nodeKeysComplete;
 
 const STATIC_KEYS: Record<string, readonly string[]> = {
   ac: ['bonus'], speed: ['bonus'], hpMax: ['bonus'], spellDc: ['bonus'], speedSet: ['value', 'lock'],
-  resist: ['values'], resistAll: [], immune: ['values'], vuln: ['values'], conditionImmune: ['values'],
+  resist: ['values'], resistAll: [], immune: ['values'], vuln: ['values'], conditionImmune: ['values'], loseResist: ['values'],
 };
 const COST_KEYS: Array<[string, readonly string[]]> = [
   ['economy', ['economy', 'n']], ['resource', ['resource', 'n']], ['slot', ['slot']], ['recharge', ['recharge', 'id']], ['charges', ['charges', 'n']],
@@ -106,7 +109,7 @@ const COST_KEYS: Array<[string, readonly string[]]> = [
 const MODIFY_KEYS = {
   reroll: ['die', 'keep'], addToRoll: ['value'], setD20: ['value'], succeed: [],
   reduceDamage: ['value', 'types'], halveDamage: [], doubleDamage: [], evasion: [],
-  setHp: ['value'], cancel: ['refundSlot'], redirect: ['to'], absorb: ['from'], clearAdv: ['which'], rerollDamage: ['count'], adv: [], disadv: [],
+  setHp: ['value'], cancel: ['refundSlot'], redirect: ['to'], absorb: ['from'], clearAdv: ['which'], rerollDamage: ['count', 'below', 'keep', 'part'], adv: [], disadv: [],
 } as const satisfies { [K in Modify['op']]?: readonly FieldsOf<Modify, 'op', K>[] };
 type MissingModifyFields = { [K in keyof typeof MODIFY_KEYS]: Exclude<FieldsOf<Modify, 'op', K>, (typeof MODIFY_KEYS)[K][number]> }[keyof typeof MODIFY_KEYS];
 const modifyKeysComplete: [MissingModifyFields] extends [never] ? true : `lint 清单漏了字段：${MissingModifyFields & string}` = true;
@@ -137,7 +140,7 @@ export function lintShape(entry: unknown): string[] {
     if (!allowed) { out.push(`${at}：未知节点类型「${String(n.kind)}」（可用：${Object.keys(NODE_KEYS).join(' ')}）`); return; }
     keys(n, ['kind', ...allowed], `${at}（${n.kind}）`);
     if (n.attack !== undefined) keys(n.attack, KEYS.attackInfo, `${at}.attack`);
-    for (const f of ['onHit', 'onMiss', 'onFail', 'onSuccess', 'then', 'else', 'do', 'while']) nodes(n[f], `${at}.${f}`);
+    for (const f of ['onHit', 'onMiss', 'onFail', 'onSuccess', 'onWin', 'onLose', 'then', 'else', 'do', 'while']) nodes(n[f], `${at}.${f}`);
     if (n.kind === 'choose') list(n.options, `${at}.options`, (o, a) => { if (keys(o, ['label', 'value', 'do', 'when'], a)) nodes((o as Obj).do, `${a}.do`); });
     if (n.kind === 'modify') list(n.modify, `${at}.modify`, modifyItem);
     if (n.kind === 'applyEffect' && n.inline !== undefined) template(n.inline, `${at}.inline`);
@@ -210,6 +213,7 @@ export function lintShape(entry: unknown): string[] {
       if (mo.on !== undefined) keys(mo.on, KEYS.actionModOn, `${a}.on`);
       if (mo.activation === undefined && mo.rangeMult === undefined && mo.touchRange === undefined) out.push(`${a}：没说要改什么（activation / rangeMult / touchRange 至少写一个）`);
     });
+    list(o.weaponMods, `${at}.weaponMods`, (m, a) => { keys(m, KEYS.weaponMod, a); });
     nodes(o.onApply, `${at}.onApply`);
     nodes(o.onEnd, `${at}.onEnd`);
   };

@@ -31,6 +31,12 @@ export interface CastPlan {
   notes: string[];
   /** 有效环阶加几（孪生法术、分裂惑控）；不多花法术位 */
   slotDelta: number;
+  /** 不用专注（持续时间照旧，到时结束）：免专注施法这类 */
+  noConcentration: boolean;
+  /** 持续时间乘几（延效法术 2：最长 24 小时）；1 = 不变 */
+  durationMult: number;
+  /** 这些生物自动通过这次施法的豁免，豁免成功本该受一半伤害的改为不受伤害（法术塑形） */
+  spare: Id[];
 }
 
 export function newCastPlan(o: {
@@ -40,5 +46,6 @@ export function newCastPlan(o: {
   return {
     seq: o.seq, caster: o.caster, spell: o.spell, key: o.key, level: o.level, targets: o.targets.slice(),
     dc: o.dc ?? null, attackBonus: o.attackBonus ?? null, damageType: null, canceled: null, notes: [], slotDelta: 0,
+    noConcentration: false, durationMult: 1, spare: [],
   };
 }

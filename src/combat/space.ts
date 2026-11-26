@@ -170,7 +170,7 @@ function opportunity(tx: Tx, mover: Id, from: Cell, to: Cell, cause: number | nu
  * 每一步：先看离开了谁的触及范围（还在原来那格时，借机攻击挂在 leftReach 上），走过去，再看进了谁的触及范围（enteredReach：
  * 长柄武器大师）、进出了哪些区域。forced = 被推、被拉（不引发借机攻击；进触及、进区域照算）。走的人倒下 / 速度变成 0 就停下。
  */
-export function travel(tx: Tx, id: Id, path: Cell[], o: { forced: boolean; by?: Id; cause: number | null; with?: Id[] }): void {
+export function travel(tx: Tx, id: Id, path: Cell[], o: { forced: boolean; by?: Id; cause: number | null; with?: Id[]; noProvoke?: boolean }): void {
   const me = tx.pos?.[id];
   if (!me || path.length < 2) return;
   const by = o.by ?? id;
@@ -187,12 +187,14 @@ export function travel(tx: Tx, id: Id, path: Cell[], o: { forced: boolean; by?: 
   }
   const from = { x: me.x, y: me.y };
   let steps = 0;
+  /** 一路上到过谁 5 尺以内（moved after 的 event.near：四象神通这类「移动经过的生物」） */
+  const near = new Set<Id>();
   for (let i = 1; i < path.length; i++) {
     const c = tx.state.combatants[id];
     if (!c || c.live.dead || c.live.hp <= 0) break;
     const prev = { x: me.x, y: me.y };
     if (!o.forced) {
-      opportunity(tx, id, prev, path[i], o.cause, o.with);
+      if (!o.noProvoke) opportunity(tx, id, prev, path[i], o.cause, o.with);
       const after = tx.state.combatants[id];
       if (!after || after.live.dead || after.live.hp <= 0) break;
       if (effectiveView(tx, id).speed === 0) break;
@@ -201,6 +203,11 @@ export function travel(tx: Tx, id: Id, path: Cell[], o: { forced: boolean; by?: 
     me.x = path[i].x;
     me.y = path[i].y;
     steps++;
+    for (const other of Object.keys(tx.state.combatants)) {
+      if (other === id || !tx.pos?.[other]) continue;
+      const d = tx.spatial?.distance(id, other);
+      if (typeof d === 'number' && d <= 5) near.add(other);
+    }
     for (const e of entered) {
       if (!tx.state.combatants[id] || tx.state.combatants[id].live.dead) break;
       const seq = tx.emit('enteredReach', { id, of: e, forced: o.forced }, o.cause);
@@ -218,7 +225,7 @@ export function travel(tx: Tx, id: Id, path: Cell[], o: { forced: boolean; by?: 
     const seq = tx.emit('moved', { id, from, to: { x: me.x, y: me.y }, forced: o.forced }, o.cause);
     fireWindow(tx, {
       event: 'moved', window: 'after', actor: by, target: id,
-      scope: { event: { id, by, forced: o.forced, ft: steps * 5, from, to: { x: me.x, y: me.y } } }, cause: seq,
+      scope: { event: { id, by, forced: o.forced, ft: steps * 5, from, to: { x: me.x, y: me.y }, near: [...near] } }, cause: seq,
     });
   }
 }

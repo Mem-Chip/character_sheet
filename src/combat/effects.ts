@@ -5,7 +5,7 @@ import { zonesOfConcentration } from './space';
 import { makeEnv, nameOf } from './scope';
 import { fireWindow } from './triggers';
 import type { Tx } from './tx';
-import type { ActiveEffect, Aura, CombatantView, Duration, EffectId, EffectTemplate, Entry, GameEvent, Id, Node, StaticMod } from './types';
+import type { ActiveEffect, AttackRow, Aura, CombatantView, Duration, EffectId, EffectTemplate, Entry, GameEvent, Id, Node, StaticMod, WeaponMod } from './types';
 import { entryKeyOf, subOf } from '../keys';
 
 /**
@@ -176,6 +176,32 @@ export function skillBonus(v: CombatantView, skill: string, fallbackAbility?: 's
 }
 
 /**
+ * 这次检定 / 豁免有没有熟练、有没有专精（roll.proficient / roll.expertise）。
+ * 人物卡给了熟练表（view.prof）就查表；怪物、手搓的按总值推：总值 ≥ 调整值 + 熟练加值算熟练，≥ 调整值 + 两倍算专精。
+ * 攻击检定一律算熟练（引擎不追踪武器熟练）。
+ */
+export function proficiencyOf(v: CombatantView, kind: string, ability?: string, skill?: string): { proficient: boolean; expertise: boolean } {
+  const no = { proficient: false, expertise: false };
+  if (kind === 'attack') return { proficient: true, expertise: false };
+  const ab = ability as 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha' | undefined;
+  if (kind === 'save') {
+    if (!ab) return no;
+    return { proficient: v.prof ? v.prof.saves.includes(ab) : v.save[ab] >= v.mod[ab] + v.pb, expertise: false };
+  }
+  if (!skill) return no;
+  const def = SKILL_ALIAS[skill];
+  const names = def ? [skill, def[0], def[0].replace(/-/g, ' '), def[1]] : [skill];
+  if (v.prof) {
+    const p = v.prof;
+    return { proficient: names.some((n) => p.skills.includes(n)), expertise: names.some((n) => p.expertise.includes(n)) };
+  }
+  const base = ab ?? def?.[2];
+  const total = names.map((n) => v.skill[n]).find((x) => x !== undefined);
+  if (total === undefined || !base) return no;
+  return { proficient: total >= v.mod[base] + v.pb, expertise: total >= v.mod[base] + 2 * v.pb };
+}
+
+/**
  * 2024 荒野形态属性合并（XPHB p.81）：
  * - 保留德鲁伊的 HP、生命骰、智力/感知/魅力、熟练加值、职业特性与语言
  * - 替换为野兽的体型、速度、力量/敏捷/体质、AC、天生攻击、抗性/免疫/易伤
@@ -309,6 +335,64 @@ export function auraGate(tx: Tx, gate: { aura: Aura; holder: Id }, who: Id): boo
   return a !== undefined ? a : new Unknown([q]);
 }
 
+/** 伤害文本（'1d8 + 3'）末尾的定值加 d */
+function addFlat(dmg: string, d: number): string {
+  if (!d) return dmg;
+  const m = /\s*([+-])\s*(\d+)\s*$/.exec(dmg);
+  const cur = m ? (m[1] === '-' ? -1 : 1) * Number(m[2]) : 0;
+  const head = m ? dmg.slice(0, m.index) : dmg;
+  const n = cur + d;
+  return n === 0 ? head : `${head} ${n > 0 ? '+' : '-'} ${Math.abs(n)}`;
+}
+
+/** 把效应的 weaponMods 叠到一行攻击上（见 types.ts 的 WeaponMod） */
+function moddedWeapon(tx: Tx, id: Id, v: CombatantView, row: AttackRow, list: Array<{ m: WeaponMod; effect: ActiveEffect }>): AttackRow {
+  let r = row;
+  for (const { m, effect } of list) {
+    const env = makeEnv(tx, { self: id, source: effect.source, effect });
+    if (m.weapon !== undefined) {
+      let w: string = m.weapon;
+      if (/^[a-z]+\./.test(w)) {
+        const x = run(w, env);
+        if (x instanceof Unknown || x == null) continue;
+        w = String(x);
+      }
+      w = w.replace(/^weapon:/, '');
+      if (r.id !== w && r.name !== w) continue;
+    }
+    if (m.melee !== undefined && r.melee !== m.melee) continue;
+    if (m.ranged !== undefined && r.ranged !== m.ranged) continue;
+    if (m.names && !m.names.some((n) => r.name.includes(n))) continue;
+    const num = (e: string | number | boolean) => { const x = runInt(e, env); return x instanceof Unknown ? 0 : x; };
+    let bonus = r.bonus;
+    let damage = r.damage;
+    let ability = r.ability;
+    if (m.ability) {
+      const nb = m.ability === 'spell' ? v.spell?.ability : m.ability;
+      if (nb && nb !== r.ability) {
+        const d = v.mod[nb] - v.mod[r.ability];
+        bonus += d;
+        damage = addFlat(damage, d);
+        ability = nb;
+      }
+    }
+    const all = m.bonus !== undefined ? num(m.bonus) : 0;
+    bonus += all + (m.attackBonus !== undefined ? num(m.attackBonus) : 0);
+    damage = addFlat(damage, all + (m.damageBonus !== undefined ? num(m.damageBonus) : 0));
+    if (m.die !== undefined) {
+      const d = run(m.die, env);
+      if (!(d instanceof Unknown) && d != null) damage = damage.replace(/\d*d\d+/i, String(d));
+    }
+    r = {
+      ...r, bonus, damage, ability,
+      ...(m.damageType ? { damageType: normType(m.damageType) } : {}),
+      ...(m.extra?.length ? { extra: [...(r.extra ?? []), ...m.extra] } : {}),
+      ...(m.magic || all > 0 ? { magic: true } : {}),
+    };
+  }
+  return r;
+}
+
 /**
  * 基础 view + 荒野形态变形覆盖 + 生效效应的 statics。
  * ⚠️ statics 里的表达式可能引用 `self.ac` 这种依赖 view 的东西 —— 计算期间再取 view 时返回基础（或变形后基础）view，避免无限递归。
@@ -336,12 +420,17 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
     // 战斗中拔出 / 收起过的武器
     const wield = c.live.wield;
     if (wield && Object.keys(wield).length) v.attacks = v.attacks.map((a) => (a.id in wield ? { ...a, held: wield[a.id] } : a));
+    // 临时改武器（魔化武器、橡棍术、元素武器）
+    const wmods = activeTemplates(tx, id).flatMap((a) => (a.tpl.weaponMods ?? []).map((m) => ({ m, effect: a.effect })));
+    if (wmods.length) v.attacks = v.attacks.map((row) => moddedWeapon(tx, id, v, row, wmods));
     let acBonus = 0;
     let dcBonus = 0;
     let speedBonus = 0;
     let hpMaxBonus = 0;
     let speedSet: number | null = null;
     let resistAll = false;
+    /** 失去的抗性（元素灾厄）：最后从抗性里去掉，盖过别的效应给的 */
+    const lose = new Set<string>();
     /** 把一批静态修正并进 v（效应模板和灵光共用同一套解释） */
     const applyStatics = (list: StaticMod[] | undefined, source: Id | null, effect: ActiveEffect | undefined) => {
       const num = (e: string | number | boolean) => {
@@ -366,6 +455,7 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
           case 'immune': v.immune.push(...types(m.values)); break;
           case 'vuln': v.vuln.push(...types(m.values)); break;
           case 'conditionImmune': v.conditionImmune.push(...m.values); break;
+          case 'loseResist': for (const t of types(m.values)) lose.add(t); break;
         }
       }
     };
@@ -386,7 +476,7 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
     // 「速度变为 0，且无法被增加」：设定值优先于一切加值
     v.speed = speedSet !== null ? speedSet : Math.max(0, v.speed + speedBonus);
     if (resistAll) v.resist.push('*');
-    v.resist = [...new Set(v.resist)];
+    v.resist = [...new Set(v.resist)].filter((t) => !lose.has(normType(t)) && !lose.has(t));
     v.immune = [...new Set(v.immune)];
     v.vuln = [...new Set(v.vuln)];
     v.conditionImmune = [...new Set(v.conditionImmune)];

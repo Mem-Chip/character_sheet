@@ -1,8 +1,8 @@
-import { ABIL_CN, Dice, Unknown, run, runBool, runDice, runInt, type ExprSrc, type Question, type Value } from '../expr';
+import { ABIL_CN, ABILS, Dice, Unknown, run, runBool, runDice, runInt, type Ability, type ExprSrc, type Question, type Value } from '../expr';
 import { applyDamagePacket, applyHeal, grantTempHp, maxDiceFor, normType, rollComponent, type DamageComponent, type DamagePacket } from './damage';
 import { controllerOf, d20Test, rollValue } from './d20';
 import { newCastPlan, type CastPlan } from './castplan';
-import { currentAction, markAction, resultOf, spellMetaOf, type ActionInstance } from './instance';
+import { currentAction, logTurn, markAction, resultOf, spellMetaOf, type ActionInstance } from './instance';
 import { activeTemplates, applyEffect, conditionsInNodes, effectiveView, effectsOf, endConcentration, endEffect, findEffect, skillBonus, startConcentration } from './effects';
 import { makeEnv, nameOf, type ScopeData } from './scope';
 import { entryOf } from './collect';
@@ -46,6 +46,8 @@ export interface ExecCtx {
   /** 本动作开启的专注（施加的效应默认链接到它） */
   concentrationId?: EffectId;
   concentrationDuration?: Duration;
+  /** 专注法术这次免专注施放：效应照专注的持续时间挂，但不链接专注 */
+  concentrationFree?: boolean;
   attack?: AttackInfo;
   roll?: Record<string, Value>;
   damage?: Record<string, Value>;
@@ -192,6 +194,28 @@ function runNode(tx: Tx, n: Node, ctx: ExecCtx): void {
       runNodes(tx, r.outcome === 'success' ? n.onSuccess : n.onFail, { ...ctx, roll: rollValue(r), cause: r.seq, dc });
       return;
     }
+    case 'contest': return perTarget(tx, ctx, (c) => runContest(tx, n, c));
+    case 'reveal': return perTarget(tx, ctx, (c) => {
+      const id = c.target!;
+      const v = effectiveView(tx, id);
+      const what = n.what ?? ['resist', 'immune', 'vuln', 'conditionImmune'];
+      const list = (xs: string[]) => (xs.length ? xs.join('、') : '无');
+      const parts = what.map((w) => {
+        switch (w) {
+          case 'resist': return `抗性：${list(v.resist)}`;
+          case 'immune': return `伤害免疫：${list(v.immune)}`;
+          case 'vuln': return `易伤：${list(v.vuln)}`;
+          case 'conditionImmune': return `状态免疫：${list(v.conditionImmune)}`;
+          case 'ac': return `AC ${v.ac}`;
+          case 'hp': return `生命值 ${tx.state.combatants[id].live.hp}/${v.hpMax}`;
+          case 'saves': return `豁免 ${ABILS.map((a) => `${ABIL_CN[a]}${v.save[a] >= 0 ? '+' : ''}${v.save[a]}`).join(' ')}`;
+          case 'speed': return `速度 ${v.speed} 尺`;
+          case 'level': return `等级 / 挑战等级 ${v.level}`;
+          default: return '';
+        }
+      }).filter(Boolean);
+      tx.emit('note', { text: `${ctx.actionName}：${nameOf(tx, id)} —— ${parts.join('；')}`, owner: ctx.self, target: id }, ctx.cause);
+    });
     case 'damage': return runDamageNodes(tx, [n], ctx);
     case 'mark': {
       const v = n.value === undefined ? true : run(n.value, env(tx, ctx));
@@ -218,6 +242,14 @@ function runNode(tx: Tx, n: Node, ctx: ExecCtx): void {
     case 'chooseTargets': {
       const picks = pickTargets(tx, ctx, n, n.prompt);
       if (n.var) (ctx.vars ??= {})[n.var] = picks.length;
+      if (n.addTo === 'spare') {
+        const plan = ctx.interrupting ?? tx.windowPlan;
+        if (!plan) tx.emit('note', { text: `${ctx.actionName}：这里没有正在施展的法术`, owner: ctx.self }, ctx.cause);
+        else {
+          for (const id of picks) if (!plan.spare.includes(id)) plan.spare.push(id);
+          if (picks.length) plan.notes.push(`${ctx.actionName}：${picks.map((id) => nameOf(tx, id)).join('、')} 不受「${plan.spell}」影响（豁免自动成功、不受伤害）`);
+        }
+      }
       if (n.addTo === 'cast') {
         const plan = ctx.interrupting ?? tx.windowPlan;
         if (!plan) {
@@ -341,6 +373,11 @@ function runNode(tx: Tx, n: Node, ctx: ExecCtx): void {
       if (n.attackBonus !== undefined) plan.attackBonus = num(tx, ctx, n.attackBonus, '改写后的攻击加值');
       if (n.damageType) plan.damageType = normType(n.damageType);
       if (n.slotDelta !== undefined) plan.slotDelta += num(tx, ctx, n.slotDelta, '有效环阶加值');
+      if (n.noConcentration) { plan.noConcentration = true; plan.notes.push(`${ctx.actionName}：「${plan.spell}」不需要专注`); }
+      if (n.durationMult !== undefined) {
+        const k = num(tx, ctx, n.durationMult, '持续时间倍数');
+        if (k > 0 && k !== 1) { plan.durationMult *= k; plan.notes.push(`${ctx.actionName}：「${plan.spell}」持续时间 ×${k}（最长 24 小时）`); }
+      }
       if (n.note) plan.notes.push(String(n.note));
       return;
     }
@@ -487,6 +524,16 @@ function runNode(tx: Tx, n: Node, ctx: ExecCtx): void {
     }
     case 'move': {
       const ft = num(tx, ctx, n.ft, '距离');
+      if (n.mode === 'walk') {
+        // 给一笔免费移动：这个回合内拖棋子时先花它（session.ts 的 move 命令），不花自己的移动力
+        for (const id of recipients(tx, ctx, n.to ?? 'target')) {
+          const c = tx.state.combatants[id];
+          if (!c || c.live.dead || ft <= 0) continue;
+          tx.emit('freeMoveSet', { id, freeMove: { ft, provoke: n.provoke !== false, at: tx.turnKey(), label: ctx.actionName } }, ctx.cause);
+          tx.emit('note', { text: `${ctx.actionName}：${c.name} 现在可以移动最多 ${ft} 尺${n.provoke === false ? '（不引发借机攻击）' : ''}，不花自己的移动力 —— 在地图上拖动棋子`, owner: ctx.self, target: id }, ctx.cause);
+        }
+        return;
+      }
       // 推离 / 拉近：有地图就真的动棋子；传送提示人手动拖（界面看到这条会自动进入「选落点」模式）
       const done = n.mode !== 'teleport' && !!ctx.target && shove(tx, ctx.self, ctx.target, ft, n.mode, ctx.cause);
       if (!done) {
@@ -514,7 +561,7 @@ function runNode(tx: Tx, n: Node, ctx: ExecCtx): void {
         ...(n.while?.length ? { while: n.while } : {}), ...(n.difficult ? { difficult: true } : {}), ...(n.fully ? { fully: true } : {}), ...(ctx.vars && Object.keys(ctx.vars).length ? { vars: { ...ctx.vars } } : {}),
         oncePerTurn: n.oncePerTurn ?? true, confirm: false, link: tied?.id ?? ctx.concentrationId ?? null,
         ...(Object.keys(currentAction(tx)?.marks ?? {}).length ? { marks: { ...currentAction(tx)!.marks } } : {}),
-        untilRound: n.rounds && round !== null ? round + n.rounds : null, hits: {}, ...(ctx.slot !== undefined ? { slot: ctx.slot } : {}),
+        untilRound: round !== null && (n.rounds || (ctx.concentrationFree && roundsOf(ctx.concentrationDuration))) ? round + (n.rounds || roundsOf(ctx.concentrationDuration)) : null, hits: {}, ...(ctx.slot !== undefined ? { slot: ctx.slot } : {}),
       };
       placeZone(tx, zone, ctx.cause);
       return;
@@ -828,7 +875,9 @@ function runSummon(tx: Tx, n: Extract<Node, { kind: 'summon' }>, ctx: ExecCtx): 
 
 function applyEffectNode(tx: Tx, n: Extract<Node, { kind: 'applyEffect' }>, ctx: ExecCtx, bearer: Id): void {
   const linkTo = n.link !== false ? ctx.concentrationId : undefined;
-  const duration = n.duration ?? (linkTo ? ctx.concentrationDuration : undefined);
+  const base = n.duration ?? (linkTo || (ctx.concentrationFree && n.link !== false) ? ctx.concentrationDuration : undefined);
+  // 延效法术：数据里自己写的持续时间也跟着乘（专注的那份在开专注时已经乘过了）
+  const duration = base && n.duration && ctx.cast && ctx.cast.durationMult !== 1 ? scaleDuration(base, ctx.cast.durationMult) : base;
   const state: Record<string, unknown> = {};
   for (const [k, e] of Object.entries(n.state ?? {})) {
     const v = run(e, env(tx, ctx));
@@ -876,6 +925,7 @@ function runAttack(tx: Tx, n: Extract<Node, { kind: 'attack' }>, ctx: ExecCtx): 
   const hctx: ExecCtx = { ...ctx, attack, attacker: ctx.self, roll: rollValue(r), cause: r.seq };
   const inst = currentAction(tx);
   if (inst) { inst.attack = attack; resultOf(inst, target); }
+  logTurn(tx, ctx.self, { attacked: target, ...(r.outcome === 'hit' ? { hit: target } : {}) }, r.seq);
 
   const miss = (why?: string) => {
     const seq = tx.emit('attackMissed', { attacker: ctx.self, target, label: ctx.actionName, total: r.total, vs: r.vs, why }, r.seq);
@@ -985,6 +1035,14 @@ function runSave(tx: Tx, n: Extract<Node, { kind: 'save' }>, ctx: ExecCtx): void
   const tv = effectiveView(tx, target);
   // 由目标选择属性时，替目标选加值高的那个
   const ability = Array.isArray(n.ability) ? n.ability.reduce((best, a) => (tv.save[a] > tv.save[best] ? a : best)) : n.ability;
+  // 法术塑形：施法者挑出来的生物自动成功，成功那一支里的伤害（本该减半的）也不吃
+  if (ctx.cast?.spare.includes(target)) {
+    const seq = tx.emit('note', { text: `${nameOf(tx, target)} 不受「${ctx.actionName}」影响（豁免自动成功、不受伤害）`, owner: ctx.self, target }, ctx.cause);
+    const sinst = currentAction(tx);
+    if (sinst) resultOf(sinst, target).saved = true;
+    runNodes(tx, (n.onSuccess ?? []).filter((x) => x.kind !== 'damage'), { ...ctx, target, cause: seq, dc, save: { ability, success: true, half: false } });
+    return;
+  }
   const forced = tx.emit('saveForced', { actor: ctx.self, target, ability, dc, label: ctx.actionName }, ctx.cause);
   fireWindow(tx, { event: 'saveForced', window: 'after', actor: ctx.self, target, scope: {}, cause: forced });
   const r = d20Test(tx, {
@@ -1002,6 +1060,38 @@ function runSave(tx: Tx, n: Extract<Node, { kind: 'save' }>, ctx: ExecCtx): void
   // 结果窗口：强力戏法这类「豁免成功时…」挂这里；runBranch 能改跑另一支
   withPending(currentAction(tx), { kind: 'save', target, node: n, ran: ok ? 'onSuccess' : 'onFail', ctx: sctx }, () =>
     fireWindow(tx, { event: ok ? 'saveSucceeded' : 'saveFailed', window: 'after', actor: ctx.self, target, scope: { roll: rollValue(r) }, cause: seq }));
+}
+
+/**
+ * 对抗检定：自己掷一次属性（技能）检定，目标掷一次（属性 / 技能写数组 = 目标挑加值高的那个），
+ * 自己的总值**高于**对方才算赢；打平 = 维持原状，按发起方没赢算（2024 规则）。
+ */
+function runContest(tx: Tx, n: Extract<Node, { kind: 'contest' }>, ctx: ExecCtx): void {
+  const target = ctx.target!;
+  const sv = effectiveView(tx, ctx.self);
+  const tv = effectiveView(tx, target);
+  const mine = n.skill ? skillBonus(sv, n.skill, n.ability) : sv.mod[n.ability];
+  const mr = d20Test(tx, {
+    roller: ctx.self, kind: 'check', ability: n.ability, skill: n.skill, bonus: mine, target,
+    label: `${ABIL_CN[n.ability]}${n.skill ? `（${n.skill}）` : ''}对抗（${ctx.actionName}）`, cause: ctx.cause,
+  });
+  // 对方：在给的几种里挑加值高的
+  const opts: Array<{ ability: Ability; skill?: string; bonus: number }> = [];
+  for (const a of [n.vs.ability].flat()) {
+    const sks = n.vs.skill === undefined ? [undefined] : [n.vs.skill].flat();
+    for (const sk of sks) opts.push({ ability: a, skill: sk, bonus: sk ? skillBonus(tv, sk, a) : tv.mod[a] });
+  }
+  const best = opts.reduce((b, o) => (o.bonus > b.bonus ? o : b), opts[0]);
+  const tr = d20Test(tx, {
+    roller: target, kind: 'check', ability: best.ability, skill: best.skill, bonus: best.bonus, target: ctx.self,
+    label: `${ABIL_CN[best.ability]}${best.skill ? `（${best.skill}）` : ''}对抗（${ctx.actionName}）`, cause: mr.seq,
+  });
+  const win = mr.total > tr.total;
+  const seq = tx.emit('note', {
+    text: `${ctx.actionName}：${nameOf(tx, ctx.self)} ${mr.total} 对 ${nameOf(tx, target)} ${tr.total} —— ${win ? `${nameOf(tx, ctx.self)} 胜` : mr.total === tr.total ? '平手（维持原状）' : `${nameOf(tx, target)} 胜`}`,
+    owner: ctx.self, target,
+  }, tr.seq);
+  runNodes(tx, win ? n.onWin : n.onLose, { ...ctx, target, roll: rollValue(mr), cause: seq });
 }
 
 /** 开窗口期间把「停在哪个结果上」挂到动作实例上（窗口关了就撤，免得后面的窗口误用） */
@@ -1269,6 +1359,25 @@ export function payCosts(tx: Tx, id: Id, costs: Cost[], label: string, cause: nu
  * 动作
  * ========================================================================== */
 
+/** 持续时间乘几（延效法术），最长 24 小时；即时 / 手动结束的不变 */
+export function scaleDuration(d: Duration, k: number): Duration {
+  if (k === 1 || d.instant || d.manual) return d;
+  const DAY = 24 * 60 * 10;
+  const r = (d.rounds ?? 0) + (d.minutes ?? 0) * 10 + (d.hours ?? 0) * 600;
+  if (!r) return d;
+  const n = Math.min(DAY, Math.round(r * k));
+  const out: Duration = { ...d };
+  delete out.rounds; delete out.minutes; delete out.hours;
+  if (n % 600 === 0) out.hours = n / 600; else if (n % 10 === 0) out.minutes = n / 10; else out.rounds = n;
+  return out;
+}
+
+/** 持续时间折成轮数（区域没有专注时按它消失） */
+function roundsOf(d: Duration | undefined): number {
+  if (!d) return 0;
+  return (d.rounds ?? 0) + (d.minutes ?? 0) * 10 + (d.hours ?? 0) * 600;
+}
+
 export function collectDamageDefs(nodes: Node[], out: Record<string, Extract<Node, { kind: 'damage' }>> = {}): Record<string, Extract<Node, { kind: 'damage' }>> {
   for (const n of nodes) {
     if (n.kind === 'damage' && n.id) out[n.id] = n;
@@ -1284,6 +1393,7 @@ export function weaponAction(row: AttackRow): Action {
   const attack: Partial<AttackInfo> = {
     melee: row.melee, ranged: row.ranged, weapon: true, spell: false, unarmed: false, finesse: row.finesse,
     reach: !!row.reach, ability: row.ability, damageType: normType(row.damageType), item: row.name, mastery: row.mastery ?? null,
+    props: [...(row.props ?? [])], magic: !!row.magic,
   };
   return {
     id: row.id,
@@ -1552,9 +1662,13 @@ export function executeAction(tx: Tx, o: ExecuteOpts): void {
   // 动作实例：这次动作结算期间，所有窗口和表达式都能用 action.* 读到它（instance.ts）
   const tags = action.tags ?? [];
   const meta = isSpell ? spellMetaOf(entryKey, entryOf(tx, actor, entryKey), action) : null;
+  const kind = isSpell ? 'spell' : tags.includes('weapon') ? 'weapon' : tags.includes('item') ? 'item' : 'feature';
+  // 本回合的动作史（usedThisTurn）：键、名字、性质
+  logTurn(tx, actor, { used: [entryKey, o.actionKey, action.name, `kind:${kind}`, `economy:${act}`, ...tags.map((t) => `tag:${t}`)] }, seq);
   const inst: ActionInstance = {
     seq, by: actor, name: action.name, key: entryKey,
     kind: isSpell ? 'spell' : tags.includes('weapon') ? 'weapon' : tags.includes('item') ? 'item' : 'feature',
+    tags: tags.slice(),
     economy: act,
     onMyTurn: !inCombat(tx) || tx.state.order[tx.state.turnIndex] === actor,
     spell: meta ? { ...meta, slot: slotLevel0 ?? meta.level } : null,
@@ -1586,6 +1700,7 @@ function runAction(tx: Tx, o: ExecuteOpts, x: {
     } else if (c.economy.attacksLeft === 0 && (o.force || c.economy.action > 0) && per >= need) {
       tx.emit('economyChanged', { id: actor, patch: { action: Math.max(0, c.economy.action - 1), attacksLeft: per - need } }, seq);
       tx.emit('note', { text: `${c.name} 执行「攻击」动作（本动作共 ${per} 次攻击）`, owner: actor }, seq);
+      logTurn(tx, actor, { used: ['攻击', 'economy:action'] }, seq);
     } else if (o.force) {
       tx.emit('economyChanged', { id: actor, patch: { attacksLeft: 0 } }, seq);
     } else if (c.economy.attacksLeft > 0) {
@@ -1669,8 +1784,10 @@ function runAction(tx: Tx, o: ExecuteOpts, x: {
   }
 
   let concentrationId: EffectId | undefined;
-  if (action.concentration) {
-    concentrationId = startConcentration(tx, actor, action.name, action.concentration, entryKey, seq).id;
+  // 延效法术：持续时间乘几（最长 24 小时）；免专注：照样有持续时间，只是不开专注
+  const castDuration = action.concentration ? scaleDuration(action.concentration, castPlan?.durationMult ?? 1) : undefined;
+  if (castDuration && !castPlan?.noConcentration) {
+    concentrationId = startConcentration(tx, actor, action.name, castDuration, entryKey, seq).id;
   }
   const form = o.options?.form as CombatantView | undefined;
   // 「只对自己」的动作（免位施放护盾类：targeting.type = 'self'）没点目标也当成选了自己，
@@ -1691,7 +1808,8 @@ function runAction(tx: Tx, o: ExecuteOpts, x: {
     cause: seq,
     locals: {},
     concentrationId,
-    concentrationDuration: action.concentration,
+    concentrationDuration: castDuration,
+    ...(castDuration && !concentrationId ? { concentrationFree: true } : {}),
     damageDefs: collectDamageDefs(action.root),
     ...(castPlan ? { cast: castPlan } : {}),
     ...(o.interrupting ? { interrupting: o.interrupting } : {}),

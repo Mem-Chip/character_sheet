@@ -896,7 +896,10 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
                 const ft = gridFeet(moving.at.x - moving.from.x, moving.at.y - moving.from.y, diagonal) + extra;
                 const rough = extra ? `（困难地形 +${extra}）` : '';
                 const left = moving.id === current ? st.combatants[moving.id]?.economy.move : undefined;
-                return left != null ? `${ft}${rough} / 剩 ${left} 尺` : `${ft}${rough} 尺`;
+                // 能力给的免费移动（灵感织衣、推击剑舞）：这个回合内有效，先花它
+                const fm = st.combatants[moving.id]?.freeMove;
+                const free = fm && fm.at === `${st.round ?? 0}:${st.turnIndex}` ? `（${fm.label}免费 ${fm.ft} 尺）` : '';
+                return left != null ? `${ft}${rough} / 剩 ${left} 尺${free}` : `${ft}${rough} 尺${free}`;
               })()}</text>
             )}
             {drag?.kind === 'measure' && (() => {

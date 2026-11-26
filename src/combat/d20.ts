@@ -1,6 +1,7 @@
 import { Dice, Unknown, runBool, runDice, runInt, type Ability, type Question, type Value } from '../expr';
 import { auraGate, rollModsOf, type Declared } from './collect';
-import { markAction } from './instance';
+import { currentAction, markAction } from './instance';
+import { effectiveView, proficiencyOf } from './effects';
 import { makeEnv, nameOf, type ScopeData } from './scope';
 import { fireWindow } from './triggers';
 import type { Tx } from './tx';
@@ -31,6 +32,8 @@ export interface RollRequest {
   critRange?: number;
   /** 这次检定防的是哪些状态（失败会被施加的、豁免成功能摆脱的）：roll.against */
   against?: string[];
+  /** 这次检定是不是法术引起的（法术攻击、法术逼的豁免）：不给就按攻击性质 / 当前动作推。roll.spell、RollFilter.spell 读它 */
+  spell?: boolean;
   label: string;
   cause: number | null;
 }
@@ -54,6 +57,10 @@ export interface RollResult {
   ability?: Ability;
   skill?: string;
   against?: string[];
+  /** 法术引起的检定；有没有熟练 / 专精 */
+  spell?: boolean;
+  proficient?: boolean;
+  expertise?: boolean;
   label: string;
   /** 掷出的 d20（一颗或两颗） */
   d20: number[];
@@ -84,7 +91,9 @@ export interface RollResult {
 
 const arr = <T>(x: T | T[] | undefined): T[] => (x === undefined ? [] : Array.isArray(x) ? x : [x]);
 
-export function filterMatches(f: RollFilter, req: Pick<RollRequest, 'kind' | 'sub' | 'ability' | 'skill' | 'attack'>): boolean {
+export function filterMatches(f: RollFilter, req: Pick<RollRequest, 'kind' | 'sub' | 'ability' | 'skill' | 'attack' | 'spell'>): boolean {
+  // spell：d20 检定这边只在请求说了「是不是法术」时才筛（伤害那边自己筛）
+  if (f.spell !== undefined && req.spell !== undefined && f.spell !== req.spell) return false;
   const kinds = arr(f.kind);
   const kindOk = kinds.some((k) => (k === 'd20' ? true : k === req.kind || (req.sub !== undefined && k === req.sub)));
   if (!kindOk) return false;
@@ -177,9 +186,14 @@ export function evaluateMods(
 /** 掷一次 D20 检定（不含命中窗口） */
 export function d20Test(tx: Tx, req: RollRequest): RollResult {
   const index = tx.rollIdx++;
+  if (req.spell === undefined) {
+    const inst = currentAction(tx);
+    req = { ...req, spell: req.attack ? !!req.attack.spell : !!inst && inst.kind === 'spell' };
+  }
+  const pf = tx.state.combatants[req.roller] ? proficiencyOf(effectiveView(tx, req.roller), req.kind, req.ability, req.skill) : { proficient: false, expertise: false };
   const rollScope: Record<string, Value> = {
     kind: req.kind, sub: req.sub ?? null, ability: req.ability ?? null, skill: req.skill ?? null, roller: req.roller, target: req.target ?? null,
-    against: req.against ?? [],
+    against: req.against ?? [], spell: !!req.spell, proficient: pf.proficient, expertise: pf.expertise,
   };
 
   // ② 收集
@@ -266,7 +280,7 @@ export function d20Test(tx: Tx, req: RollRequest): RollResult {
   }
 
   const result: RollResult = {
-    index, roller: req.roller, target: req.target ?? null, kind: req.kind, sub: req.sub, ability: req.ability, skill: req.skill, against: req.against ?? [], label: req.label,
+    index, roller: req.roller, target: req.target ?? null, kind: req.kind, sub: req.sub, ability: req.ability, skill: req.skill, against: req.against ?? [], spell: !!req.spell, proficient: pf.proficient, expertise: pf.expertise, label: req.label,
     d20, natural, kept: Math.max(natural, minD20), extra, bonus: req.bonus, flat, total: 0,
     vs: req.vs === undefined ? null : req.vs + targetAdd,
     adv, disadv, cancelled, autoFail, autoSucceed, critRange, outcome: null, crit: false, autoCritOnHit,
@@ -393,7 +407,7 @@ export function rollValue(r: RollResult): Record<string, Value> {
   return {
     kind: r.kind, sub: r.sub ?? null, ability: r.ability ?? null, skill: r.skill ?? null, natural: r.natural, total: r.total,
     vs: r.vs, adv: r.adv, disadv: r.disadv, roller: r.roller, target: r.target, crit: r.crit,
-    failing: isFailing(r), against: r.against ?? [],
+    failing: isFailing(r), against: r.against ?? [], spell: !!r.spell, proficient: !!r.proficient, expertise: !!r.expertise,
   };
 }
 

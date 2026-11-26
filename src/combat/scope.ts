@@ -3,7 +3,7 @@ import {
   type CmpOp, type EvalEnv, type FnImpl, type FnSig, type Question, type RefShape, type RefValue, type ScopeDef, type Ty, type Value,
 } from '../expr';
 import { effectiveView, exhaustionOf, findEffect, hasCondition, concentrationOf } from './effects';
-import { actionValue, currentAction } from './instance';
+import { actionValue, currentAction, turnLogHas, usedThisTurn } from './instance';
 import { zonesAt } from './space';
 import type { Tx } from './tx';
 import type { ActiveEffect, AttackInfo, Id } from './types';
@@ -42,6 +42,10 @@ export const REF_SHAPE: RefShape = {
     isEnemyOf: { params: [T.ref], returns: T.bool },
     isAllyOf: { params: [T.ref], returns: T.bool },
     resource: { params: [T.str], returns: T.num, doc: '资源剩余次数' },
+    usedThisTurn: { params: [T.str], returns: T.bool, doc: "这回合用过没有：动作名 / 键，或性质 spell / weapon / bonus / action / 攻击（执行了「攻击」动作）" },
+    attackedThisTurn: { params: [T.ref], returns: T.bool, doc: '这回合攻击过某人没有' },
+    hitThisTurn: { params: [T.ref], returns: T.bool, doc: '这回合命中过某人没有' },
+    damagedThisTurn: { params: [T.ref], returns: T.bool, doc: '这回合伤到过某人没有' },
   },
 };
 
@@ -67,24 +71,31 @@ const FUNCS: Record<string, FnSig> = {
 const ROLL_FULL = T.obj({
   kind: T.str, sub: T.str, ability: T.str, skill: T.str, natural: T.num, total: T.num, vs: T.num, adv: T.bool, disadv: T.bool,
   roller: T.str, target: T.str, crit: T.bool, failing: T.bool, against: T.list(T.str),
+  spell: T.bool, proficient: T.bool, expertise: T.bool,
 });
-/** against：这次检定防的是哪些状态（豁免失败会挂上的、豁免成功能摆脱的），includes(roll.against, '中毒') */
-const ROLL_PRE = T.obj({ kind: T.str, sub: T.str, ability: T.str, skill: T.str, roller: T.str, target: T.str, against: T.list(T.str) });
+/**
+ * against：这次检定防的是哪些状态（豁免失败会挂上的、豁免成功能摆脱的），includes(roll.against, '中毒')；
+ * spell：法术引起的（法术攻击、法术逼的豁免）；proficient / expertise：这项检定有没有熟练 / 专精（可靠才能）
+ */
+const ROLL_PRE = T.obj({
+  kind: T.str, sub: T.str, ability: T.str, skill: T.str, roller: T.str, target: T.str, against: T.list(T.str),
+  spell: T.bool, proficient: T.bool, expertise: T.bool,
+});
 const ATTACK = T.obj({
   melee: T.bool, ranged: T.bool, weapon: T.bool, spell: T.bool, unarmed: T.bool, finesse: T.bool, reach: T.bool,
-  ability: T.str, damageType: T.str, item: T.str, mastery: T.str,
+  ability: T.str, damageType: T.str, item: T.str, mastery: T.str, props: T.list(T.str), magic: T.bool,
 });
 /** 动作实例（instance.ts）：正在结算的那次动作；不在动作里 = null */
 const ACTION = T.obj({
-  name: T.str, key: T.str, kind: T.str, economy: T.str, onMyTurn: T.bool, by: T.ref,
+  name: T.str, key: T.str, kind: T.str, economy: T.str, onMyTurn: T.bool, by: T.ref, tags: T.list(T.str),
   spell: T.obj({ level: T.num, slot: T.num, school: T.str, lists: T.list(T.str), concentration: T.bool, ritual: T.bool, range: T.any, components: T.str }),
   attack: ATTACK, targets: T.list(T.ref), targetCount: T.num, marks: T.open, parent: T.open, zone: T.str,
   result: T.obj({ hit: T.bool, crit: T.bool, saved: T.bool, damage: T.num, reducedTo0: T.bool, killed: T.bool }),
   results: T.list(T.open), hitCount: T.num, critCount: T.num, savedCount: T.num, failedCount: T.num, damageTotal: T.num, downedCount: T.num,
   damage: T.obj({ dice: T.dice, die: T.dice, type: T.str, total: T.num, parts: T.list(T.str) }),
 });
-/** 正在结算的这包伤害；isAttack：是不是攻击（命中）造成的，法术豁免、区域、持续伤害都是 false */
-const DAMAGE = T.obj({ type: T.str, amount: T.num, crit: T.bool, save: T.str, saved: T.bool, isAttack: T.bool, parts: T.list(T.str) });
+/** 正在结算的这包伤害；isAttack：是不是攻击（命中）造成的，法术豁免、区域、持续伤害都是 false；spell：是不是法术造成的 */
+const DAMAGE = T.obj({ type: T.str, amount: T.num, crit: T.bool, save: T.str, saved: T.bool, isAttack: T.bool, spell: T.bool, parts: T.list(T.str) });
 
 const COMMON: Record<string, Ty> = {
   self: T.ref, source: T.ref,
@@ -207,6 +218,14 @@ export function refOf(tx: Tx, id: Id): RefValue {
         case 'isAllyOf': {
           const o = args[0];
           return isRef(o) && o.id !== id && tx.state.combatants[o.id]?.side === c().side;
+        }
+        case 'usedThisTurn': return usedThisTurn(tx, id, s(0));
+        case 'attackedThisTurn':
+        case 'hitThisTurn':
+        case 'damagedThisTurn': {
+          const o = args[0];
+          const what = method === 'attackedThisTurn' ? 'attacked' : method === 'hitThisTurn' ? 'hit' : 'damaged';
+          return isRef(o) && turnLogHas(tx, id, what, o.id);
         }
         case 'resource': {
           const max = effectiveView(tx, id).resources[s(0)] ?? 0;
@@ -378,7 +397,7 @@ export function makeEnv(tx: Tx, d: ScopeData, assumptions?: string[]): EvalEnv {
         case 'score': return { ...view().score };
         case 'slot': return { level: need(d.slot, 'slot（不是施法）') };
         case 'roll': return need(d.roll, 'roll');
-        case 'attack': return need(d.attack, 'attack') as unknown as Record<string, Value>;
+        case 'attack': return { props: [], magic: false, ...need(d.attack, 'attack') } as unknown as Record<string, Value>;
         case 'damage': return need(d.damage, 'damage');
         case 'event': return need(d.event, 'event') as Record<string, Value>;
         case 'effect': {

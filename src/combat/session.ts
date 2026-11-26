@@ -320,6 +320,18 @@ function handle(tx: Tx, cmd: Command): void {
       const dragged = cmd.path ? grappledBy(tx, cmd.id) : [];
       const mult = dragged.length ? dragCostMult(tx, cmd.id, dragged) : 1;
       const ft = (Math.max(0, Math.round(cmd.ft)) + extra) * mult;
+      // 能力给的免费移动（灵感织衣、推击剑舞）：够走这一步就花它，不动自己的移动力
+      const fm = c.freeMove && c.freeMove.at === tx.turnKey() ? c.freeMove : null;
+      if (fm && ft <= fm.ft && !cmd.force) {
+        const rest = fm.ft - ft;
+        const fseq = tx.emit('note', { text: `${c.name} 移动 ${ft} 尺（${fm.label}给的免费移动${rest ? `，还剩 ${rest} 尺` : ''}）`, owner: cmd.id });
+        tx.emit('freeMoveSet', { id: cmd.id, freeMove: rest > 0 ? { ...fm, ft: rest } : null }, fseq);
+        if (cmd.path && cmd.path.length > 1) {
+          travel(tx, cmd.id, cmd.path, { forced: false, cause: fseq, with: dragged, noProvoke: !fm.provoke });
+          if (dragged.length) dragAlong(tx, cmd.id, cmd.path, dragged, fseq);
+        }
+        return;
+      }
       const left = c.economy.move;
       const rough = (extra ? `，困难地形多 ${extra} 尺` : '') + (mult > 1 ? `，拖着 ${dragged.map((g) => nameOf(tx, g)).join('、')} 移动花双倍` : '');
       if (ft > left && !cmd.force) throw new Rejected(`${c.name} 只剩 ${left} 尺移动，这一步要 ${ft} 尺${rough}`);

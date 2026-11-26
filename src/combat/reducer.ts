@@ -1,4 +1,4 @@
-import type { ActiveEffect, Combatant, EncounterState, Economy, GameEvent, GrantedEntry, RememberedAnswer, Settings, Zone } from './types';
+import type { ActiveEffect, Combatant, EncounterState, Economy, GameEvent, GrantedEntry, RememberedAnswer, Settings, TurnLog, Zone } from './types';
 
 /**
  * Reducer：**唯一**修改遭遇状态的地方。
@@ -148,6 +148,15 @@ export function applyEvent(s: EncounterState, ev: GameEvent): void {
     case 'deadChanged':
       c(p.id).live.dead = p.dead as boolean;
       break;
+    case 'freeMoveSet': {
+      const x = c(p.id);
+      if (p.freeMove) x.freeMove = { ...(p.freeMove as NonNullable<Combatant['freeMove']>) };
+      else delete x.freeMove;
+      break;
+    }
+    case 'turnLogged':
+      c(p.id).turnLog = structuredClone(p.log as TurnLog);
+      break;
     case 'wielded':
       c(p.id).live.wield = { ...(c(p.id).live.wield ?? {}), [p.attack as string]: p.held as boolean };
       break;
@@ -203,5 +212,5 @@ export const STATE_EVENTS = new Set([
   'combatantAdded', 'combatantRemoved', 'baseRefreshed', 'combatStarted', 'turnChanged', 'orderSet', 'combatEnded', 'initiativeSet',
   'economyReset', 'economyChanged', 'onceUsed', 'hpChanged', 'deathSavesChanged', 'stableChanged', 'deadChanged',
   'resourceUsed', 'slotUsed', 'hitDieUsed', 'heroicInspirationChanged', 'effectApplied', 'effectEnded', 'effectUpdated',
-  'answersRemembered', 'settingsChanged',
+  'answersRemembered', 'settingsChanged', 'turnLogged', 'wielded', 'freeMoveSet',
 ]);

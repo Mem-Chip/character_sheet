@@ -49,6 +49,8 @@ export interface ActionInstance {
   name: string;
   key: string;
   kind: 'spell' | 'weapon' | 'item' | 'feature';
+  /** 动作的标签（spell / weapon / item / unarmed…）：action.tags */
+  tags?: string[];
   economy: string;
   onMyTurn: boolean;
   /** 法术才有；slot = 实际用的环阶（戏法、免位施放 = 基础环阶） */
@@ -156,10 +158,10 @@ export function hideMarksOfRoll<T>(tx: Tx, roll: string | undefined, fn: () => T
 export function actionValue(tx: Tx, a: ActionInstance | null): Value {
   if (!a) return null;
   return {
-    name: a.name, key: a.key, kind: a.kind, economy: a.economy, onMyTurn: a.onMyTurn,
+    name: a.name, key: a.key, kind: a.kind, economy: a.economy, onMyTurn: a.onMyTurn, tags: [...(a.tags ?? [])],
     by: tx.state.combatants[a.by] ? refOf(tx, a.by) : null,
     spell: a.spell ? { ...a.spell, lists: [...a.spell.lists] } : null,
-    attack: a.attack ? ({ ...a.attack } as unknown as Record<string, Value>) : null,
+    attack: a.attack ? ({ props: [], magic: false, ...a.attack } as unknown as Record<string, Value>) : null,
     targets: a.targets.filter((t) => tx.state.combatants[t]).map((t) => refOf(tx, t)),
     targetCount: a.targets.length,
     zone: a.zone ?? null,
@@ -179,4 +181,42 @@ export function actionValue(tx: Tx, a: ActionInstance | null): Value {
     marks: { ...a.marks },
     parent: a.parent ? actionValue(tx, a.parent) : null,
   } as Record<string, Value>;
+}
+
+/**
+ * 记进本回合的动作史（Combatant.turnLog）：发一个带完整新值的 turnLogged 事件（和别的状态事件一样是绝对值，重放不累积）。
+ * 战斗外不记。换了回合（at 对不上）就从空的开始。
+ */
+export function logTurn(tx: Tx, id: Id, add: { used?: string[]; attacked?: Id; hit?: Id; damaged?: Id }, cause: number | null): void {
+  if (tx.state.round === null) return;
+  const c = tx.state.combatants[id];
+  if (!c) return;
+  const at = tx.turnKey();
+  const old = c.turnLog && c.turnLog.at === at ? c.turnLog : { at, used: [], attacked: [], hit: [], damaged: [] };
+  const merge = (xs: string[], ys: Array<string | undefined>) => {
+    const out = xs.slice();
+    for (const y of ys) if (y && !out.includes(y)) out.push(y);
+    return out;
+  };
+  const log = {
+    at,
+    used: merge(old.used, add.used ?? []),
+    attacked: merge(old.attacked, [add.attacked]),
+    hit: merge(old.hit, [add.hit]),
+    damaged: merge(old.damaged, [add.damaged]),
+  };
+  if (JSON.stringify(log) === JSON.stringify(c.turnLog)) return;
+  tx.emit('turnLogged', { id, log }, cause);
+}
+
+/** 这回合有没有用过 x（动作键、动作名、`kind:spell` / `tag:weapon` / `economy:bonus`，或者直接写 spell / weapon / bonus 这些性质） */
+export function usedThisTurn(tx: Tx, id: Id, x: string): boolean {
+  const log = tx.state.combatants[id]?.turnLog;
+  if (!log || log.at !== tx.turnKey()) return false;
+  return log.used.some((u) => u === x || u === `kind:${x}` || u === `tag:${x}` || u === `economy:${x}` || u.endsWith(`:${x}`));
+}
+
+export function turnLogHas(tx: Tx, id: Id, what: 'attacked' | 'hit' | 'damaged', who: Id): boolean {
+  const log = tx.state.combatants[id]?.turnLog;
+  return !!log && log.at === tx.turnKey() && log[what].includes(who);
 }

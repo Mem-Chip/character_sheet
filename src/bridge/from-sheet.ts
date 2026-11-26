@@ -194,6 +194,11 @@ function itemsForCombat(char: CharData): { max: Record<string, number>; used: Re
   return out;
 }
 
+/** 5etools 武器词条代码 → 中文（attack.props） */
+const PROP_CN: Record<string, string> = {
+  L: '轻型', H: '重型', '2H': '双手', V: '多用', T: '投掷', F: '灵巧', R: '触及', A: '弹药', LD: '装填', S: '特殊', AF: '弹药', RLD: '装填',
+};
+
 export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): CombatantView {
   const res = resourceMap(char, sheet);
   const score = Object.fromEntries(ABILS.map((a) => [a, sheet['score:' + a] ?? 10])) as Record<Ability, number>;
@@ -225,6 +230,8 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
       range,
       long,
       held: row.held !== false,
+      props: [...new Set(props.map((p) => PROP_CN[p]).filter(Boolean))],
+      ...(row.ent?.bonusWeapon || String(row.name).startsWith('+') ? { magic: true } : {}),
     };
   });
 
@@ -274,6 +281,11 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
     mod,
     save,
     skill,
+    prof: {
+      skills: Object.entries(sheet.skills || {}).filter(([, v]) => (v as Json).prof).map(([k]) => k),
+      saves: ABILS.filter((a) => sheet.saves?.[a]?.prof),
+      expertise: Object.entries(sheet.skills || {}).filter(([, v]) => (v as Json).exp).map(([k]) => k),
+    },
     initiative: sheet.initiative,
     spell: sc.dc != null && spellAbility ? { dc: sc.dc, atk: sc.atk, mod: mod[spellAbility], ability: spellAbility } : null,
     resist: [...new Set((sheet.resist || []).map((x: string) => normType(x)))] as string[],

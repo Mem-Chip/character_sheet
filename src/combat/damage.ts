@@ -1,12 +1,12 @@
 import { Dice, Unknown, runDice, runInt, type ExprSrc, type Value } from '../expr';
 import { rollModsOf } from './collect';
-import { currentAction, hideMarksOfRoll, markAction, resultOf } from './instance';
+import { currentAction, hideMarksOfRoll, logTurn, markAction, resultOf } from './instance';
 import { controllerOf, d20Test, evaluateMods, filterMatches } from './d20';
 import { activeTemplates, applyEffect, concentrationOf, effectiveView, effectsOf, endConcentration, endEffect } from './effects';
 import { makeEnv, nameOf } from './scope';
 import { fireWindow } from './triggers';
 import type { Tx } from './tx';
-import type { ActiveEffect, AttackInfo, Id } from './types';
+import type { ActiveEffect, AttackInfo, Id, Modify } from './types';
 
 /**
  * 伤害管线（COMBAT-DESIGN §七）：
@@ -103,33 +103,60 @@ const NO_ATTACK: AttackInfo = {
 };
 
 /**
- * rerollDamage：把这次伤害里最小的几颗骰子重掷（按「点数 / 面数」排，1 点的 d12 比 1 点的 d4 先重掷），
- * 改写伤害包的骰面并重算各类型的合计；共享掷骰记到动作实例上，同一次掷骰的其他目标照用。
+ * rerollDamage：重掷这次伤害的骰子，改写伤害包的骰面并重算各类型的合计；共享掷骰记到动作实例上，同一次掷骰的其他目标照用。
+ *   - count：重掷最小的几颗（按「点数 / 面数」排，1 点的 d12 比 1 点的 d4 先重掷）；
+ *   - below：点数不超过它的都重掷一次（必须用新值）；
+ *   - keep: 'higher' 且没写 count：那一项（part，缺省第一项）整组再掷一次，两组取总数高的。
  */
-function rerollLowest(tx: Tx, p: DamagePacket, count: ExprSrc, by: { owner: Id; source: Id | null; effect?: ActiveEffect; label: string }, byType: Record<string, number>, cause: number): void {
+function rerollDice(tx: Tx, p: DamagePacket, m: Extract<Modify, { op: 'rerollDamage' }>, by: { owner: Id; source: Id | null; effect?: ActiveEffect; label: string }, byType: Record<string, number>, cause: number): void {
   // 共享掷骰（火球术）已经重掷过：同一次掷骰不再重掷（骰面在 ② 已经换成重掷后的了）
   if (p.rollKey && currentAction(tx)?.rerolled?.[p.rollKey]) return;
-  const k = runInt(count, makeEnv(tx, { self: by.owner, source: by.source, effect: by.effect }));
-  if (typeof k !== 'number' || k <= 0) return;
+  const env = makeEnv(tx, { self: by.owner, source: by.source, effect: by.effect });
   const mode = tx.rules.coreParam<string>('critDamage');
+  const diceOf = (c: DamageComponent) => (c.rolled!.crit && mode === 'doubleDice' ? c.dice.doubled() : c.dice);
   const slots: Array<{ ci: number; ti: number; fi: number; faces: number; v: number }> = [];
   p.components.forEach((c, ci) => {
     const r = c.rolled;
     if (!r || c.dice.isConstant) return;
-    const dice = r.crit && mode === 'doubleDice' ? c.dice.doubled() : c.dice;
+    const dice = diceOf(c);
     r.faces.forEach((fs, ti) => fs.forEach((v, fi) => { const f = dice.terms[ti]?.faces; if (f) slots.push({ ci, ti, fi, faces: f, v }); }));
   });
   if (!slots.length) return;
-  slots.sort((a, b) => a.v / a.faces - b.v / b.faces);
-  const pickd = slots.slice(0, k);
   const user = controllerOf(tx, by.owner);
-  const fresh = tx.roll(pickd.map((s) => ({ faces: s.faces, count: 1 })), user, `${by.label}：重掷伤害骰`, 'damage');
-  pickd.forEach((s, i) => { p.components[s.ci].rolled!.faces[s.ti][s.fi] = fresh[i][0]; });
+  let pickd: typeof slots;
+  let keepHigher = false;
+  if (m.count !== undefined) {
+    const k = runInt(m.count, env);
+    if (typeof k !== 'number' || k <= 0) return;
+    slots.sort((a, b) => a.v / a.faces - b.v / b.faces);
+    pickd = slots.slice(0, k);
+  } else if (m.below !== undefined) {
+    const lim = runInt(m.below, env);
+    if (typeof lim !== 'number') return;
+    pickd = slots.filter((s) => s.v <= lim);
+  } else if (m.keep === 'higher') {
+    const ci = m.part ? p.components.findIndex((c) => c.from === m.part) : p.components.findIndex((c) => c.rolled && !c.dice.isConstant);
+    pickd = slots.filter((s) => s.ci === ci);
+    keepHigher = true;
+  } else return;
+  if (!pickd.length) return;
+  const fresh = tx.roll(pickd.map((s) => ({ faces: s.faces, count: 1 })), user, `${by.label}：重掷伤害骰`, 'damage').map((f) => f[0]);
+  const oldSum = sum(pickd.map((s) => s.v));
+  const newSum = sum(fresh);
+  const pair = `${pickd.map((s) => s.v).join('、')} 对 ${fresh.join('、')}`;
+  if (keepHigher && newSum <= oldSum) {
+    tx.emit('note', { text: `${by.label}：伤害骰再掷一组（${pair}），保留原来的 ${oldSum}`, owner: by.owner, target: p.target }, cause);
+    return;
+  }
+  const text = keepHigher
+    ? `${by.label}：伤害骰再掷一组（${pair}），改用新的 ${newSum}`
+    : `${by.label}：重掷 ${pickd.length} 颗伤害骰（${pickd.map((s) => s.v).join('、')} → ${fresh.join('、')}）`;
+  pickd.forEach((s, i) => { p.components[s.ci].rolled!.faces[s.ti][s.fi] = fresh[i]; });
   // 重算每一项的合计、各类型合计
   for (const ci of new Set(pickd.map((s) => s.ci))) {
     const c = p.components[ci];
     const r = c.rolled!;
-    const dice = r.crit && mode === 'doubleDice' ? c.dice.doubled() : c.dice;
+    const dice = diceOf(c);
     let total = dice.flat;
     dice.terms.forEach((t, ti) => { total += t.sign * sum(r.faces[ti] ?? []); });
     if (r.crit && mode === 'maxPlusRoll') for (const t of c.dice.terms) total += t.sign * t.count * t.faces;
@@ -140,11 +167,14 @@ function rerollLowest(tx: Tx, p: DamagePacket, count: ExprSrc, by: { owner: Id; 
   if (p.scale !== undefined) for (const key of Object.keys(byType)) byType[key] = Math.floor(byType[key] * p.scale);
   const inst = currentAction(tx);
   if (inst && p.rollKey) (inst.rerolled ??= {})[p.rollKey] = p.components.map((c) => (c.rolled ? { faces: c.rolled.faces.map((f) => f.slice()), total: c.rolled.total, crit: !!c.rolled.crit } : undefined));
-  tx.emit('note', { text: `${by.label}：重掷 ${pickd.length} 颗伤害骰（${pickd.map((s) => s.v).join('、')} → ${fresh.map((f) => f[0]).join('、')}）`, owner: by.owner, target: p.target }, cause);
+  tx.emit('note', { text, owner: by.owner, target: p.target }, cause);
 }
 
 export function applyDamagePacket(tx: Tx, p: DamagePacket, cause: number | null): DamageResult {
   const user = p.source ? controllerOf(tx, p.source) : 'dm';
+  // 这包伤害是不是法术造成的（damage.spell、on.spell）：法术攻击，或者来源正在施展的那道法术
+  const inst0 = currentAction(tx);
+  const fromSpell = p.attack ? !!p.attack.spell : !!inst0 && inst0.kind === 'spell' && inst0.by === p.source;
 
   // ① 攻击者的伤害修正（狂暴伤害、巨武器战斗…）
   //    攻击造成的伤害：所有 damage 修正都看；不是攻击的伤害（火球术这类豁免法术）：只看写了 on.spell 的
@@ -154,8 +184,6 @@ export function applyDamagePacket(tx: Tx, p: DamagePacket, cause: number | null)
   if (p.source && tx.state.combatants[p.source]) {
     const primary = p.components[0]?.type ?? '';
     const req = { kind: 'attack' as const, attack: p.attack };
-    const inst = currentAction(tx);
-    const fromSpell = p.attack ? !!p.attack.spell : !!inst && inst.kind === 'spell' && inst.by === p.source;
     const cands = rollModsOf(tx, p.source)
       .filter((d) => d.item.who === 'bearer' && d.item.on.kind !== undefined && [d.item.on.kind].flat().includes('damage')
         && (p.attack ? filterMatches({ ...d.item.on, kind: 'attack' }, req) : d.item.on.spell !== undefined && !d.item.on.attack)
@@ -165,7 +193,7 @@ export function applyDamagePacket(tx: Tx, p: DamagePacket, cause: number | null)
         d,
         scope: {
           self: p.source!, source: d.source, target: p.target, attacker: p.source!, attack: p.attack ?? NO_ATTACK, effect: d.effect,
-          damage: { type: primary, amount: 0, crit: p.crit, isAttack: !!p.attack, parts: partsOf(p) } as Record<string, Value>,
+          damage: { type: primary, amount: 0, crit: p.crit, isAttack: !!p.attack, spell: fromSpell, parts: partsOf(p) } as Record<string, Value>,
         },
       }));
     if (cands.length) {
@@ -217,7 +245,7 @@ export function applyDamagePacket(tx: Tx, p: DamagePacket, cause: number | null)
     scope: {
       attack: p.attack,
       // save：这次伤害来自哪项豁免（不是豁免带来的 = 空字符串）；saved：豁免成功了没有
-      damage: { type: p.components[0]?.type ?? '', amount: rolledTotal, crit: p.crit, save: p.save?.ability ?? '', saved: !!p.save?.success, isAttack: !!p.attack, parts: partsOf(p) },
+      damage: { type: p.components[0]?.type ?? '', amount: rolledTotal, crit: p.crit, save: p.save?.ability ?? '', saved: !!p.save?.success, isAttack: !!p.attack, spell: fromSpell, parts: partsOf(p) },
       event: { label: p.label, source: p.source },
     },
     cause: rolledSeq,
@@ -248,7 +276,7 @@ export function applyDamagePacket(tx: Tx, p: DamagePacket, cause: number | null)
       } else if (m.op === 'absorb') {
         (p.absorbers ??= []).push({ id: by.owner, from: m.from ?? 'tempHp', label: by.label });
       } else if (m.op === 'rerollDamage') {
-        rerollLowest(tx, p, m.count, by, byType, rolledSeq);
+        rerollDice(tx, p, m, by, byType, rolledSeq);
       }
     },
   });
@@ -260,17 +288,25 @@ export function applyDamagePacket(tx: Tx, p: DamagePacket, cause: number | null)
   const final: Record<string, number> = {};
   // 伤害来源身上「无视抗性 / 免疫」的标记（castFrom 的 with、效应 flags.ignores）
   const srcIgnores = new Set(p.source && tx.state.combatants[p.source] ? activeTemplates(tx, p.source).flatMap((a) => a.tpl.flags?.ignores ?? []) : []);
+  /** 按类型无视：`resistance:火焰`、`immunity:毒素`，后缀 `@spell` = 只管法术造成的（元素专精） */
+  const ignoresTyped = (what: 'resistance' | 'immunity', type: string) => [...srcIgnores].some((x) => {
+    const [body, only] = x.split('@');
+    if (only === 'spell' && !fromSpell) return false;
+    const [w, t] = body.split(':');
+    return w === what && t !== undefined && normType(t) === type;
+  });
   for (const [type, raw] of Object.entries(byType)) {
     let v = raw;
     if (p.cancel) { v = 0; notes.push('伤害被抵消'); }
     if (p.double) v *= 2;
     if (p.halve) v = Math.floor(v / 2);
     for (const r of p.reduce) if (!r.types || r.types.includes(type)) v = Math.max(0, v - r.value);
-    const noImmune = p.ignoreImmunity || srcIgnores.has('immunity');
+    const noImmune = p.ignoreImmunity || srcIgnores.has('immunity') || ignoresTyped('immunity', type);
     const noResist = p.ignoreResist || srcIgnores.has('resistance');
     if (!noImmune && tv.immune.includes(type)) { v = 0; notes.push(`免疫${type}`); }
     else {
-      if (!noResist && (tv.resist.includes(type) || tv.resist.includes('*'))) { v = Math.floor(v / 2); notes.push(`抗性：${type}减半`); }
+      if (!noResist && ignoresTyped('resistance', type) && (tv.resist.includes(type) || tv.resist.includes('*'))) notes.push(`无视${type}抗性`);
+      else if (!noResist && (tv.resist.includes(type) || tv.resist.includes('*'))) { v = Math.floor(v / 2); notes.push(`抗性：${type}减半`); }
       if (!noResist && tv.vuln.includes(type)) { v *= 2; notes.push(`易伤：${type}加倍`); }
     }
     final[type] = v;
@@ -323,7 +359,7 @@ export function applyDamagePacket(tx: Tx, p: DamagePacket, cause: number | null)
   if (hpBefore > 0 && hpAfter === 0 && rest > 0) {
     fireWindow(tx, {
       event: 'reducedTo0', window: 'before', actor: p.source ?? undefined, target: p.target,
-      scope: { attack: p.attack, damage: { type: p.components[0]?.type ?? '', amount: total, crit: p.crit, isAttack: !!p.attack, parts: partsOf(p) } },
+      scope: { attack: p.attack, damage: { type: p.components[0]?.type ?? '', amount: total, crit: p.crit, isAttack: !!p.attack, spell: fromSpell, parts: partsOf(p) } },
       cause: rolledSeq,
       modify: (m, by) => {
         if (m.op === 'setHp') {
@@ -395,13 +431,14 @@ export function applyDamagePacket(tx: Tx, p: DamagePacket, cause: number | null)
   }
 
   // ⑧ 受到伤害之后
+  if (total > 0 && p.source && tx.state.combatants[p.source]) logTurn(tx, p.source, { damaged: p.target }, seq);
   if (total > 0) {
     // 注意：damageTaken 既是窗口也要**发一个事件** —— 效应的 `endsOn: [{ event: 'damageTaken' }]`
     // 是靠 checkEndsOn 匹配事件的，只开窗口的话「受到伤害后结束」永远不触发（数据里有很多这种写法）
     tx.emit('damageTaken', { id: p.target, from: p.source ?? null, amount: total, type: p.components[0]?.type ?? '', crit: !!p.crit, tempAbsorbed, downed, killed }, seq);
     fireWindow(tx, {
       event: 'damageTaken', window: 'after', actor: p.source ?? undefined, target: p.target,
-      scope: { attack: p.attack, damage: { type: p.components[0]?.type ?? '', amount: total, crit: p.crit, isAttack: !!p.attack, parts: partsOf(p) } },
+      scope: { attack: p.attack, damage: { type: p.components[0]?.type ?? '', amount: total, crit: p.crit, isAttack: !!p.attack, spell: fromSpell, parts: partsOf(p) } },
       cause: seq,
     });
   }

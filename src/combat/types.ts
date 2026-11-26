@@ -65,7 +65,9 @@ export type StaticMod =
   | { kind: 'resistAll' }
   | { kind: 'immune'; values: string[] }
   | { kind: 'vuln'; values: string[] }
-  | { kind: 'conditionImmune'; values: string[] };
+  | { kind: 'conditionImmune'; values: string[] }
+  /** 失去这些伤害类型的抗性（元素灾厄）：盖过别处给的抗性；类型可以写 `effect.state.type` */
+  | { kind: 'loseResist'; values: string[] };
 
 export interface Flags {
   /** 对应经济视为 0（失能） */
@@ -79,7 +81,8 @@ export interface Flags {
   cannot?: string[];
   /**
    * 不受某些东西影响：difficultTerrain = 困难地形不多花移动力；
-   * resistance / immunity = 自己造成的伤害无视目标的抗性 / 免疫
+   * resistance / immunity = 自己造成的伤害无视目标的抗性 / 免疫；
+   * `resistance:火焰` = 只无视这一种的抗性，后面加 `@spell` = 只管法术造成的（元素专精）
    */
   ignores?: string[];
   /** 选目标时排除效应来源（魅惑） */
@@ -127,6 +130,8 @@ export interface EffectTemplate {
   flags?: Flags;
   /** 改持有者某一类动作的激活方式 / 射程（瞬发法术、远程法术） */
   actionMods?: ActionMod[];
+  /** 临时改持有者的武器（魔化武器、橡棍术、元素武器） */
+  weaponMods?: WeaponMod[];
   /** 隐含的状态（全键）：随本效应一起存在、一起结束 */
   implies?: string[];
   stackKey?: string;
@@ -242,7 +247,19 @@ export type Modify =
    * **重掷这次伤害里最小的几颗骰子**（damageIncoming before，伤害来源那边用：强效法术）。count 可以是表达式（魅力调整值）。
    * 共享掷骰（火球术）的其他目标跟着用重掷后的骰面。
    */
-  | { op: 'rerollDamage'; count: ExprSrc };
+  | {
+      op: 'rerollDamage';
+      /** 重掷最小的几颗；不写 = 看 below / keep */
+      count?: ExprSrc;
+      /** 点数不超过这个数的骰子都重掷一次，必须用新值（弗莱格索斯之焰「火焰伤害骰的 1 重掷」写 1） */
+      below?: ExprSrc;
+      /**
+       * 'higher' + 不写 count：把那一项的骰子整组再掷一次，两组取总数高的（凶蛮打手「掷两次武器伤害骰，选一次」）；
+       * part 指定哪一项（伤害组成的来源名），缺省是第一项（武器 / 法术本身的伤害）
+       */
+      keep?: 'new' | 'higher';
+      part?: string;
+    };
 
 export interface Trigger extends TriggerSpec {
   id: string;
@@ -305,6 +322,35 @@ export interface AttackInfo {
   damageType: string;
   item: string | null;
   mastery: string | null;
+  /** 武器词条（中文：轻型 / 重型 / 双手 / 多用 / 投掷 / 灵巧 / 触及 / 弹药 / 装填 / 特殊）：includes(attack.props, '轻型') */
+  props?: string[];
+  /** 魔法武器（魔化武器、+1 武器）：「非魔法攻击」的抗性对它无效时看这个 */
+  magic?: boolean;
+}
+
+/**
+ * **临时改某把武器**（效应的 `weaponMods`）：魔化武器 +1、橡棍术（用施法属性、伤害骰换成 d8、可改力场）、元素武器（+1 和额外元素伤害）。
+ * 管哪把：`weapon` = 攻击行 id 或武器名（可以写 `effect.state.weapon`，施法时 choose pool attacks 挑的那个）；
+ * 不写 = 持有者所有符合 melee / ranged / names 的武器。
+ */
+export interface WeaponMod {
+  weapon?: string;
+  melee?: boolean;
+  ranged?: boolean;
+  /** 武器名里含这几个字之一（橡棍术：木棒、长棍） */
+  names?: string[];
+  /** 攻击检定和伤害都加（魔化武器 +1） */
+  bonus?: ExprSrc;
+  attackBonus?: ExprSrc;
+  damageBonus?: ExprSrc;
+  /** 伤害骰换成这个（'1d8'；可以写表达式）：只换第一项骰子 */
+  die?: ExprSrc;
+  /** 改用哪项属性攻击和伤害：属性名，或 'spell' = 施法属性（橡棍术） */
+  ability?: Ability | 'spell';
+  damageType?: string;
+  /** 命中时另外的伤害（元素武器 1d4 火焰） */
+  extra?: Array<{ dice: string; type: string }>;
+  magic?: boolean;
 }
 
 export interface SummonAttackSpec {
@@ -344,6 +390,16 @@ export type Node =
   /** ability 写成数组 = 由目标选择（引擎替目标选加值高的那个，例如擒抱：力量或敏捷）；to: 'attacker' = 迫使攻击者豁免（庇护术、不破威仪） */
   | { kind: 'save'; to?: NodeTarget; ability: Ability | Ability[]; dc: ExprSrc; onFail?: Node[]; onSuccess?: Node[] }
   | { kind: 'check'; ability: Ability; skill?: string; dc: ExprSrc; onFail?: Node[]; onSuccess?: Node[] }
+  /**
+   * **对抗检定**：自己掷 ability（skill）检定，目标掷 vs 里的（写数组 = 目标挑加值高的），自己高于对方才算赢（打平算没赢）。
+   * 潇洒气质「魅力（游说）对抗洞悉」、诡术「欺瞒对抗察觉」用它
+   */
+  | { kind: 'contest'; ability: Ability; skill?: string; vs: { ability: Ability | Ability[]; skill?: string | string[] }; onWin?: Node[]; onLose?: Node[] }
+  /**
+   * **把目标的信息念出来**（日志里列一行）：猎手感知、料敌机先这类「得知目标的抗性 / 免疫 / 易伤」。
+   * what 缺省 = 抗性、伤害免疫、易伤、状态免疫
+   */
+  | { kind: 'reveal'; what?: Array<'resist' | 'immune' | 'vuln' | 'conditionImmune' | 'ac' | 'hp' | 'saves' | 'speed' | 'level'> }
   | {
       kind: 'damage'; dice?: ExprSrc; type?: string; id?: string; ref?: string; scale?: number; to?: NodeTarget;
       /** 这次伤害无视目标的抗性（不减半；易伤也不翻倍） */
@@ -387,6 +443,10 @@ export type Node =
       /** 这次施法的有效环阶加几（孪生法术、分裂惑控：多一个目标 = 按高一环算）；不多花法术位 */
       slotDelta?: ExprSrc;
       dc?: ExprSrc; attackBonus?: ExprSrc; damageType?: string; note?: string;
+      /** 这次不用专注（持续时间照旧） */
+      noConcentration?: boolean;
+      /** 持续时间乘几（延效法术写 2；最长 24 小时） */
+      durationMult?: ExprSrc;
     }
   /**
    * **在触发这个窗口的那次动作上做记号**（动作实例的 marks），`action.marks.<name>` 读。
@@ -406,9 +466,10 @@ export type Node =
   /**
    * **让人挑生物**（菜单选择）：从候选里挑 min～count 个，对每个执行 do（do 里 target = 挑中的那个）。
    * 横扫攻击「5 尺内另一个生物」、风暴之心「10 尺内你选择的生物」、巩固法术「法术的目标之一」用它。
-   * 候选的筛法见 `TargetPick`；`addTo: 'cast'` = 把挑中的加进这次施法的目标（spellCast before 窗口里：孪生法术这类）。
+   * 候选的筛法见 `TargetPick`；`addTo: 'cast'` = 把挑中的加进这次施法的目标（spellCast before 窗口里：孪生法术这类）；
+   * `addTo: 'spare'` = 挑中的不受这次施法影响：豁免自动成功，成功本该受一半伤害的改为不受伤害（法术塑形，配 `from: 'targets'`）。
    */
-  | ({ kind: 'chooseTargets'; prompt: string; do?: Node[]; addTo?: 'cast'; var?: string } & TargetPick)
+  | ({ kind: 'chooseTargets'; prompt: string; do?: Node[]; addTo?: 'cast' | 'spare'; var?: string } & TargetPick)
   /**
    * **分配点数**：总共 total 点，按候选逐个问给多少（每个最多 maxEach），对分到点数的执行 do，
    * 分到的数在 `vars.<var>` 里（维持生命「分配治疗」、鼓舞斩「分配临时生命值」）。候选的筛法同 chooseTargets。
@@ -475,8 +536,12 @@ export type Node =
   | { kind: 'if'; when: ExprSrc; then?: Node[]; else?: Node[] }
   | { kind: 'forEach'; in: 'targets' | 'area'; do: Node[] }
   | { kind: 'repeat'; n: ExprSrc; do: Node[] }
-  /** 推离 / 拉近：有地图就真的移动目标的棋子（直线，碰到别的棋子停下）；传送还是提示人手动拖 */
-  | { kind: 'move'; mode: 'push' | 'pull' | 'teleport'; ft: ExprSrc }
+  /**
+   * 推离 / 拉近：有地图就真的移动目标的棋子（直线，碰到别的棋子停下）；传送还是提示人手动拖。
+   * walk = **让某人现在走一段**（灵感织衣「盟友用反应移动」、推击剑舞「命中后你移动 5 尺」）：
+   * 给 to（缺省 target）一笔这个回合内有效的免费移动，不花他自己的移动力；provoke: false = 这段不引借机攻击。
+   */
+  | { kind: 'move'; mode: 'push' | 'pull' | 'teleport' | 'walk'; ft: ExprSrc; to?: NodeTarget; provoke?: boolean }
   /**
    * 在地图上留下一个持续的区域（法术选的范围那些格子）。生物进入、在里面开始 / 结束回合时，对它执行 do
    * （self = 施法者，target = 那个生物）。随专注结束；没有专注的写 rounds。
@@ -606,6 +671,9 @@ export interface AttackRow {
    * 但借机攻击这种反应来不及拔，触及范围也不算它。没写（怪物、测试）= 在手上
    */
   held?: boolean;
+  /** 武器词条（中文，见 AttackInfo.props） */
+  props?: string[];
+  magic?: boolean;
 }
 
 /** 静态数值快照（PC 来自人物卡管线，怪物来自数据卡，测试里手搓） */
@@ -627,6 +695,11 @@ export interface CombatantView {
   mod: Record<Ability, number>;
   save: Record<Ability, number>;
   skill: Record<string, number>;
+  /**
+   * 熟练项（人物卡给的；怪物、手搓的没有 → 按总值推：总值 ≥ 调整值 + 熟练加值就算熟练）。
+   * roll.proficient / roll.expertise 读它（可靠才能「熟练的技能检定」）
+   */
+  prof?: { skills: string[]; saves: Ability[]; expertise: string[] };
   initiative: number;
   spell: { dc: number; atk: number; mod: number; ability: Ability } | null;
   resist: string[];
@@ -701,11 +774,26 @@ export interface Combatant {
   /** 链接的效应（专注法术之类）：该效应结束时本召唤物随之消失 */
   linkEffect?: EffectId;
   /**
+   * 本回合（任何人的回合都算一个回合，at = TurnKey）做过什么：用过的动作（键、名字、`kind:` / `tag:` / `economy:` 开头的性质）、
+   * 攻击过 / 命中过 / 伤到过的人。`self.usedThisTurn('攻击')`、`self.attackedThisTurn(target)` 读它；换了回合就作废
+   */
+  turnLog?: TurnLog;
+  /** 能力给的一笔免费移动（move 节点 mode: walk）：这个回合内有效，移动时先花它 */
+  freeMove?: { ft: number; provoke: boolean; at: TurnKey; label: string };
+  /**
    * 独立存续（link: false）的召唤物属于哪一组：**同组的新召唤会顶掉旧的**，不同组各留各的。
    * 缺省是召唤它的那个动作（`条目键#动作名`），所以「同一道法术再施展一次 = 换一只」；
    * 同一效果拆成两个条目时（寻获坐骑 / 信实坐骑）在数据里写相同的 `group`。
    */
   summonGroup?: string;
+}
+
+export interface TurnLog {
+  at: TurnKey;
+  used: string[];
+  attacked: Id[];
+  hit: Id[];
+  damaged: Id[];
 }
 
 export interface ActiveEffect {
