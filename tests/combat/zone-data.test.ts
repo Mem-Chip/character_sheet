@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { RULE_FILES } from '../../src/bridge/rule-files';
 import {
-  RuleBook, Session, createEncounter, makeCombatant, makeView, requiresFails, scriptedDice, type Positions, type RuleFile,
+  RuleBook, Session, createEncounter, grantedActions, makeCombatant, makeView, requiresFails, scriptedDice, type Positions, type RuleFile,
 } from '../../src/combat';
 import { done, evs, pending } from './helpers';
 
@@ -124,6 +124,23 @@ describe('区域法术：真的结算（真数据 + 一场小遭遇）', () => {
     expect(s.peek((tx) => requiresFails(tx, 'w', move))).toBe(true);
     cast(s, 'XPHB:spell:匕首之云', ['8,0']);
     expect(s.peek((tx) => requiresFails(tx, 'w', move))).toBe(false);
+  });
+
+  it('专注 = 正在施法的状态：匕首之云的专注效应给施法者「移动立方」，专注断了就没了', () => {
+    const { s } = scene(['XPHB:spell:匕首之云']);
+    expect(s.peek((tx) => grantedActions(tx, 'w'))).not.toContain('XPHB:spell:匕首之云#moveCloud');
+    cast(s, 'XPHB:spell:匕首之云', ['8,0']);
+    expect(s.peek((tx) => grantedActions(tx, 'w'))).toContain('XPHB:spell:匕首之云#moveCloud');
+    done(s.dispatch({ type: 'useAction', actor: 'w', action: 'XPHB:action:终止专注', targets: [] }));
+    expect(s.peek((tx) => grantedActions(tx, 'w'))).not.toContain('XPHB:spell:匕首之云#moveCloud');
+  });
+
+  it('龙息术：效应写了 grants，「喷吐」给被施法的那个人，施法者的专注状态不给', () => {
+    const { s } = scene(['XPHB:spell:龙息术']);
+    const r = s.dispatch({ type: 'useAction', actor: 'w', action: 'XPHB:spell:龙息术#cast', targets: ['g'] });
+    if (r.status === 'pending') done(s.decide('2')); else done(r);
+    expect(s.peek((tx) => grantedActions(tx, 'g'))).toContain('XPHB:spell:龙息术#use');
+    expect(s.peek((tx) => grantedActions(tx, 'w'))).not.toContain('XPHB:spell:龙息术#use');
   });
 
   it('蛛网术：走进去豁免失败被束缚；蛛网挪走（离开蛛网）束缚自动解除', () => {

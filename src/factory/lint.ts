@@ -26,7 +26,7 @@ const KEYS = {
   rollMod: ['on', 'who', 'when', 'op', 'value', 'label', 'mark'],
   rollFilter: ['kind', 'ability', 'skill', 'attack', 'spell', 'part'],
   attackFilter: ['melee', 'ranged', 'weapon', 'spell'],
-  template: ['name', 'duration', 'statics', 'rollMods', 'triggers', 'aura', 'flags', 'actionMods', 'implies', 'stackKey', 'stack', 'deathAtLevel', 'onApply', 'onEnd', 'tags', 'text'],
+  template: ['name', 'duration', 'statics', 'rollMods', 'triggers', 'aura', 'flags', 'actionMods', 'implies', 'stackKey', 'stack', 'deathAtLevel', 'onApply', 'onEnd', 'grants', 'tags', 'text'],
   duration: ['instant', 'rounds', 'minutes', 'hours', 'until', 'max', 'saveEnds', 'endsOn', 'manual'],
   until: ['at', 'of', 'nth'],
   saveEnds: ['ability', 'dc', 'at'],

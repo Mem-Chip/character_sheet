@@ -137,6 +137,11 @@ export interface EffectTemplate {
   /** 施加时执行（昏迷：独立施加倒地） */
   onApply?: Node[];
   onEnd?: Node[];
+  /**
+   * 效应在身上时多出来的动作：本条目里的动作 id（`use`），或者全引用（`XPHB:spell:龙息术#use`）。
+   * 龙息术挂在盟友身上的效应给「喷吐」；专注效应自动给它那道法术的后续动作（移动匕首之云……）。
+   */
+  grants?: string[];
   tags?: string[];
   text?: string;
 }

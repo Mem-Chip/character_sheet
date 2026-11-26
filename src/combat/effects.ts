@@ -612,12 +612,36 @@ export function endConcentration(tx: Tx, id: Id, reason: string, cause: number |
 
 export function startConcentration(tx: Tx, caster: Id, name: string, duration: Duration, origin: string, cause: number | null): ActiveEffect {
   endConcentration(tx, caster, `开始专注「${name}」`, cause);
+  const grants = concentrationGrants(entryOf(tx, caster, origin), origin);
   const e = applyEffect(tx, {
-    bearer: caster, source: caster, inline: { name, tags: ['concentration'] }, key: CONC_KEY, name,
+    bearer: caster, source: caster, inline: { name, tags: ['concentration'], ...(grants.length ? { grants } : {}) }, key: CONC_KEY, name,
     baseKey: origin, duration, origin: { kind: 'spell', ref: origin }, cause,
   });
   if (!e) throw new Error('专注效应施加失败');
   return e;
+}
+
+/**
+ * 专注效应 = 「正在施这道法术」的状态：施法者专注期间能用这道法术的后续动作（移动匕首之云、移动月华之光……）。
+ * 后续动作 = 排在施法动作后面、不是时机触发、不花法术位的；已经由条目里某个效应模板 grants 出去的不算（龙息术的喷吐给盟友）。
+ */
+export function concentrationGrants(entry: Entry | undefined, key: string): string[] {
+  const acts = entry?.actions ?? [];
+  const given = new Set(Object.values(entry?.effects ?? {}).flatMap((t) => t.grants ?? []).map((g) => (g.includes('#') ? g : `${key}#${g}`)));
+  return acts.slice(1)
+    .filter((a) => !a.trigger && !(a.cost ?? []).some((k) => 'slot' in k))
+    .map((a) => `${key}#${a.id}`)
+    .filter((r) => !given.has(r));
+}
+
+/** 这个人身上的效应现在给了哪些动作（全引用，去重）；被压制的不算 */
+export function grantedActions(tx: Tx, id: Id): string[] {
+  const out = new Set<string>();
+  for (const a of activeTemplates(tx, id)) {
+    // 专注效应的 grants 写的是全引用；模板里写短 id 的，按模板所在条目补全
+    for (const g of a.tpl.grants ?? []) out.add(g.includes('#') ? g : `${entryKeyOf(a.key)}#${g}`);
+  }
+  return [...out];
 }
 
 /* ------------------------------ endsOn ------------------------------ */

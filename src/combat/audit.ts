@@ -303,6 +303,12 @@ function auditEntry(book: RuleBook, key: string, e: Entry, out: string[]): void 
     (tpl.rollMods ?? []).forEach((m, i) => rollMod(m, `${at}.rollMods[${i}]`));
     (tpl.triggers ?? []).forEach((t, i) => trigger(t, `${at}.triggers[${i}]`));
     for (const ref of tpl.implies ?? []) tplRef(ref, `${at}.implies`);
+    // grants：给的动作要真的存在（短 id = 本条目里的动作）
+    for (const g of tpl.grants ?? []) {
+      const [gk, gid] = g.includes('#') ? [g.slice(0, g.indexOf('#')), g.slice(g.indexOf('#') + 1)] : [key, g];
+      const ge = gk === key ? e : book.entry(gk);
+      if (!ge?.actions?.some((x) => x.id === gid)) out.push(`${where(at)}.grants：没有动作「${g}」`);
+    }
     nodes(tpl.onApply, `${at}.onApply`);
     nodes(tpl.onEnd, `${at}.onEnd`);
     if (tpl.duration) duration(tpl.duration, `${at}.duration`);
