@@ -318,6 +318,8 @@ interface Host {
   /** 重放最后一步：骰子照旧，关掉的可选能力重新问一遍 */
   redo(): DispatchResult;
   override(txIndex: number, patch: OverridePatch): DispatchResult;
+  /** 事后重骰一颗骰子（日志里点骰子）：heroic = 用 who 的英雄激励，dm = DM 强制；value = 实体骰 / 3D 骰子报的点数 */
+  rerollDie(txIndex: number, at: { tape: number; term: number; face: number }, o: { by: 'heroic' | 'dm'; who?: string; value?: number }): DispatchResult;
   reset(engine: Engine): void;
   /** 指令框里的一句话 / 一次掷骰 / 分享的条目：entry 是本地算好的那条，wire 是发给服务器的原话（服务器自己掷） */
   chat(entry: ChatRoll, wire: { text: string } | { term: ChatRoll['term'] }): void;
@@ -350,6 +352,7 @@ const localHost: Host = {
   undo(n) { ui.session!.undo(n); after({ status: 'done', events: [] }); },
   redo: () => after(ui.session!.redoLast('all')),
   override: (txIndex, patch) => after(ui.session!.override(txIndex, patch)),
+  rerollDie: (txIndex, at, o) => after(ui.session!.rerollDie(txIndex, at, o)),
   reset(engine) {
     set({ session: new Session(createEncounter('enc'), ctxFor(engine)), links: {}, selected: null, manySel: [], targets: [], formPick: null, summonFor: null, replay: null });
   },
@@ -372,6 +375,7 @@ const remoteHost: Host = {
   undo(n) { act({ op: 'undo', n }); },
   redo: () => act({ op: 'redo' }),
   override: (txIndex, patch) => act({ op: 'override', txIndex, patch }),
+  rerollDie: (txIndex, at, o) => act({ op: 'rerollDie', txIndex, ...at, ...o }),
   reset() { act({ op: 'reset' }); },
   chat(_entry, wire) { act({ op: 'chat', ...wire }); },
   setDice(user, mode) { act({ op: 'setDice', user, mode }); },
@@ -590,6 +594,11 @@ export const combat = {
   override(txIndex: number, patch: OverridePatch): DispatchResult {
     if (ui.replay !== null) ui = { ...ui, replay: null };
     return host().override(txIndex, patch);
+  },
+  /** 日志里点一颗骰子重骰（英雄激励 / DM 强制） */
+  rerollDie(txIndex: number, at: { tape: number; term: number; face: number }, o: { by: 'heroic' | 'dm'; who?: string; value?: number }): DispatchResult {
+    if (ui.replay !== null) ui = { ...ui, replay: null };
+    return host().rerollDie(txIndex, at, o);
   },
   /** 日志回放：跳到第 n 笔事务之后的状态（0 = 起点，null = 退出回放） */
   setReplay(n: number | null): void {

@@ -227,18 +227,14 @@ describe.skipIf(!hasLocalData())('真实角色卡进战斗', () => {
     expect(s.state.combatants.f.live.resourcesUsed['英雄激励'] ?? 0, '有激励 = 没用掉').toBe(0);
     expect(s.state.combatants.r.live.resourcesUsed['英雄激励'], '没有激励 = 用掉了 1').toBe(1);
 
-    // 侏儒掷检定：付不起，不会问
+    // 侏儒掷检定，事后想重骰：没有英雄激励，不行
     dice.push(3);
     done(s.dispatch({ type: 'roll', roller: 'r', kind: 'check', ability: 'str' }));
-    // 人类掷检定：问要不要花英雄激励重骰
+    expect(s.rerollDie(s.transactions.length - 1, { tape: 0, term: 0, face: 0 }, { by: 'heroic', who: 'r' }).status).toBe('rejected');
+    // 人类掷检定，事后在日志里点那颗 d20 用英雄激励重骰
     dice.push(2, 17);
-    let r = s.dispatch({ type: 'roll', roller: 'f', kind: 'check', ability: 'str' });
-    const d = pending(r);
-    const opt = d.options.find((o) => o.label.includes('英雄激励'));
-    expect(opt, '该问英雄激励').toBeTruthy();
-    r = s.decide([opt!.id]);
-    for (let i = 0; i < 3 && r.status === 'pending'; i++) r = s.decide([]);
-    done(r);
+    done(s.dispatch({ type: 'roll', roller: 'f', kind: 'check', ability: 'str' }));
+    done(s.rerollDie(s.transactions.length - 1, { tape: 0, term: 0, face: 0 }, { by: 'heroic', who: 'f' }));
     expect(last(s, 'd20Rolled')?.natural, '用了新掷的那颗').toBe(17);
     expect(s.state.combatants.f.live.resourcesUsed['英雄激励']).toBe(1);
     syncLiveToChar(human, sheets.f, s.state.combatants.f);

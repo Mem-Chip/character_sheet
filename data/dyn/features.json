@@ -462,55 +462,7 @@
    "name": "英雄激励",
    "global": true,
    "automation": "full",
-   "text": "拥有英雄激励时，可以在掷出任何骰子后消耗它重骰其中一颗，必须采用新结果。引擎里：掷出 d20 后重骰 d20；掷伤害时重骰点数最小的一颗伤害骰（火球术这类一次掷骰打多个目标的，所有目标都用新骰面）。",
-   "triggers": [
-    {
-     "id": "reroll",
-     "label": "英雄激励：重骰",
-     "on": "d20Rolled",
-     "role": "actor",
-     "window": "before",
-     "optional": true,
-     "cost": [
-      {
-       "resource": "英雄激励"
-      }
-     ],
-     "modify": [
-      {
-       "op": "reroll",
-       "die": "d20",
-       "keep": "new"
-      }
-     ]
-    },
-    {
-     "id": "rerollDamage",
-     "label": "英雄激励：重骰一颗伤害骰",
-     "on": "damageIncoming",
-     "role": "actor",
-     "window": "before",
-     "optional": true,
-     "cost": [
-      {
-       "resource": "英雄激励"
-      }
-     ],
-     "when": "action.marks.heroicDamage != true",
-     "do": [
-      {
-       "kind": "mark",
-       "name": "heroicDamage"
-      }
-     ],
-     "modify": [
-      {
-       "op": "rerollDamage",
-       "count": 1
-      }
-     ]
-    }
-   ]
+   "text": "拥有英雄激励时，可以在掷出任何骰子后消耗它重骰其中一颗，必须采用新结果。引擎里：在日志里点那颗骰子，选「用英雄激励重骰」——只能重骰刚掷的（最后一笔里的）、自己掷的骰子；改的是那颗骰子本身，后面的骰子不变（豁免重骰了还是没过，伤害骰照旧）。"
   },
   "XPHB:战士:回气:1": {
    "name": "回气",

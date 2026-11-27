@@ -11,6 +11,30 @@ import type { Namer } from './shared';
 import { ABIL_HELP, DAMAGE_HELP, HELP, damageType, modTemplate, parseCommand } from '../../lib/commands';
 import { useDiceHold } from '../../lib/dicefx';
 
+/** 一颗骰子：骰子带上的位置（第几格、第几组、第几颗）、面数、点数；重骰过的带原来的点数 */
+interface DieChip { tape: number; term: number; face: number; sides: number; value: number; from?: number; user?: string }
+/** 骰子挂在哪一行上：掷完之后第一条这些类型的事件 */
+const DICE_EV = new Set(['d20Rolled', 'damageRolled', 'healed', 'tempHpGained', 'note']);
+
+/** 一笔事务里每颗骰子挂在哪条事件上（事件下标 → 骰子） */
+function diceByEvent(t: Session['transactions'][number]): Map<number, DieChip[]> {
+  const out = new Map<number, DieChip[]>();
+  t.input.tape.forEach((e, tape) => {
+    if (!e || e.ev == null) return;
+    let k = e.ev;
+    while (k < t.events.length && !DICE_EV.has(t.events[k].type)) k++;
+    if (k >= t.events.length) return;
+    const sides = e.sig.split('+').map((x) => Number(/d(\d+)$/.exec(x)?.[1]) || 0);
+    const list = out.get(k) ?? [];
+    e.faces.forEach((fs, term) => fs.forEach((value, face) => {
+      const rr = e.rerolls?.find((r) => r.term === term && r.face === face);
+      list.push({ tape, term, face, sides: sides[term] ?? 0, value, ...(rr ? { from: rr.from } : {}), ...(e.user ? { user: e.user } : {}) });
+    }));
+    out.set(k, list);
+  });
+  return out;
+}
+
 const OUTCOMES: Record<string, Array<[string, string]>> = {
   attack: [['hit', '命中'], ['miss', '未命中'], ['crit', '重击']],
   save: [['success', '成功'], ['fail', '失败']],
@@ -65,7 +89,7 @@ export function Log({ s, name, onCollapse }: { s: Session; name: Namer; onCollap
           className="btn sm"
           disabled={!txs.length || !!s.pending || ui.replay !== null}
           onClick={() => combat.redo()}
-          title={'把最后一步重新结算一遍：骰子照旧，但可选能力全部重新问 —— 连用「不问我」关掉的也问' + (dm ? '（所有人的）' : '（只问你自己的）') + '。适合幸运、英雄激励、银光锐语这类平时关着的能力：看到结果想用了，点这里。这次用了能力，从那里往后的骰子会重新掷。'}
+          title={'把最后一步重新结算一遍：骰子照旧，但可选能力全部重新问 —— 连用「不问我」关掉的也问' + (dm ? '（所有人的）' : '（只问你自己的）') + '。适合幸运、银光锐语这类平时关着的能力：看到结果想用了，点这里（英雄激励直接点日志里的那颗骰子）。这次用了能力，从那里往后的骰子会重新掷。'}
         >重问</button>
         {dm && <button className="btn sm" disabled={!txs.length} onClick={() => combat.undo()} title="撤销最后一笔（从起点重放其余的）">撤销</button>}
         {onCollapse && <button className="btn ghost sm" onClick={onCollapse} title="收起日志">收起</button>}
@@ -95,6 +119,10 @@ export function Log({ s, name, onCollapse }: { s: Session; name: Namer; onCollap
           if (mentionsHidden(cmd) || (cmd.quiet && !dm) || cmd.type === 'setTriggerOff') return chats.length ? <div key={i}>{chats}</div> : null;
           // 「加入 xx」的标题已经说了，不再重复那一行
           const darkSeq = new Map<number, boolean>();
+          const diceAt = diceByEvent(t);
+          const chipsOf = new Map<number, DieChip[]>();
+          t.events.forEach((e, k) => { const c = diceAt.get(k); if (c) chipsOf.set(e.seq, c); });
+          const lastTx = i === txs.length - 1 && !s.pending && ui.replay === null;
           const lines = t.events
             .map((e, k) => { const d = darkOf(t, i, k); if (d !== undefined) darkSeq.set(e.seq, d); return e; })
             .filter((e) => e.type !== 'combatantAdded')
@@ -132,6 +160,9 @@ export function Log({ s, name, onCollapse }: { s: Session; name: Namer; onCollap
                   onOverride={(patch) => { setOpen(null); combat.override(i, patch); }}
                   dark={r && dm && l.dice ? darkSeq.get(l.seq) : undefined}
                   onDark={(d) => l.dice && combat.reveal({ key: `${l.dice.kind}:${i}:${l.dice.index}` }, !d)}
+                  chips={!dm && darkSeq.get(l.seq) ? undefined : chipsOf.get(l.seq)}
+                  heroOf={(c) => (lastTx ? heroFor(s, c) : null)}
+                  onReroll={(c, o) => combat.rerollDie(i, { tape: c.tape, term: c.term, face: c.face }, o)}
                 />
               ))}
             </div>
@@ -147,7 +178,48 @@ export function Log({ s, name, onCollapse }: { s: Session; name: Namer; onCollap
   );
 }
 
-function LineView({ l, dm, open, onToggle, onOverride, dark, onDark }: {
+/** 这颗骰子能不能用英雄激励重骰：掷的人是我能控制的角色、还有英雄激励（引擎那边还会再查一遍） */
+function heroFor(s: Session, c: DieChip): { id: string; name: string; left: number } | null {
+  if (!c.user) return null;
+  const who = Object.values(s.state.combatants).find((x) => x.controller === c.user && x.kind === 'pc');
+  if (!who || !combat.canControl(who.id)) return null;
+  const left = (s.view(who.id).resources['英雄激励'] ?? 0) - (who.live.resourcesUsed['英雄激励'] ?? 0);
+  return left > 0 ? { id: who.id, name: who.name, left } : null;
+}
+
+/** 一颗骰子：点开是重骰菜单 */
+function DieButton({ c, dm, hero, onReroll }: {
+  c: DieChip; dm: boolean; hero: { id: string; name: string; left: number } | null;
+  onReroll: (o: { by: 'heroic' | 'dm'; who?: string; value?: number }) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState<number | null>(null);
+  const can = dm || !!hero;
+  const label = c.from !== undefined ? `${c.from}→${c.value}` : String(c.value);
+  return (
+    <span className="die-wrap">
+      <button
+        className={'die-chip' + (c.from !== undefined ? ' rerolled' : '') + (c.sides === 20 && c.value === 20 ? ' nat20' : '') + (c.sides === 20 && c.value === 1 ? ' nat1' : '')}
+        disabled={!can}
+        onClick={() => setOpen(!open)}
+        title={can ? `d${c.sides}：${label}。点开可以重骰这一颗` : `d${c.sides}：${label}`}
+      ><span className="die-d">d{c.sides}</span>{label}</button>
+      {open && (
+        <span className="die-menu">
+          {hero && <button className="btn sm" onClick={() => { setOpen(false); onReroll({ by: 'heroic', who: hero.id, ...(v ? { value: v } : {}) }); }} title="花掉英雄激励，重骰这一颗，必须用新点数；后面的骰子不变">用英雄激励重骰（{hero.name}）</button>}
+          {dm && <button className="btn sm" onClick={() => { setOpen(false); onReroll({ by: 'dm', ...(v ? { value: v } : {}) }); }} title="DM 强制重骰这一颗：不花任何东西，从这一笔起重放">强制重骰</button>}
+          <span className="tiny faint">实体骰填点数</span>
+          <NumInput value={v ?? 0} min={0} max={c.sides} onChange={(n) => setV(n || null)} />
+        </span>
+      )}
+    </span>
+  );
+}
+
+function LineView({ l, dm, open, onToggle, onOverride, dark, onDark, chips, heroOf, onReroll }: {
+  chips?: DieChip[];
+  heroOf?: (c: DieChip) => { id: string; name: string; left: number } | null;
+  onReroll?: (c: DieChip, o: { by: 'heroic' | 'dm'; who?: string; value?: number }) => void;
   l: Line;
   dm: boolean;
   open: boolean;
@@ -166,6 +238,11 @@ function LineView({ l, dm, open, onToggle, onOverride, dark, onDark }: {
         {canRule && <button className="btn ghost sm rule-btn" onClick={onToggle} title="DM 事后改这个结果：从这一笔起重放后面所有的事">裁定</button>}
       </div>
       {l.receipt && <div className="receipt">{l.receipt}</div>}
+      {chips && chips.length > 0 && (
+        <div className="die-row">
+          {chips.map((c) => <DieButton key={`${c.tape}:${c.term}:${c.face}`} c={c} dm={dm} hero={heroOf?.(c) ?? null} onReroll={(o) => onReroll?.(c, o)} />)}
+        </div>
+      )}
       {l.sub?.map((x, j) => <div key={j} className="receipt sub">{x}</div>)}
       {open && l.roll && (
         <div className="row rule-row">

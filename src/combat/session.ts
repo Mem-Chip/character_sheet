@@ -9,7 +9,7 @@ import { difficultExtra, dragAlong, dragCostMult, fearBlocks, grappledBy, ignore
 import { nameOf } from './scope';
 import { advanceTime, joinInitiative, nextTurn, rest, setOrder, startCombat } from './turns';
 import { NeedDecision, Rejected, Tx, setPostEmit, type EngineCtx, type TapeEntry, type TxInput } from './tx';
-import type { Action, CombatantView, Command, Decision, EncounterState, GameEvent, OverridePatch, Settings, UserId, Zone } from './types';
+import type { Action, CombatantView, Command, Decision, EncounterState, GameEvent, Id, OverridePatch, Settings, UserId, Zone } from './types';
 import { isConditionKey } from '../keys';
 
 setPostEmit(checkEndsOn);
@@ -61,6 +61,12 @@ export function runTx(state: EncounterState, input: TxInput, ctx: EngineCtx): Tx
     }
     if (Object.keys(remember).length) tx.emit('answersRemembered', { answers: remember });
     if (input.reask) tx.emit('note', { text: '↻ 重问：这一步把可选能力重新问了一遍（关掉的也问），之前的骰子照旧' });
+    // 事后重骰过的骰子：日志里记一笔；用英雄激励的扣掉（每次重放都一样扣，撤销这笔就一起撤）
+    for (const t of input.tape) for (const r of t?.rerolls ?? []) {
+      const c = r.who ? tx.state.combatants[r.who] : undefined;
+      if (r.by === 'heroic' && c) tx.emit('resourceUsed', { id: c.id, resource: '英雄激励', used: (c.live.resourcesUsed['英雄激励'] ?? 0) + 1 });
+      tx.emit('note', { text: `${r.by === 'heroic' ? `${c?.name ?? ''} 用英雄激励重骰` : 'DM 强制重骰'}：一颗骰子 ${r.from} → ${r.to}`, owner: r.who ?? null });
+    }
     return { kind: 'done', state: draft, events: tx.events, tape: tx.tapeOut.slice(), answers: tx.answersOut };
   } catch (e) {
     if (e instanceof NeedDecision) return { kind: 'pending', decision: e.decision, preview: e.preview, tape: tx.tapeOut.slice() };
@@ -453,7 +459,7 @@ export class Session {
       const faces = auto ? engineDice().roll(reqs, '')! : value as number[][];
       const bad = reqs.some((r, i) => !Array.isArray(faces?.[i]) || faces[i].length !== r.count || faces[i].some((f) => !Number.isInteger(f) || f < 1 || f > r.faces));
       if (bad) return { status: 'rejected', reason: '骰面不合法（个数或点数不对）' };
-      input.tape[idx] = { sig: reqs.map((r) => `${r.count}d${r.faces}`).join('+'), faces, source: auto ? 'engine' : 'physical', ...(dark ? { dark: true } : {}) };
+      input.tape[idx] = { sig: reqs.map((r) => `${r.count}d${r.faces}`).join('+'), faces, source: auto ? 'engine' : 'physical', user: p.decision.to, ...(dark ? { dark: true } : {}) };
     } else {
       input.answers[p.decision.id] = { kind: p.decision.kind, value };
     }
@@ -527,6 +533,47 @@ export class Session {
     if (!t) return { status: 'rejected', reason: `没有第 ${txIndex} 笔事务` };
     const inputs = this.txs.map((x) => structuredClone(x.input));
     inputs[txIndex].overrides = [...inputs[txIndex].overrides.filter((o) => !sameTarget(o, patch)), patch];
+    return this.rebuild(inputs);
+  }
+
+  /**
+   * 事后重骰**一颗**骰子：骰子带上第 tape 格、第 term 组、第 face 颗，原地换成新点数，再从那笔事务重放。
+   * 规格不变，所以后面的骰子照旧对得上 —— 豁免重骰了还是没过，伤害骰一颗不变；改成过了，就按原来的伤害骰减半。
+   *   - by: 'heroic'：who 用英雄激励（只能是最后一笔、骰子是 who 的控制者掷的、who 还有英雄激励）；
+   *   - by: 'dm'：DM 强制，哪一笔都行、不花东西。
+   * value：新点数（实体骰时由人填）；不给就用掷骰者的骰子来源掷一颗。
+   */
+  rerollDie(txIndex: number, at: { tape: number; term: number; face: number }, o: { by: 'heroic' | 'dm'; who?: Id; value?: number }): DispatchResult {
+    const no = (reason: string): DispatchResult => ({ status: 'rejected', reason });
+    if (this.pending) return no('先处理完等待中的决定');
+    const t = this.txs[txIndex];
+    if (!t) return no(`没有第 ${txIndex} 笔事务`);
+    const entry = t.input.tape[at.tape];
+    const sigTerm = entry?.sig.split('+')[at.term];
+    const faces = Number(/d(\d+)$/.exec(sigTerm ?? '')?.[1]);
+    const old = entry?.faces[at.term]?.[at.face];
+    if (!entry || !faces || old === undefined) return no('找不到这颗骰子');
+    if (o.by === 'heroic') {
+      if (txIndex !== this.txs.length - 1) return no('英雄激励只能重骰刚掷的骰子（最后一笔里的）');
+      const c = o.who ? this.state.combatants[o.who] : undefined;
+      if (!c) return no('没有指定用谁的英雄激励');
+      if (!entry.user || entry.user !== c.controller) return no(`这颗骰子不是 ${c.name} 掷的`);
+      const left = this.peek((tx) => (effectiveView(tx, c.id).resources['英雄激励'] ?? 0) - (c.live.resourcesUsed['英雄激励'] ?? 0));
+      if (left < 1) return no(`${c.name} 没有英雄激励`);
+    }
+    let value = o.value;
+    if (value === undefined) {
+      // 「点一下掷」的人：照样由引擎掷（和确认掷骰一样）；实体骰的要人填
+      const src = this.ctx.diceFor(entry.user ?? 'dm');
+      const got = src.roll([{ faces, count: 1 }], '重骰', 'other') ?? (src.id === 'confirm' ? engineDice().roll([{ faces, count: 1 }], '')! : null);
+      if (!got) return no('这颗骰子是实体骰：请填新的点数');
+      value = got[0][0];
+    }
+    if (!Number.isInteger(value) || value < 1 || value > faces) return no(`点数要在 1～${faces} 之间`);
+    const inputs = this.txs.map((x) => structuredClone(x.input));
+    const e = inputs[txIndex].tape[at.tape];
+    e.faces[at.term][at.face] = value;
+    e.rerolls = [...(e.rerolls ?? []), { term: at.term, face: at.face, from: old, to: value, by: o.by, ...(o.who ? { who: o.who } : {}) }];
     return this.rebuild(inputs);
   }
 

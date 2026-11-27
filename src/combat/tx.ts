@@ -3,7 +3,7 @@ import { applyEvent } from './reducer';
 import type { CastPlan } from './castplan';
 import type { ActionInstance } from './instance';
 import type { RuleBook } from './rulebook';
-import type { Command, Decision, DecisionKind, EncounterState, GameEvent, OverridePatch, UserId } from './types';
+import type { Command, Decision, DecisionKind, EncounterState, GameEvent, Id, OverridePatch, UserId } from './types';
 
 /**
  * 一笔事务 = 一条命令的完整结算。
@@ -49,6 +49,14 @@ export interface TapeEntry {
   ev?: number;
   /** 暗骰：别人看到的 3D 骰子不显示点数（只影响显示） */
   dark?: boolean;
+  /** 谁掷的（控制者：PC 是参与者 id，怪物是 dm）。旧存档没有 */
+  user?: UserId;
+  /**
+   * 事后重骰过的骰子（英雄激励 / DM 强制）：faces 里已经是新点数，这里记原来的和是谁重骰的。
+   * 重骰是**原地换点数**、规格不变，所以重放时后面的骰子照旧对得上（豁免重骰了还是没过，伤害骰不会跟着变）。
+   * by: 'heroic' 的，这笔事务结算完时扣掉 who 的英雄激励（每次重放都一样扣，撤销这笔就一起撤）
+   */
+  rerolls?: Array<{ term: number; face: number; from: number; to: number; by: 'heroic' | 'dm'; who?: Id }>;
 }
 
 export interface TxInput {
@@ -198,7 +206,7 @@ export class Tx {
         default: null,
       }, this.events.slice());
     }
-    this.tapeOut[idx] = { sig, faces, source: src.id, ev: this.events.length };
+    this.tapeOut[idx] = { sig, faces, source: src.id, ev: this.events.length, user };
     return faces;
   }
 

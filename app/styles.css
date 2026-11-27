@@ -1349,3 +1349,22 @@ body.dragging-size { cursor: grabbing; user-select: none; }
   .split-handle { border-left: 0; border-right: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); cursor: row-resize; }
   .split-handle::after { width: 34px; height: 2px; }
 }
+
+/* 日志里的骰子：每颗一个小块，点开能重骰（英雄激励 / DM 强制） */
+.die-row { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 0 2px; }
+.die-wrap { position: relative; display: inline-flex; }
+.die-chip {
+  display: inline-flex; align-items: baseline; gap: 3px; height: 20px; padding: 0 6px; border-radius: 5px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); font: 12px/18px var(--font-mono); cursor: pointer;
+}
+.die-chip:disabled { cursor: default; opacity: .85; }
+.die-chip:not(:disabled):hover { border-color: var(--accent); }
+.die-chip .die-d { font-size: 10px; color: var(--ink-3); }
+.die-chip.rerolled { border-style: dashed; border-color: var(--accent); }
+.die-chip.nat20 { color: var(--good); font-weight: 600; }
+.die-chip.nat1 { color: var(--danger); font-weight: 600; }
+.die-menu {
+  position: absolute; top: 22px; left: 0; z-index: 20; display: flex; flex-direction: column; gap: 4px; align-items: flex-start;
+  padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel, var(--bg)); box-shadow: 0 4px 14px rgba(0, 0, 0, .18); white-space: nowrap;
+}
+.die-menu input { width: 56px; }

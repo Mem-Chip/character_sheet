@@ -653,6 +653,21 @@ export function createEncounters(d: Deps) {
         if (who !== 'all' && !who.length) return reject('你在这场遭遇里没有角色');
         r = s.redoLast(who);
         applyMoves(e, r);
+      } else if (op === 'rerollDie') {
+        // 事后重骰一颗骰子：DM = 强制（哪一笔都行）；玩家 = 用自己角色的英雄激励（只能最后一笔、自己掷的，引擎检查）
+        const at = { tape: Number(b.tape), term: Number(b.term), face: Number(b.face) };
+        const txIndex = Number(b.txIndex);
+        if (role === 'dm' && b.by !== 'heroic') {
+          r = s.rerollDie(txIndex, at, { by: 'dm', ...(b.value != null ? { value: Number(b.value) } : {}) });
+        } else {
+          const who = String(b.who ?? '');
+          if (role !== 'dm' && e.owners[who] !== u.id) return reject('只能用你自己角色的英雄激励');
+          // 自己点 3D 骰子 / 实体骰的人才由界面报点数；引擎掷骰的由服务器掷
+          const src = e.ctx.diceFor(s.state.combatants[who]?.controller ?? who);
+          const value = b.value != null && src.id !== 'engine' ? Number(b.value) : undefined;
+          r = s.rerollDie(txIndex, at, { by: 'heroic', who, ...(value !== undefined ? { value } : {}) });
+        }
+        applyMoves(e, r);
       } else if (op === 'refreshRules') {
         // 战役资料 / 参战者各自的资料库改了，想在这场里立刻生效：换成现在的，整场按新规则重算
         if (role !== 'dm') return reject('只有 DM 能更新规则');
