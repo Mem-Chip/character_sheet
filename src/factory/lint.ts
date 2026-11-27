@@ -277,11 +277,13 @@ export function spentResources(x: unknown, out = new Set<string>()): Set<string>
       Object.entries(x).filter(([k]) => k !== 'resources').forEach(([, y]) => spentResources(y, out));
       return out;
     }
-    if (typeof x.resource === 'string') out.add(x.resource);
+    // restore 给别人恢复的（英雄激励给盟友）不是持有者自己的资源
+    if (typeof x.resource === 'string' && !(x.kind === 'restore' && x.to !== 'self')) out.add(x.resource);
     if (x.kind === 'resource' && typeof x.id === 'string') out.add(x.id);
     Object.values(x).forEach((y) => spentResources(y, out));
   } else if (typeof x === 'string') {
-    for (const m of x.matchAll(/resource\('([^']+)'\)/g)) out.add(m[1]);
+    // 只算自己的：`resource('x')`、`self.resource('x')`；`target.resource('x')` 读的是别人的
+    for (const m of x.matchAll(/(?:self\.|(?<![.\w]))resource\('([^']+)'\)/g)) out.add(m[1]);
   }
   return out;
 }
@@ -317,7 +319,8 @@ export function lintEntry(key: string, entry: unknown, ctx: LintContext): string
   if (ctx.resourceIds) {
     const declared = declaredResources(entry).map((r) => r.id);
     for (const r of spentResources(entry)) {
-      if (!ctx.resourceIds.includes(r) && !declared.includes(r)) {
+      // 英雄激励：每张人物卡进战斗都带（viewFromSheet 统一加），不在条目自己的资源表里
+      if (!ctx.resourceIds.includes(r) && !declared.includes(r) && r !== '英雄激励') {
         out.push(`花了资源「${r}」，但这条能力的持有者没有这个资源（可用：${ctx.resourceIds.join('、') || '无'}；需要新的资源池就在顶层 resources 里声明）`);
       }
     }
