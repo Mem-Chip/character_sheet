@@ -57,7 +57,9 @@ export const WINDOWS: Array<[string, string, string, string, string]> = [
   ['saveForced', 'after', '迫使豁免的人 / 豁免的人', '—', '—'],
   ['saveSucceeded / saveFailed', 'after', '迫使豁免的人 / 豁免的人（豁免节点的分支已经跑完）', 'roll', '—（do 里能用 runBranch 改跑另一支）'],
   ['damageIncoming', 'before', '伤害来源 / 承受者', 'damage（掷出来的总数）、attack', 'reduceDamage（值可以带骰子，掷一次）、halveDamage、doubleDamage、cancel、evasion、redirect（整包伤害转给自己）、absorb（用自己的临时生命值或生命值替盟友承伤）'],
-  ['damageTaken', 'after', '来源 / 承受者', 'damage', '—'],
+  ['damageTaken', 'after', '来源 / 承受者', 'damage（damage.amount = 实际受到的；role: actor = 伤害来源那边：「造成伤害后回血一半」）', '—'],
+  ['healIncoming / tempHpIncoming', 'before', '治疗的人 / 被治疗的人', 'event.amount（掷出来的量）、event.dice；slot', 'addToRoll（多恢复几点，可以带骰子）、rerollDamage（重掷治疗骰：count / below / keep: higher）'],
+  ['healed', 'after', '治疗的人 / 被治疗的人', 'event.amount（实际恢复的）', '—'],
   ['reducedTo0', 'before', '来源 / 承受者', 'damage', 'setHp（「改为降到 1」这类）'],
   ['turnStarted / turnEnded', 'after', '回合的主人（触发器里 target 也是他）', '—', '—'],
   ['leftReach', 'after', '走开的人 / 被离开触及范围的人', 'event.provokes（这次移动会不会引发借机攻击：撤离了就是 false）', '—'],
@@ -200,6 +202,8 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
 **这次检定有没有熟练 / 是不是法术引起的**：\`roll.proficient\`、\`roll.expertise\`（这项技能 / 豁免熟练、专精没有；人物卡给的熟练表，怪物按总值推），
 \`roll.spell\`（法术攻击、法术逼的豁免）。可靠才能写 \`on: { kind: 'check' }, when: 'roll.proficient', op: 'minD20', value: 10\`，不要再 ask；
 「对抗法术的豁免有优势」写 \`on: { kind: 'save', spell: true }\`。伤害窗口里也有 \`damage.spell\`（「法术造成的伤害有抗性」：damageIncoming 触发器 \`when: 'damage.spell'\` + halveDamage）。
+**状态细节**：效应的 \`flags.cannot\` 写 \`heal\` = 不能恢复生命值（颤栗之触）；\`flags.onlyOne: ['action', 'bonus', 'move']\` = 自己回合里这几样只能用一样（塔莎心灵鞭、缓慢术写 ['action', 'bonus']），引擎替他清零剩下的。
+**压制**：效应的 \`suppresses: ['魅惑', '恐慌']\` = 它在身上期间，这几个状态 / 效应不算数，结束就恢复（安定心神；连隐含的也压）。
 **本回合做过什么**：\`self.usedThisTurn('攻击')\`（执行过攻击动作；也能写动作名 / 键，或 spell / weapon / bonus / action 这些性质）、
 \`self.attackedThisTurn(target)\`、\`self.hitThisTurn(target)\`、\`self.damagedThisTurn(target)\`。「本回合用攻击动作之后可以用附赠动作」写 \`requires: "self.usedThisTurn('攻击')"\`。
 动作上的标签在 \`action.tags\`。
@@ -224,6 +228,18 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
 - **对抗检定**（\`contest\`）：\`{ kind: 'contest', ability: 'cha', skill: '游说', vs: { ability: 'wis', skill: '洞悉' }, onWin: [...], onLose: [...] }\`，
   自己高于对方才算赢（打平算没赢）；\`vs\` 写数组 = 对方挑加值高的（\`ability: ['str', 'dex'], skill: ['运动', '体操']\`）。
 - **念出目标的信息**（\`reveal\`）：「得知目标的抗性 / 免疫 / 易伤」写 \`{ kind: 'reveal' }\`（猎手感知），\`what\` 可以列 ac / hp / saves / speed / level。不要再写「请 DM 告知」。
+- **按状态移除**：\`removeEffect\` 的 \`match: { implies: '魅惑' }\` = 带着魅惑的效应（连隐含的）都移除（意念守护「结束一个魅惑或恐慌」配 choose 选哪种）。
+- **转移效应**（\`transferEffect\`）：\`{ kind: 'transferEffect', match: { name: '脆弱诅咒' }, from: 'target', pick: { from: 'enemies', within: { ft: '30' }, prompt: '转给谁' } }\`，
+  效应改由新目标承受，剩余时间、来源、state 不变；写 \`to\` 就不问人。
+- **花生命骰**（\`hitDie\`）：\`{ kind: 'hitDie', to: 'target', var: 'hd' }\` = 那个人花一颗生命骰（先花面数大的），掷出的数在 \`vars.hd\`、面数在 \`vars.hdDie\`；
+  医疗师：\`[{ kind: 'hitDie', to: 'target' }, { kind: 'heal', amount: 'vars.hd + target.mod.con', to: 'target' }]\`。\`roll: false\` = 只花不掷。还剩几颗：\`self.hitDiceLeft()\`。
+- **几种代价任选一种**：\`cost: [{ economy: 'bonus' }, { anyOf: [[{ resource: '术法点', n: 2 }], [{ slot: { min: 1 } }]] }]\`，都付得起时问人花哪种。
+- **掷表**（\`table\`）：\`{ kind: 'table', dice: '1d10', label: '困惑术', rows: [{ min: 1, text: '向随机方向移动', do: [...] }, { min: 2, max: 6, text: '不移动也不行动' }, …] }\`，
+  落在哪一行就执行那一行的 do，掷出的数在 \`vars.roll\`。狂野魔法浪涌这种长表也这么写，一行一行列。
+- **换伤害骰面**：damage 的 rollMod \`op: 'dieSize', value: '8'\` = 第一项伤害（武器 / 徒手打击本身的）的骰子换成 d8，原来更大就不换（武艺骰，配 \`on: { kind: 'damage', attack: { unarmed: true } }\`）。
+- **治疗骰**：\`healIncoming\` before 窗口（role: actor = 治疗的人）里 \`modify: [{ op: 'rerollDamage', below: '1' }]\` 重掷、\`[{ op: 'addToRoll', value: '2 + slot.level' }]\` 加量（神佑医者、生机勃发写 \`tempHpIncoming\`）；
+  受到治疗之后挂 \`healed\` after。
+- **灵光半径随等级变**：\`radius\` 可以写表达式，按灵光主人算：\`"cond(self.levelOf('圣武士') >= 18, 30, 10)"\`。灵光给的 \`statics\`（免疫恐慌、抗性）也生效。
 - **恢复资源**（\`restore\`）：让某人的一项资源恢复几次，不超过上限：\`{ kind: 'restore', resource: '英雄激励', to: 'target' }\`（给别人英雄激励就这么写，不要再写「请在人物卡上手动记录」）；\`n\` 缺省 1。
 
 **菜单选择**（要人在结算中途挑东西）：

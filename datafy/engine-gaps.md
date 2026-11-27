@@ -1,7 +1,7 @@
 # 引擎缺口清单：按能解锁的条数排序
 
 > 只读分析的产物（2026-11-26，没改任何代码和数据）。目的：决定下一波先补哪些引擎能力。
-> 同一天补了 D / H / A / C / L / G（总表「状态」列标了「已补」，以及还差的部分），对应的写法在说明书里；数据还没按新写法重写。
+> 同一天补了 D / H / A / C / L / G，第二天补了 E（一部分）/ O / K / M / I / P（总表「状态」列标了「已补」，以及还差的部分），对应的写法在说明书里；数据还没按新写法重写。
 > 归类是按关键词对「缺口原因」做的，条数是**估计值（约 ±10%）**，不是精确账；每条数据只算进它「主要卡在」的那一类。
 
 ## 0. 范围和口径
@@ -19,24 +19,24 @@
 | N1 | 光照 / 视线 / 掩护 / 躲藏 / 感官判定 **（暂时不做）** | 86 | 86 | 大 | 暂不做；BACKLOG 已有 | `FRHoF:spell:密斯特拉圣星`<br>`FRHoF:spell:咒火闪焰`<br>`FRHoF:spell:厄难黑潮` |
 | A | 「用了某个动作」的窗口 + 本回合动作史 | 56 | 116 | 中 | **已补**（`self.usedThisTurn` / `attackedThisTurn` / `hitThisTurn` / `damagedThisTurn`、`action.tags`；`actionDone` 窗口原来就有）；额外回合没做 | `XGE:武僧:热能袭:6`<br>`XGE:武僧:酣醉若狂:17`<br>`XGE:游侠:闪现打击:11` |
 | N3 | 三维：飞行 / 悬浮 / 游泳 / 攀爬 / 跳跃 / 多层地图 **（暂时不做）** | 47 | 50 | 大 | 暂不做；BACKLOG 已有 | `FRHoF:圣武士:巨灵贵胄:20`<br>`XPHB:战士:灵力跃动:7`<br>`XPHB:spell:飞行术` |
-| E | 状态语义细节 + 控制他人行动 | 43 | 75 | 中 | BACKLOG 已有（「状态细节」） | `XPHB:condition:魅惑`<br>`XPHB:擒抱者`<br>`FRHoF:spell:制敌术` |
+| E | 状态语义细节 + 控制他人行动 | 43 | 75 | 中 | **已补一部分**（`flags.cannot: heal`、`flags.onlyOne` 三选一）；命令术 / 支配这类强迫别人行动没做（还是 note + DM）；魅惑者的社交检定优势没做 | `XPHB:condition:魅惑`<br>`XPHB:擒抱者`<br>`FRHoF:spell:制敌术` |
 | F | 召唤物改写 / 随从指令 / 地图实体 | 41 | 117 | 大 | BACKLOG 已有（物件当目标、召唤相关） | `AU:法师:裂分召唤:14`<br>`XGE:德鲁伊:全能牧者:6`<br>`AU:魔契师:契灵伙伴:3` |
 | N2 | 传送 / 换位（地图上点选落点） **（暂时不做）** | 40 | 42 | 中 | 暂不做；BACKLOG 已有 | `AU:法师:王车易位:3`<br>`FRHoF:游荡者:嗜血:3`<br>`XPHB:游荡者:心灵传送:9` |
 | B | 区域扩充：墙 / 弹道 / 单向 / 随身区域 / 永久地形 | 39 | 128 | 大 | BACKLOG 已有（区域界面、还没改的区域数据） | `XPHB:spell:火墙术`<br>`XGE:spell:水墙术`<br>`XPHB:spell:石墙术` |
 | C | 改写施法参数：射程 / 时长 / 成分 / 免专注 / 免位 / 指定受保护目标 | 36 | 44 | 中 | **已补**（`modifyCast` 的 `noConcentration` / `durationMult`，`chooseTargets` 的 `addTo: 'spare'`）；射程（选目标前就定了）、成分没做 | `XPHB:法师:法术塑形:6`<br>`XPHB:精妙法术`<br>`XPHB:延效法术` |
 | D | 判定上下文谓词：熟练项 / 是否法术 / 对抗检定 / 信息查询 | 35 | 46 | 小 | **已补**（`roll.proficient` / `expertise` / `spell`、`damage.spell`、`contest`、`reveal` 节点） | `XPHB:游荡者:可靠才能:7`<br>`XPHB:游荡者:灵振诀窍:3`<br>`XPHB:法师:法术抗性:14` |
-| H | 伤害骰修正 + 按类型无视抗性 | 32 | 38 | 小 | **已补**（`rerollDamage` 的 `below` / `keep: 'higher'`、`ignores: resistance:类型`、`loseResist`）；换骰面（武艺骰、诗人痛击）没做 | `XPHB:凶蛮打手`<br>`XGE:弗莱格索斯之焰`<br>`XPHB:武僧:武艺骰:1` |
+| H | 伤害骰修正 + 按类型无视抗性 | 32 | 38 | 小 | **已补**（`rerollDamage` 的 `below` / `keep: 'higher'`、`ignores: resistance:类型`、`loseResist`）；换骰面：rollMod `dieSize`（武艺骰） | `XPHB:凶蛮打手`<br>`XGE:弗莱格索斯之焰`<br>`XPHB:武僧:武艺骰:1` |
 | L | 武器上下文读取 + 临时武器 / 武器附魔 | 28 | 52 | 中 | **已补**（`attack.props` / `magic`、效应的 `weaponMods`）；凭空出现的新武器没做 | `AU:穿梭弹`<br>`XPHB:双持客`<br>`XPHB:饮命者` |
 | G | 强制位移 / 协同移动 / 移动触发 | 26 | 139 | 中 | **已补**（`move` 的 `mode: 'walk'` 免费移动、`moved` 的 `event.near`）；指定 / 随机方向、穿过敌人、携带盟友没做 | `XPHB:吟游诗人:灵感织衣:3`<br>`XGE:吟游诗人:推击剑舞:3`<br>`XPHB:野蛮人:凶蛮打击:9` |
 | V | 变形 / 体型 / 属性值 / 生命值上限的临时修改 | 26 | 47 | 中 | 新写；荒野形态 BACKLOG 已做 | `XPHB:spell:变形术`<br>`XGE:spell:群体变形术`<br>`XPHB:spell:变巨/缩小术` |
-| I | 灵光：半径 / 授予静态 / 动态半径 / 随从为源点 | 19 | 33 | 小 | BACKLOG 已有 | `XPHB:圣武士:迅捷灵光:7`<br>`TCE:圣武士:哨卫灵光:7`<br>`XPHB:圣武士:勇气灵光:10` |
-| O | 治疗 / 伤害结算的窗口：治疗骰、获得临时生命值、造成伤害之后 | 18 | 22 | 中 | 新写；BACKLOG「英雄激励重骰」相关 | `XGE:术士:强效治疗:6`<br>`XPHB:医疗师`<br>`FRHoF:生机勃发之恩惠` |
+| I | 灵光：半径 / 授予静态 / 动态半径 / 随从为源点 | 19 | 33 | 小 | **已补**（触发器按半径、灵光给的 statics、半径写表达式）；以随从为中心没做 | `XPHB:圣武士:迅捷灵光:7`<br>`TCE:圣武士:哨卫灵光:7`<br>`XPHB:圣武士:勇气灵光:10` |
+| O | 治疗 / 伤害结算的窗口：治疗骰、获得临时生命值、造成伤害之后 | 18 | 22 | 中 | **已补**（`healIncoming` / `tempHpIncoming` before 窗口：addToRoll、rerollDamage；`healed` after；`damageTaken` 的 actor 一侧原来就能读 damage.amount） | `XGE:术士:强效治疗:6`<br>`XPHB:医疗师`<br>`FRHoF:生机勃发之恩惠` |
 | Q | 法术池 / 储存 / 接管：动态法术池、储存法术、反弹 / 吸收 / 窃取、即死拦截 | 18 | 25 | 大 | 新写 | `XDMG:item:艾恩石, 储法`<br>`XDMG:item:魔咒法杖（3环）`<br>`XPHB:spell:守卫刻文` |
 | J | 物品：弹药 / 剂量 / 充能 / 冷却 / 计数 | 17 | 28 | 中 | 新写 | `XGE:spell:烈焰箭矢`<br>`XDMG:item:飞翼斗篷`<br>`XDMG:item:卡夫统灵药` |
-| K | 状态来源绑定 / 压制 / 转移 / 按状态清除 | 17 | 29 | 中 | 新写 | `XPHB:spell:脆弱诅咒`<br>`XPHB:spell:安定心神`<br>`XGE:魔契师:巫咒大师:14` |
+| K | 状态来源绑定 / 压制 / 转移 / 按状态清除 | 17 | 29 | 中 | **已补**（效应 `suppresses` 压制、`transferEffect` 节点、`removeEffect` 的 `match.implies`）；「同一个施加者只留一个」没做 | `XPHB:spell:脆弱诅咒`<br>`XPHB:spell:安定心神`<br>`XGE:魔契师:巫咒大师:14` |
 | R | 战场存续：移出战场 / 放逐 + 死亡流程 | 17 | 30 | 中 | 新写 | `XPHB:spell:放逐术`<br>`XPHB:spell:闪现术`<br>`XPHB:spell:迷宫术` |
-| M | 动态资源池：生命骰 / 法术作用域计数 / 混合代价 | 15 | 77 | 中 | BACKLOG 已有（复杂代价、恢复资源） | `AU:塑能专家`<br>`AU:死灵专家`<br>`XPHB:医疗师` |
-| P | 随机表 / 掷表分支 | 10 | 14 | 中 | 新写 | `XPHB:术士:狂野魔法浪涌:3`<br>`TCE:野蛮人:狂野浪潮:3`<br>`FRHoF:迷锁触碰` |
+| M | 动态资源池：生命骰 / 法术作用域计数 / 混合代价 | 15 | 77 | 中 | **已补**（`hitDie` 节点、`self.hitDiceLeft()`、代价 `anyOf` 二选一）；法术作用域的临时计数（魂灵提灯）没做 | `AU:塑能专家`<br>`AU:死灵专家`<br>`XPHB:医疗师` |
+| P | 随机表 / 掷表分支 | 10 | 14 | 中 | **已补**（`table` 节点） | `XPHB:术士:狂野魔法浪涌:3`<br>`TCE:野蛮人:狂野浪潮:3`<br>`FRHoF:迷锁触碰` |
 | S | 转嫁 / 重新结算 / 链式追加 | 10 | 31 | 中 | 新写 | `XGE:武僧:借力打力:6`<br>`XGE:游荡者:误导:13`<br>`XPHB:spell:闪电箭矢` |
 | T | 跨条目补丁：给别的能力加选项 / 改它的动作 | 9 | 27 | 中 | 新写 | `XPHB:武僧:生死之触:6`<br>`XPHB:灭世魔刃`<br>`XPHB:游荡者:淬毒武器:13` |
 | U | 物件当目标 | 2 | 18 | 中 | BACKLOG 已有 | `XDMG:item:纠缠绳`<br>`XPHB:spell:活化物件`<br>`XPHB:spell:石墙术` |

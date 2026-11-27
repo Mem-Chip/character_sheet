@@ -181,6 +181,8 @@ export function applyDamagePacket(tx: Tx, p: DamagePacket, cause: number | null)
   //    （强效塑能、强力施法），免得「近战伤害 +2」这类没写攻击过滤的修正跑到法术伤害上
   // minDie / maxDice 按伤害组成记：没写 part 的管整包，写了的只管那几项
   const dieMods: Array<{ min: number; max: boolean; parts: string[] | null }> = [];
+  /** dieSize：第一项伤害的骰子换成几面（武艺骰），比原来小不换 */
+  let dieSize = 0;
   if (p.source && tx.state.combatants[p.source]) {
     const primary = p.components[0]?.type ?? '';
     const req = { kind: 'attack' as const, attack: p.attack };
@@ -202,6 +204,7 @@ export function applyDamagePacket(tx: Tx, p: DamagePacket, cause: number | null)
       for (const { d, value } of active) {
         const parts = d.item.on.part === undefined ? null : [d.item.on.part].flat();
         if (d.item.op === 'minDie' && typeof value === 'number') dieMods.push({ min: value, max: false, parts });
+        if (d.item.op === 'dieSize' && typeof value === 'number') dieSize = Math.max(dieSize, value);
         if (d.item.op === 'maxDice' && (d.item.on.spell === undefined || d.item.on.spell === !!p.attack?.spell)) {
           if (parts) dieMods.push({ min: 0, max: true, parts }); else p.max = true;
         }
@@ -213,6 +216,10 @@ export function applyDamagePacket(tx: Tx, p: DamagePacket, cause: number | null)
     }
   }
 
+  const first = p.components[0];
+  if (dieSize && first && !first.rolled && first.dice.terms.some((t) => t.faces < dieSize)) {
+    first.dice = new Dice(first.dice.terms.map((t) => ({ ...t, faces: Math.max(t.faces, dieSize) })), first.dice.flat);
+  }
   // ② 掷骰与合计
   const rolledParts: Array<{ from: string; type: string; dice: string; faces: number[]; total: number }> = [];
   const byType: Record<string, number> = {};
@@ -466,6 +473,12 @@ export function applyHeal(tx: Tx, id: Id, amount: number, label: string, cause: 
   const c = tx.state.combatants[id];
   if (!c || c.live.dead) {
     tx.emit('note', { text: `${nameOf(tx, id)} 已经死亡，治疗无效`, target: id }, cause);
+    return;
+  }
+  // 颤栗之触这类「不能恢复生命值」
+  const blocker = activeTemplates(tx, id).find((a) => a.tpl.flags?.cannot?.includes('heal'));
+  if (blocker) {
+    tx.emit('note', { text: `${nameOf(tx, id)} 现在不能恢复生命值（${blocker.effect.name}），${label}无效`, target: id }, cause);
     return;
   }
   const max = effectiveView(tx, id).hpMax;

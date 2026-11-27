@@ -3,7 +3,7 @@ import { applyDamagePacket, applyHeal, grantTempHp, maxDiceFor, normType, rollCo
 import { controllerOf, d20Test, rollValue } from './d20';
 import { newCastPlan, type CastPlan } from './castplan';
 import { currentAction, logTurn, markAction, resultOf, spellMetaOf, type ActionInstance } from './instance';
-import { activeTemplates, applyEffect, conditionsInNodes, effectiveView, effectsOf, endConcentration, endEffect, findEffect, skillBonus, startConcentration } from './effects';
+import { activeTemplates, applyEffect, conditionsInNodes, effectImplies, effectiveView, effectsOf, endConcentration, endEffect, findEffect, skillBonus, startConcentration } from './effects';
 import { makeEnv, nameOf, type ScopeData } from './scope';
 import { entryOf } from './collect';
 import { placeSummon, placeZone, relocateZone, shove } from './space';
@@ -225,6 +225,35 @@ function runNode(tx: Tx, n: Node, ctx: ExecCtx): void {
     }
     case 'runBranch': return runBranch(tx, n, ctx);
     case 'refund': return refund(tx, n, ctx);
+    case 'hitDie': {
+      const key = n.var ?? 'hd';
+      for (const id of recipients(tx, ctx, n.to ?? 'self')) {
+        const c = tx.state.combatants[id];
+        if (!c) continue;
+        const pool = effectiveView(tx, id).hitDice ?? {};
+        let want = n.n === undefined ? 1 : Math.max(0, num(tx, ctx, n.n, '花几颗生命骰'));
+        const spent: number[] = [];
+        const used = { ...(c.live.hitDiceUsed ?? {}) };
+        for (const f of Object.keys(pool).map(Number).sort((a, b) => b - a)) {
+          while (want > 0 && (pool[f] ?? 0) - (used[f] ?? 0) > 0) { used[f] = (used[f] ?? 0) + 1; spent.push(f); want--; }
+        }
+        if (!spent.length) {
+          tx.emit('note', { text: `${ctx.actionName}：${c.name} 没有生命骰可花了`, owner: ctx.self, target: id }, ctx.cause);
+          (ctx.vars ??= {})[key] = 0;
+          continue;
+        }
+        for (const f of new Set(spent)) tx.emit('hitDieUsed', { id, faces: f, used: used[f] }, ctx.cause);
+        let total = 0;
+        if (n.roll !== false) {
+          const fs = tx.roll(spent.map((f) => ({ faces: f, count: 1 })), controllerOf(tx, ctx.self), `${ctx.actionName}：生命骰`, 'damage');
+          total = fs.reduce((a, x) => a + x[0], 0);
+        }
+        (ctx.vars ??= {})[key] = total;
+        ctx.vars[`${key}Die`] = spent[0];
+        tx.emit('note', { text: `${ctx.actionName}：${c.name} 花了 ${spent.map((f) => `d${f}`).join('、')}${n.roll !== false ? `，掷出 ${total}` : ''}`, owner: ctx.self, target: id }, ctx.cause);
+      }
+      return;
+    }
     case 'restore': {
       for (const id of recipients(tx, ctx, n.to)) {
         const c = tx.state.combatants[id];
@@ -317,15 +346,21 @@ function runNode(tx: Tx, n: Node, ctx: ExecCtx): void {
       for (const id of recipients(tx, ctx, n.to)) {
         const d = dice(tx, ctx, n.amount, '治疗量');
         const max = maxDiceFor(tx, ctx.self, 'heal', { target: id, slot: ctx.slot, spell: ctx.originKind === 'spell' });
-        const amount = rollComponent(tx, { dice: d, type: '治疗', from: ctx.actionName }, false, controllerOf(tx, ctx.self), 0, max).total;
+        const amount = rollRestore(tx, ctx, id, d, 'heal', max);
+        const before = tx.state.combatants[id]?.live.hp ?? 0;
         applyHeal(tx, id, amount, ctx.actionName, ctx.cause);
+        const after = tx.state.combatants[id]?.live.hp ?? 0;
+        // 受到治疗之后（超凡强韧之恩惠这类）：承受者 = 被治疗的，发起者 = 治疗的人；event.amount = 实际恢复的
+        if (after > before) {
+          fireWindow(tx, { event: 'healed', window: 'after', actor: ctx.self, target: id, scope: { event: { amount: after - before, label: ctx.actionName, by: ctx.self } }, cause: ctx.cause });
+        }
       }
       return;
     }
     case 'tempHp': {
       for (const id of recipients(tx, ctx, n.to)) {
         const d = dice(tx, ctx, n.amount, '临时生命值');
-        const amount = rollComponent(tx, { dice: d, type: '临时生命值', from: ctx.actionName }, false, controllerOf(tx, ctx.self), 0).total;
+        const amount = rollRestore(tx, ctx, id, d, 'tempHp', false);
         grantTempHp(tx, id, amount, ctx.actionName, ctx.cause);
       }
       return;
@@ -342,9 +377,30 @@ function runNode(tx: Tx, n: Node, ctx: ExecCtx): void {
           const hit =
             (m.key && (e.key === m.key || entryKeyOf(e.key) === m.key)) ||
             (m.name && (e.name === m.name || subOf(e.key) === m.name)) ||
-            (m.tag && e.tags.includes(m.tag));
+            (m.tag && e.tags.includes(m.tag)) ||
+            (m.implies && effectImplies(tx, e, m.implies));
           if (hit) endEffect(tx, e.id, `被「${ctx.actionName}」移除`, ctx.cause);
         }
+      }
+      return;
+    }
+    case 'transferEffect': {
+      const m = n.match;
+      const from = recipients(tx, ctx, n.from ?? 'target');
+      const found = from.flatMap((id) => effectsOf(tx, id)).filter((e) =>
+        (m.key && (e.key === m.key || entryKeyOf(e.key) === m.key)) || (m.name && (e.name === m.name || subOf(e.key) === m.name)) || (m.tag && e.tags.includes(m.tag)));
+      if (!found.length) { tx.emit('note', { text: `${ctx.actionName}：没有可以转移的效应`, owner: ctx.self }, ctx.cause); return; }
+      let to: Id | undefined;
+      if (n.to) to = recipients(tx, ctx, n.to)[0];
+      else {
+        const picks = pickTargets(tx, ctx, { min: '1', exclude: ['target'], ...(n.pick ?? {}) }, n.pick?.prompt ?? `${ctx.actionName}：转给谁`);
+        to = picks[0];
+      }
+      if (!to || !tx.state.combatants[to]) return;
+      for (const e of found) {
+        if (e.bearer === to) continue;
+        tx.emit('effectUpdated', { id: e.id, patch: { bearer: to } }, ctx.cause);
+        tx.emit('note', { text: `${ctx.actionName}：「${e.name}」从 ${nameOf(tx, e.bearer)} 转到 ${nameOf(tx, to)} 身上`, owner: ctx.self, target: to }, ctx.cause);
       }
       return;
     }
@@ -584,6 +640,15 @@ function runNode(tx: Tx, n: Node, ctx: ExecCtx): void {
     case 'note':
       tx.emit('note', { text: n.text, owner: ctx.self, target: ctx.target }, ctx.cause);
       return;
+    case 'table': {
+      const d = dice(tx, ctx, n.dice, `${n.label ?? ctx.actionName} 掷表`);
+      const v = rollComponent(tx, { dice: d, type: '', from: n.label ?? ctx.actionName }, false, controllerOf(tx, ctx.self), 0).total;
+      const row = n.rows.find((r) => v >= r.min && v <= (r.max ?? r.min));
+      (ctx.vars ??= {})[n.var ?? 'roll'] = v;
+      const seq = tx.emit('note', { text: `${n.label ?? ctx.actionName}：掷出 ${v}${row?.text ? ` —— ${row.text}` : row ? '' : '（表里没有这一行）'}`, owner: ctx.self, target: ctx.target }, ctx.cause);
+      if (row?.do) runNodes(tx, row.do, { ...ctx, cause: seq });
+      return;
+    }
     case 'modify': {
       if (!ctx.modify) throw new Error(`「${ctx.actionName}」：modify 只能用在 before 窗口触发的反应 / 触发器里`);
       for (const m of n.modify) {
@@ -871,6 +936,61 @@ function runSummon(tx: Tx, n: Extract<Node, { kind: 'summon' }>, ctx: ExecCtx): 
     const sseq = tx.emit('summoned', { id, by: ctx.self, name: view.name }, seq);
     fireWindow(tx, { event: 'summoned', window: 'after', actor: ctx.self, target: id, scope: { event: { id, by: ctx.self, name: view.name, type: view.type ?? '' } }, cause: sseq });
   }
+}
+
+/**
+ * 治疗 / 临时生命值：掷骰，再开一个「掷完、还没生效」的窗口（healIncoming / tempHpIncoming before），
+ * 窗口里能 addToRoll（生机勃发 +5、神佑医者）和 rerollDamage（count / below / keep: 'higher'，强效治疗、医疗师）。
+ * 掷骰规格和以前一样（单独一次 roll），旧存档重放对得上。
+ */
+function rollRestore(tx: Tx, ctx: ExecCtx, id: Id, d: Dice, kind: 'heal' | 'tempHp', max: boolean): number {
+  const label = kind === 'heal' ? '治疗' : '临时生命值';
+  const user = controllerOf(tx, ctx.self);
+  const faces: number[][] = d.isConstant ? [] : max
+    ? d.terms.map((t) => Array<number>(t.count).fill(t.faces))
+    : tx.roll(d.terms.map((t) => ({ faces: t.faces, count: t.count })), user, `${ctx.actionName}（${label}）`, 'damage');
+  const sumOf = () => d.flat + d.terms.reduce((s, t, i) => s + t.sign * (faces[i] ?? []).reduce((a, b) => a + b, 0), 0);
+  let bonus = 0;
+  const ev: Record<string, unknown> = { amount: sumOf(), label: ctx.actionName, by: ctx.self, dice: d.toString() };
+  fireWindow(tx, {
+    event: kind === 'heal' ? 'healIncoming' : 'tempHpIncoming', window: 'before', actor: ctx.self, target: id,
+    scope: { event: ev, ...(ctx.slot !== undefined ? { slot: ctx.slot } : {}) }, cause: ctx.cause,
+    modify: (m, by) => {
+      const e = makeEnv(tx, { self: by.owner, source: by.source, effect: by.effect, target: id });
+      if (m.op === 'addToRoll') {
+        const v = runDice(m.value, e);
+        if (v instanceof Unknown) return;
+        const got = v.isConstant ? v.flat : rollComponent(tx, { dice: v, type: label, from: by.label }, false, controllerOf(tx, by.owner), 0).total;
+        bonus += got;
+        tx.emit('note', { text: `${by.label}：${label}加 ${got}`, owner: by.owner, target: id }, ctx.cause);
+      } else if (m.op === 'rerollDamage') {
+        const slots: Array<{ ti: number; fi: number; f: number; v: number }> = [];
+        d.terms.forEach((t, ti) => (faces[ti] ?? []).forEach((v, fi) => slots.push({ ti, fi, f: t.faces, v })));
+        let pick = slots;
+        if (m.count !== undefined) {
+          const k = runInt(m.count, e);
+          if (typeof k !== 'number') return;
+          pick = slots.slice().sort((a, b) => a.v / a.f - b.v / b.f).slice(0, k);
+        } else if (m.below !== undefined) {
+          const lim = runInt(m.below, e);
+          if (typeof lim !== 'number') return;
+          pick = slots.filter((s) => s.v <= lim);
+        } else if (m.keep !== 'higher') return;
+        if (!pick.length) return;
+        const fresh = tx.roll(pick.map((s) => ({ faces: s.f, count: 1 })), controllerOf(tx, by.owner), `${by.label}：重掷${label}骰`, 'damage').map((x) => x[0]);
+        const oldSum = pick.reduce((a, s) => a + s.v, 0);
+        const newSum = fresh.reduce((a, b) => a + b, 0);
+        if (m.keep === 'higher' && newSum <= oldSum) {
+          tx.emit('note', { text: `${by.label}：${label}骰再掷一组（${newSum}），保留原来的 ${oldSum}`, owner: by.owner, target: id }, ctx.cause);
+          return;
+        }
+        pick.forEach((s, i) => { faces[s.ti][s.fi] = fresh[i]; });
+        tx.emit('note', { text: `${by.label}：重掷 ${pick.length} 颗${label}骰（${pick.map((s) => s.v).join('、')} → ${fresh.join('、')}）`, owner: by.owner, target: id }, ctx.cause);
+      }
+      ev.amount = sumOf() + bonus;
+    },
+  });
+  return Math.max(0, sumOf() + bonus);
 }
 
 function applyEffectNode(tx: Tx, n: Extract<Node, { kind: 'applyEffect' }>, ctx: ExecCtx, bearer: Id): void {
@@ -1285,6 +1405,7 @@ export function describeCost(c: Cost, names: Record<string, string> = {}): strin
   if ('resource' in c) return `${names[c.resource] ?? c.resource}${c.n === undefined || c.n === 1 ? ' 1 次' : ` ×${c.n}`}`;
   if ('slot' in c) return `${c.slot.min} 环或更高的法术位`;
   if ('recharge' in c) return `充能 ${c.recharge}`;
+  if ('anyOf' in c) return c.anyOf.map((b) => b.map((k) => describeCost(k, names)).join(' + ')).join(' 或 ');
   return `${c.charges} 充能`;
 }
 
@@ -1303,6 +1424,23 @@ function lowestSlot(tx: Tx, id: Id, min: number, max = 9): number | null {
 
 /** 充能记在 resourcesUsed 里的名字：「充能:5:火焰吐息」（阈值写在名字里，回合开始掷骰时要用） */
 export const rechargeKey = (k: { recharge: '5-6' | '6'; id?: string }) => `充能:${k.recharge === '6' ? 6 : 5}:${k.id ?? '?'}`;
+
+/**
+ * 「动作 / 附赠动作 / 移动只能用一样」（塔莎心灵鞭、缓慢术这类，效应的 flags.onlyOne）：
+ * 自己回合里花了其中一样，其余几样清零。
+ */
+export function onlyOneSpent(tx: Tx, id: Id, used: 'action' | 'bonus' | 'move', cause: number | null): void {
+  if (!inCombat(tx) || tx.state.order[tx.state.turnIndex] !== id) return;
+  const lists = activeTemplates(tx, id).map((a) => a.tpl.flags?.onlyOne).filter((x): x is Array<'action' | 'bonus' | 'move'> => !!x?.includes(used));
+  if (!lists.length) return;
+  const c = tx.state.combatants[id];
+  const patch: Record<string, number> = {};
+  for (const k of new Set(lists.flat())) if (k !== used && c.economy[k] > 0) patch[k] = 0;
+  if (!Object.keys(patch).length) return;
+  tx.emit('economyChanged', { id, patch }, cause);
+  const CN = { action: '动作', bonus: '附赠动作', move: '移动' } as const;
+  tx.emit('note', { text: `${c.name} 这回合只能用一样：用了${CN[used]}，${Object.keys(patch).map((k) => CN[k as keyof typeof CN]).join('、')}没有了`, owner: id }, cause);
+}
 
 /** 付得起吗（不付）。战斗外不限制动作经济 */
 export function canPay(tx: Tx, id: Id, costs: Cost[]): boolean {
@@ -1325,6 +1463,8 @@ export function canPay(tx: Tx, id: Id, costs: Cost[]): boolean {
       if (lowestSlot(tx, id, k.slot.min, k.slot.max) === null) return false;
     } else if ('recharge' in k) {
       if ((c.live.resourcesUsed[rechargeKey(k)] ?? 0) > 0) return false;
+    } else if ('anyOf' in k) {
+      if (!k.anyOf.some((b) => canPay(tx, id, b))) return false;
     }
   }
   return true;
@@ -1338,7 +1478,10 @@ export function payCosts(tx: Tx, id: Id, costs: Cost[], label: string, cause: nu
     if ('economy' in k) {
       if (k.economy === 'attack') continue;   // 由 executeAction 处理（「攻击」动作的次数）
       if (k.economy === 'move') continue;
-      if (inCombat(tx)) tx.emit('economyChanged', { id, patch: { [k.economy]: c.economy[k.economy] - 1 } }, cause);
+      if (inCombat(tx)) {
+        tx.emit('economyChanged', { id, patch: { [k.economy]: c.economy[k.economy] - 1 } }, cause);
+        if (k.economy !== 'reaction') onlyOneSpent(tx, id, k.economy, cause);
+      }
     } else if ('resource' in k) {
       const n = k.n === undefined ? 1 : num(tx, { self: id, targets: [], entryKey: '', actionName: label, cause, locals: {} }, k.n, '资源消耗');
       tx.emit('resourceUsed', { id, resource: k.resource, used: (c.live.resourcesUsed[k.resource] ?? 0) + n }, cause);
@@ -1350,6 +1493,19 @@ export function payCosts(tx: Tx, id: Id, costs: Cost[], label: string, cause: nu
       usedSlot = level;
     } else if ('recharge' in k) {
       tx.emit('resourceUsed', { id, resource: rechargeKey(k), used: 1 }, cause);
+    } else if ('anyOf' in k) {
+      // 几种代价任选一种（术法点或法术位）：付得起的只有一种就直接付，几种都行就问
+      const ok = k.anyOf.filter((b) => canPay(tx, id, b));
+      if (!ok.length) throw new Rejected(`${label}：几种代价都付不起`);
+      let pick = ok[0];
+      if (ok.length > 1) {
+        const names = effectiveView(tx, id).resourceNames ?? {};
+        const opts = ok.map((b, i) => ({ id: String(i), label: b.map((x) => describeCost(x, names)).join(' + ') }));
+        const v = tx.decide({ kind: 'choose', to: controllerOf(tx, id), prompt: `「${label}」花哪一种？`, options: opts, multi: false, default: ['0'] });
+        pick = ok[Number(Array.isArray(v) ? v[0] : v)] ?? ok[0];
+      }
+      const s = payCosts(tx, id, pick, label, cause, slotLevel, paid);
+      if (s !== undefined) usedSlot = s;
     }
   }
   return usedSlot;
@@ -1699,6 +1855,7 @@ function runAction(tx: Tx, o: ExecuteOpts, x: {
       tx.emit('economyChanged', { id: actor, patch: { attacksLeft: c.economy.attacksLeft - need } }, seq);
     } else if (c.economy.attacksLeft === 0 && (o.force || c.economy.action > 0) && per >= need) {
       tx.emit('economyChanged', { id: actor, patch: { action: Math.max(0, c.economy.action - 1), attacksLeft: per - need } }, seq);
+      onlyOneSpent(tx, actor, 'action', seq);
       tx.emit('note', { text: `${c.name} 执行「攻击」动作（本动作共 ${per} 次攻击）`, owner: actor }, seq);
       logTurn(tx, actor, { used: ['攻击', 'economy:action'] }, seq);
     } else if (o.force) {

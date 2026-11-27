@@ -18,7 +18,7 @@ import type { Action, EffectTemplate, Entry, Node, RollMod, Trigger } from './ty
 export const WINDOW_EVENTS = new Set([
   'turnStarted', 'turnEnded', 'initiativeRolled', 'spellCast', 'd20Rolled', 'attackHit', 'attackMissed',
   'saveForced', 'saveSucceeded', 'saveFailed', 'damageIncoming', 'damageTaken', 'reducedTo0', 'restCompleted', 'leftReach', 'actionDone',
-  'enteredReach', 'moved', 'summoned', 'effectApplied',
+  'enteredReach', 'moved', 'summoned', 'effectApplied', 'healIncoming', 'tempHpIncoming', 'healed',
 ]);
 
 /** 引擎会发出的事件（endsOn 能监听的） */
@@ -32,9 +32,9 @@ export const EMITTED_EVENTS = new Set([
 const NODE_KINDS = new Set([
   'attack', 'save', 'check', 'damage', 'addDamage', 'heal', 'tempHp', 'applyEffect', 'removeEffect', 'extendEffect', 'endConcentration', 'grantAction', 'removeGrant', 'castFrom', 'modifyCast',
   'resource', 'economy', 'choose', 'if', 'forEach', 'repeat', 'move', 'note', 'number', 'modify', 'zone', 'moveZone', 'summon',
-  'mark', 'runBranch', 'refund', 'restore', 'chooseTargets', 'allocate', 'retype', 'trimDamage', 'repeatAction', 'contest', 'reveal',
+  'mark', 'runBranch', 'refund', 'restore', 'chooseTargets', 'allocate', 'retype', 'trimDamage', 'repeatAction', 'contest', 'reveal', 'transferEffect', 'hitDie', 'table',
 ]);
-const ROLL_OPS = new Set(['adv', 'disadv', 'noAdv', 'add', 'addDice', 'autoFail', 'autoSucceed', 'critRange', 'autoCritOnHit', 'minD20', 'minDie', 'targetAdd', 'maxDice']);
+const ROLL_OPS = new Set(['adv', 'disadv', 'noAdv', 'add', 'addDice', 'autoFail', 'autoSucceed', 'critRange', 'autoCritOnHit', 'minD20', 'minDie', 'targetAdd', 'maxDice', 'dieSize']);
 const MODIFY_OPS = new Set(['reroll', 'addToRoll', 'setD20', 'reduceDamage', 'halveDamage', 'doubleDamage', 'setHp', 'cancel', 'evasion', 'succeed', 'redirect', 'absorb', 'clearAdv', 'cancelUnlessSave', 'unlessSave', 'setDc', 'setAttackBonus', 'setDamageType', 'rerollDamage', 'adv', 'disadv']);
 const STATIC_KINDS = new Set(['ac', 'speed', 'hpMax', 'speedSet', 'spellDc', 'resist', 'resistAll', 'immune', 'vuln', 'conditionImmune', 'loseResist']);
 
@@ -109,6 +109,17 @@ function auditEntry(book: RuleBook, key: string, e: Entry, out: string[]): void 
         nodes(n.onLose, `${at}.onLose`);
         break;
       case 'reveal':
+        break;
+      case 'table':
+        expr(n.dice, 'node', DICE, `${at}.dice`);
+        if (!Array.isArray(n.rows) || !n.rows.length) out.push(`${where(at)}：table 要写 rows（每一行的 min / max / do）`);
+        (n.rows ?? []).forEach((r, i) => nodes(r.do, `${at}.rows[${i}].do`));
+        break;
+      case 'hitDie':
+        expr(n.n, 'node', NUM, `${at}.n`);
+        break;
+      case 'transferEffect':
+        if (!n.match || (!n.match.key && !n.match.name && !n.match.tag)) out.push(`${where(at)}：transferEffect 的 match 要写 key / name / tag`);
         break;
       case 'damage':
         if (!n.dice && !n.ref) out.push(`${where(at)}：伤害节点既没有 dice 也没有 ref`);
@@ -333,6 +344,7 @@ function auditEntry(book: RuleBook, key: string, e: Entry, out: string[]): void 
 
   const aura = (a: NonNullable<Entry['auras']>[number], at: string) => {
     expr(a.requires, 'aura', BOOL, `${at}.requires`);
+    if (typeof a.radius === 'string') expr(a.radius, 'aura', NUM, `${at}.radius`);
     (a.grant.rollMods ?? []).forEach((m, i) => rollMod(m, `${at}.grant.rollMods[${i}]`));
     (a.grant.triggers ?? []).forEach((t, i) => trigger(t, `${at}.grant.triggers[${i}]`));
   };

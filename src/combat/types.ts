@@ -38,7 +38,9 @@ export type RollOp =
   /** 伤害骰 / 治疗骰全部取最大值（极效治疗、超限导能） */
   | 'maxDice'
   /** 不能获得优势（序列意识、飘忽不定：who: 'against' 时别人打你没有优势） */
-  | 'noAdv';
+  | 'noAdv'
+  /** 伤害：第一项（武器 / 法术本身的）伤害骰换成 value 面，比原来小就不换（武艺骰：徒手打击用 d6 / d8…） */
+  | 'dieSize';
 
 export interface RollMod {
   on: RollFilter;
@@ -75,7 +77,7 @@ export interface Flags {
   /** 施加时结束承受者的专注（失能） */
   breaksConcentration?: boolean;
   /**
-   * concentrate / castSpells / speak / see / hear / perceive / moveCloser:source …；
+   * concentrate / castSpells / speak / see / hear / perceive / moveCloser:source / heal（不能恢复生命值：颤栗之触）…；
    * 写动作 id = 不能用那个动作（opportunityAttack：不能借机攻击），`<动作 id>:source` = 不能对效应来源用它
    */
   cannot?: string[];
@@ -87,6 +89,8 @@ export interface Flags {
   ignores?: string[];
   /** 选目标时排除效应来源（魅惑） */
   forbidTarget?: 'source';
+  /** 自己回合里这几样只能用一样（塔莎心灵鞭：动作 / 附赠动作 / 移动三选一；缓慢术：动作或附赠动作） */
+  onlyOne?: Array<'action' | 'bonus' | 'move'>;
 }
 
 /**
@@ -134,6 +138,11 @@ export interface EffectTemplate {
   weaponMods?: WeaponMod[];
   /** 隐含的状态（全键）：随本效应一起存在、一起结束 */
   implies?: string[];
+  /**
+   * 压制：这个效应在身上期间，同一个人身上的这几个状态 / 效应（名字或键）暂时不算数，结束后恢复（安定心神：['魅惑', '恐慌']）。
+   * 隐含的也压（恐惧术的效应还在，隐含的恐慌不生效）
+   */
+  suppresses?: string[];
   stackKey?: string;
   /** 'level' = 力竭那种按等级累加 */
   stack?: 'replace' | 'level';
@@ -153,7 +162,8 @@ export interface EffectTemplate {
 
 export interface Aura {
   id: string;
-  radius: number;
+  /** 尺；可以写表达式，按灵光主人算（18 级变 30 尺：`cond(self.levelOf('圣武士') >= 18, 30, 10)`） */
+  radius: ExprSrc;
   affects: 'allies' | 'enemies' | 'all';
   includeSelf: boolean;
   requires?: ExprSrc;
@@ -167,7 +177,9 @@ export type Cost =
   | { slot: { min: number; max?: number } }
   /** 充能：用过之后在自己回合开始时掷 d6，达到就恢复。id = 记在 resourcesUsed 里的名字（同一个参与者里唯一） */
   | { recharge: '5-6' | '6'; id?: string }
-  | { charges: string; n?: ExprSrc };
+  | { charges: string; n?: ExprSrc }
+  /** 几组代价任选一组（每组是一串都要付的）：「花 2 点术法点或一个 1 环法术位」。都付得起时问人 */
+  | { anyOf: Cost[][] };
 
 export type TriggerWindow = 'before' | 'after';
 
@@ -416,7 +428,13 @@ export type Node =
       /** 在区域的 do 里用：离开这个区域（或区域消失）就结束（蛛网术的束缚「直到离开蛛网」） */
       whileInZone?: boolean;
     }
-  | { kind: 'removeEffect'; match: { key?: string; name?: string; tag?: string }; from?: NodeTarget }
+  /** match.implies：带着这个状态的效应（连隐含的：恐惧术的效应隐含恐慌）都移除（意念守护「结束魅惑或恐慌」） */
+  | { kind: 'removeEffect'; match: { key?: string; name?: string; tag?: string; implies?: string }; from?: NodeTarget }
+  /**
+   * **把效应转给另一个生物**（脆弱诅咒「目标死了转给新目标」、巫咒大师）：from（缺省 target）身上符合 match 的效应改由 to 承受，
+   * 剩余持续时间、来源、state 都不变。to 缺省让人挑（chooseTargets 的 within / from 那套筛法写在 pick 里）
+   */
+  | { kind: 'transferEffect'; match: { key?: string; name?: string; tag?: string }; from?: NodeTarget; to?: NodeTarget; pick?: TargetPick & { prompt?: string } }
   | { kind: 'extendEffect'; template: string }
   /** 结束施法者自己的专注（「目标挣脱 → 法术结束」这类；一个目标摆脱就结束的写法，不要靠移除效应自动触发） */
   | { kind: 'endConcentration' }
@@ -461,6 +479,11 @@ export type Node =
   | { kind: 'runBranch'; branch: 'onHit' | 'onMiss' | 'onFail' | 'onSuccess'; damageOnly?: boolean; scale?: number; ifNoDamage?: boolean }
   /** **退还**触发这个窗口的那次动作花掉的法术位（what: 'slot'）或资源（what: 'resource'，id 缺省 = 它花的第一种资源） */
   | { kind: 'refund'; what: 'slot' | 'resource'; id?: string }
+  /**
+   * **花生命骰**：to（缺省 self）花 n 颗生命骰（先花面数大的），roll 缺省 true = 掷出来，点数合计放进 `vars.<var>`（缺省 hd），
+   * 面数放进 `vars.<var>Die`。医疗师「目标花一颗生命骰，你掷」、塑能 / 死灵专家这类用它；没有生命骰了 = 0，日志里说一声
+   */
+  | { kind: 'hitDie'; n?: ExprSrc; to?: NodeTarget; var?: string; roll?: boolean }
   /** 让某人的一项资源恢复 n 次（缺省 1，不超过上限）：给别人英雄激励（resource: '英雄激励'）、恢复气 / 术法点…… */
   | { kind: 'restore'; resource: string; n?: ExprSrc; to?: NodeTarget | 'each' }
   /**
@@ -576,6 +599,11 @@ export type Node =
       count?: ExprSrc; link?: boolean; group?: string;
     }
   | { kind: 'note'; text: string }
+  /**
+   * **掷表**（狂野魔法浪涌、困惑术、虫群孳生的方向）：掷 dice，落在哪一行（min～max，max 缺省 = min）就执行那一行的 do，
+   * 日志里写那一行的 text。掷出的数在 `vars.<var>`（缺省 roll）
+   */
+  | { kind: 'table'; dice: ExprSrc; rows: Array<{ min: number; max?: number; text?: string; do?: Node[] }>; label?: string; var?: string }
   /** 在窗口里改正在结算的东西（反应动作的 root、触发器的 do 里用）：值在当前作用域里求（能用 slot.level），带骰子的当场掷 */
   | { kind: 'modify'; modify: Modify[] };
 

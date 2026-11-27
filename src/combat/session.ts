@@ -4,7 +4,7 @@ import { d20Test } from './d20';
 import { applyEffect, checkEndsOn, concentrationOf, effectiveView, endConcentration, endEffect, skillBonus, templateOf } from './effects';
 import { Dice } from '../expr';
 import { engineDice } from './dice';
-import { executeAction, findAction } from './exec';
+import { executeAction, findAction, onlyOneSpent } from './exec';
 import { difficultExtra, dragAlong, dragCostMult, fearBlocks, grappledBy, ignoresDifficult, placeSummon, placeZone, relocateZone, removeZone, travel } from './space';
 import { nameOf } from './scope';
 import { advanceTime, joinInitiative, nextTurn, rest, setOrder, startCombat } from './turns';
@@ -337,6 +337,7 @@ function handle(tx: Tx, cmd: Command): void {
       if (ft > left && !cmd.force) throw new Rejected(`${c.name} 只剩 ${left} 尺移动，这一步要 ${ft} 尺${rough}`);
       const seq = tx.emit('note', { text: `${c.name} 移动 ${ft} 尺（${rough ? rough.slice(1) + '，' : ''}剩 ${Math.max(0, left - ft)} 尺）`, owner: cmd.id });
       tx.emit('economyChanged', { id: cmd.id, patch: { move: Math.max(0, left - ft) } }, seq);
+      if (ft > 0) onlyOneSpent(tx, cmd.id, 'move', seq);
       // 一格一格走：借机攻击、进入区域
       if (cmd.path && cmd.path.length > 1) {
         travel(tx, cmd.id, cmd.path, { forced: false, cause: seq, with: dragged });

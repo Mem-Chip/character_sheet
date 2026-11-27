@@ -26,12 +26,12 @@ const KEYS = {
   rollMod: ['on', 'who', 'when', 'op', 'value', 'label', 'mark'],
   rollFilter: ['kind', 'ability', 'skill', 'attack', 'spell', 'part'],
   attackFilter: ['melee', 'ranged', 'weapon', 'spell'],
-  template: ['name', 'duration', 'statics', 'rollMods', 'triggers', 'aura', 'flags', 'actionMods', 'weaponMods', 'implies', 'stackKey', 'stack', 'deathAtLevel', 'onApply', 'onEnd', 'grants', 'tags', 'text'],
+  template: ['name', 'duration', 'statics', 'rollMods', 'triggers', 'aura', 'flags', 'actionMods', 'weaponMods', 'implies', 'suppresses', 'stackKey', 'stack', 'deathAtLevel', 'onApply', 'onEnd', 'grants', 'tags', 'text'],
   duration: ['instant', 'rounds', 'minutes', 'hours', 'until', 'max', 'saveEnds', 'endsOn', 'manual'],
   until: ['at', 'of', 'nth'],
   saveEnds: ['ability', 'dc', 'at'],
   endsOn: ['event', 'when'],
-  flags: ['blocks', 'breaksConcentration', 'cannot', 'forbidTarget', 'ignores'],
+  flags: ['blocks', 'breaksConcentration', 'cannot', 'forbidTarget', 'ignores', 'onlyOne'],
   actionMod: ['on', 'activation', 'once', 'rangeMult', 'touchRange'],
   actionModOn: ['tag', 'activation'],
   aura: ['id', 'radius', 'affects', 'includeSelf', 'requires', 'grant', 'stackKey'],
@@ -69,7 +69,7 @@ const NODE_KEYS = {
   heal: ['amount', 'to'],
   tempHp: ['amount', 'to'],
   applyEffect: ['template', 'inline', 'name', 'to', 'duration', 'link', 'potency', 'state', 'whileInZone'],
-  removeEffect: ['match', 'from'],  extendEffect: ['template'], endConcentration: [], grantAction: ['key', 'from', 'fromVar', 'action', 'name', 'text', 'cost', 'activation', 'targeting', 'until'], removeGrant: ['key'], castFrom: ['from', 'fromVar', 'to', 'cost', 'activation', 'with'], modifyCast: ['cancel', 'refundSlot', 'dc', 'attackBonus', 'damageType', 'note', 'slotDelta', 'noConcentration', 'durationMult'],
+  removeEffect: ['match', 'from'], transferEffect: ['match', 'from', 'to', 'pick'],  extendEffect: ['template'], endConcentration: [], grantAction: ['key', 'from', 'fromVar', 'action', 'name', 'text', 'cost', 'activation', 'targeting', 'until'], removeGrant: ['key'], castFrom: ['from', 'fromVar', 'to', 'cost', 'activation', 'with'], modifyCast: ['cancel', 'refundSlot', 'dc', 'attackBonus', 'damageType', 'note', 'slotDelta', 'noConcentration', 'durationMult'],
   resource: ['id', 'delta'],
   economy: ['action', 'bonus', 'reaction', 'attacks', 'move'],
   choose: ['prompt', 'var', 'options', 'pool', 'count'],
@@ -86,6 +86,8 @@ const NODE_KEYS = {
   runBranch: ['branch', 'damageOnly', 'scale', 'ifNoDamage'],
   refund: ['what', 'id'],
   restore: ['resource', 'n', 'to'],
+  hitDie: ['n', 'to', 'var', 'roll'],
+  table: ['dice', 'rows', 'label', 'var'],
   chooseTargets: ['prompt', 'do', 'addTo', 'var', 'count', 'min', 'from', 'within', 'filter', 'exclude'],
   allocate: ['prompt', 'total', 'maxEach', 'var', 'do', 'count', 'min', 'from', 'within', 'filter', 'exclude'],
   retype: ['value'],
@@ -103,7 +105,7 @@ const STATIC_KEYS: Record<string, readonly string[]> = {
   resist: ['values'], resistAll: [], immune: ['values'], vuln: ['values'], conditionImmune: ['values'], loseResist: ['values'],
 };
 const COST_KEYS: Array<[string, readonly string[]]> = [
-  ['economy', ['economy', 'n']], ['resource', ['resource', 'n']], ['slot', ['slot']], ['recharge', ['recharge', 'id']], ['charges', ['charges', 'n']],
+  ['economy', ['economy', 'n']], ['resource', ['resource', 'n']], ['slot', ['slot']], ['recharge', ['recharge', 'id']], ['charges', ['charges', 'n']], ['anyOf', ['anyOf']],
 ];
 /** 外包能写的修改（写计划书的几种、先豁免的两种不开放）；列了的字段要和 types.ts 一致 */
 const MODIFY_KEYS = {
@@ -145,7 +147,9 @@ export function lintShape(entry: unknown): string[] {
     if (n.kind === 'modify') list(n.modify, `${at}.modify`, modifyItem);
     if (n.kind === 'applyEffect' && n.inline !== undefined) template(n.inline, `${at}.inline`);
     if (n.kind === 'applyEffect' && n.duration !== undefined) duration(n.duration, `${at}.duration`);
-    if (n.kind === 'removeEffect') keys(n.match, ['key', 'name', 'tag'], `${at}.match`);
+    if (n.kind === 'removeEffect') keys(n.match, ['key', 'name', 'tag', 'implies'], `${at}.match`);
+    if (n.kind === 'transferEffect') keys(n.match, ['key', 'name', 'tag'], `${at}.match`);
+    if (n.kind === 'table') list(n.rows, `${at}.rows`, (r, a) => { if (keys(r, ['min', 'max', 'text', 'do'], a)) nodes((r as Obj).do, `${a}.do`); });
     if (n.kind === 'summon') {
       if (n.score !== undefined) keys(n.score, ['str', 'dex', 'con', 'int', 'wis', 'cha'], `${at}.score`);
       list(n.attacks, `${at}.attacks`, (a, p) => {

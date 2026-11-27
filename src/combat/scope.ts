@@ -42,6 +42,7 @@ export const REF_SHAPE: RefShape = {
     isEnemyOf: { params: [T.ref], returns: T.bool },
     isAllyOf: { params: [T.ref], returns: T.bool },
     resource: { params: [T.str], returns: T.num, doc: '资源剩余次数' },
+    hitDiceLeft: { params: [], returns: T.num, doc: '还剩几颗生命骰（所有面数合计）' },
     usedThisTurn: { params: [T.str], returns: T.bool, doc: "这回合用过没有：动作名 / 键，或性质 spell / weapon / bonus / action / 攻击（执行了「攻击」动作）" },
     attackedThisTurn: { params: [T.ref], returns: T.bool, doc: '这回合攻击过某人没有' },
     hitThisTurn: { params: [T.ref], returns: T.bool, doc: '这回合命中过某人没有' },
@@ -220,6 +221,11 @@ export function refOf(tx: Tx, id: Id): RefValue {
           return isRef(o) && o.id !== id && tx.state.combatants[o.id]?.side === c().side;
         }
         case 'usedThisTurn': return usedThisTurn(tx, id, s(0));
+        case 'hitDiceLeft': {
+          const pool = effectiveView(tx, id).hitDice ?? {};
+          const used = c().live.hitDiceUsed ?? {};
+          return Object.entries(pool).reduce((n, [f, k]) => n + Math.max(0, k - (used[Number(f)] ?? 0)), 0);
+        }
         case 'attackedThisTurn':
         case 'hitThisTurn':
         case 'damagedThisTurn': {

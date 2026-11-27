@@ -42,8 +42,13 @@ export function effectsOf(tx: Tx, bearer: Id): ActiveEffect[] {
 export function activeTemplates(tx: Tx, bearer: Id): ActiveTpl[] {
   const out: ActiveTpl[] = [];
   const seen = new Set<string>();
+  const live = effectsOf(tx, bearer).filter((e) => !e.suppressed).map((e) => ({ e, tpl: templateOf(tx, e) }));
+  // 压制（安定心神「魅惑、恐慌暂时失效」）：身上别的效应写了 suppresses，这几个状态 / 效应在它期间不算数（自己不压自己）
+  const sup = new Set(live.flatMap((x) => x.tpl?.suppresses ?? []));
+  const suppressedBy = (name: string, key: string, tpl: EffectTemplate) => sup.size > 0 && !tpl.suppresses?.length && (sup.has(name) || sup.has(key) || sup.has(entryKeyOf(key)));
   const visit = (effect: ActiveEffect, key: string, tpl: EffectTemplate, implied: boolean, depth: number) => {
     if (seen.has(key)) return;
+    if (suppressedBy(tplName(key, tpl), key, tpl) || (!implied && suppressedBy(effect.name, key, tpl))) return;
     seen.add(key);
     out.push({ effect, tpl, key, implied });
     if (depth > 4) return;
@@ -52,9 +57,7 @@ export function activeTemplates(tx: Tx, bearer: Id): ActiveTpl[] {
       if (r) visit(effect, r.key, r.tpl, true, depth + 1);
     }
   };
-  for (const e of effectsOf(tx, bearer)) {
-    if (e.suppressed) continue;
-    const tpl = templateOf(tx, e);
+  for (const { e, tpl } of live) {
     if (tpl) visit(e, e.key, tpl, false, 0);
   }
   return out;
@@ -314,6 +317,13 @@ export function aurasCovering(tx: Tx, who: Id): AuraHit[] {
   return out;
 }
 
+/** 灵光半径：可以写表达式（`cond(self.levelOf('圣武士') >= 18, 30, 10)`），按灵光主人算 */
+export function auraRadius(tx: Tx, aura: Aura, holder: Id): number {
+  if (typeof aura.radius === 'number') return aura.radius;
+  const r = runInt(aura.radius, makeEnv(tx, { self: holder }));
+  return r instanceof Unknown ? 0 : r;
+}
+
 /** 灵光门槛：灵光主人满足 requires，且 who 在范围内（无地图 → 问，按回合记住） */
 export function auraGate(tx: Tx, gate: { aura: Aura; holder: Id }, who: Id): boolean | Unknown {
   const { aura, holder } = gate;
@@ -324,10 +334,11 @@ export function auraGate(tx: Tx, gate: { aura: Aura; holder: Id }, who: Id): boo
   }
   if (holder === who) return true;
   const d = tx.spatial?.distance(holder, who);
-  if (typeof d === 'number') return d <= aura.radius;
+  const radius = auraRadius(tx, aura, holder);
+  if (typeof d === 'number') return d <= radius;
   const q: Question = {
     id: `aura:${holder}:${aura.id}:${who}`,
-    text: `${nameOf(tx, who)} 在 ${nameOf(tx, holder)} 的灵光（${aura.radius} 尺）范围内吗？`,
+    text: `${nameOf(tx, who)} 在 ${nameOf(tx, holder)} 的灵光（${radius} 尺）范围内吗？`,
     subjects: [holder, who],
     scope: 'turn',
   };
@@ -466,7 +477,7 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
       if (g.aura.requires !== undefined && runBool(g.aura.requires, makeEnv(tx, { self: g.holder })) === false) continue;
       if (g.holder !== id) {
         const d = tx.spatial?.distance(g.holder, id);
-        if (typeof d === 'number' && d > g.aura.radius) continue;
+        if (typeof d === 'number' && d > auraRadius(tx, g.aura, g.holder)) continue;
       }
       applyStatics(g.aura.grant.statics, g.holder, undefined);
     }
@@ -766,3 +777,10 @@ export function checkEndsOn(tx: Tx, ev: GameEvent): void {
   }
 }
 
+
+/** 这个效应算不算「cond」状态（它自己就是，或者隐含了它）：removeEffect 的 match.implies 用 */
+export function effectImplies(tx: Tx, e: ActiveEffect, cond: string): boolean {
+  if (e.name === cond) return true;
+  const tpl = templateOf(tx, e);
+  return !!tpl && conditionsOfTemplate(tx, e.key, tpl).includes(cond);
+}
