@@ -1,0 +1,61 @@
+{
+ "name": "改写命运",
+ "automation": "full",
+ "text": "1 反应（60 尺内你能看见的生物 d20 检定失败时）。该生物以优势重新进行该检定并必须使用新结果（先重掷一颗取新值，再按优势补一颗取高）；若重掷后成功，它获得 6d10 临时生命值。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "改写命运",
+   "activation": "reaction",
+   "trigger": {
+    "on": "d20Rolled",
+    "role": "any",
+    "window": "before",
+    "aim": "actor",
+    "when": "roll.failing && within(self, combatant(roll.roller), 60) && canSee(self, combatant(roll.roller))"
+   },
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 7
+     }
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 60
+   },
+   "root": [
+    {
+     "kind": "modify",
+     "modify": [
+      {
+       "op": "reroll",
+       "die": "d20",
+       "keep": "new"
+      },
+      {
+       "op": "adv"
+      }
+     ]
+    },
+    {
+     "kind": "if",
+     "when": "!roll.failing",
+     "then": [
+      {
+       "kind": "tempHp",
+       "amount": "6d10",
+       "to": "target"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

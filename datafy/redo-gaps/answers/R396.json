@@ -1,0 +1,85 @@
+{
+ "name": "雾行漫游",
+ "automation": "full",
+ "text": "免费施展迷踪步（次数等于感知调整值，最少 1 次）；每当施展迷踪步时，可以带上一个你 5 尺内你可见的自愿生物一同传送，它落在你目的地 5 尺内的未占据空间。已自动：免费迷踪步的动作，以及你用法术位等方式正常施展迷踪步时，都会问你要不要带人（队友只列出你看得见的；落点在地图上自己点）。",
+ "actions": [
+  {
+   "id": "free",
+   "name": "雾行漫游：免费迷踪步",
+   "activation": "bonus",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "resource": "mistyStepFree"
+    }
+   ],
+   "root": [
+    {
+     "kind": "move",
+     "mode": "teleport",
+     "ft": 30
+    },
+    {
+     "kind": "chooseTargets",
+     "prompt": "雾行漫游：带上一个你 5 尺内你可见的自愿生物一同传送？（它落在你目的地 5 尺内，落点在地图上点）",
+     "from": "allies",
+     "count": "1",
+     "min": "0",
+     "exclude": [
+      "self"
+     ],
+     "within": {
+      "ft": "5"
+     },
+     "do": [
+      {
+       "kind": "move",
+       "mode": "teleport",
+       "ft": 35,
+       "to": "target"
+      }
+     ],
+     "filter": "canSee(self, target)"
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "bring",
+   "label": "雾行漫游：带人同行",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "when": "event.key == 'XPHB:spell:迷踪步'",
+   "do": [
+    {
+     "kind": "chooseTargets",
+     "prompt": "雾行漫游：带上一个你 5 尺内你可见的自愿生物一同传送？（它落在你目的地 5 尺内，落点在地图上点）",
+     "from": "allies",
+     "count": "1",
+     "min": "0",
+     "exclude": [
+      "self"
+     ],
+     "within": {
+      "ft": "5"
+     },
+     "do": [
+      {
+       "kind": "move",
+       "mode": "teleport",
+       "ft": 35,
+       "to": "target"
+      }
+     ],
+     "filter": "canSee(self, target)"
+    }
+   ]
+  }
+ ]
+}

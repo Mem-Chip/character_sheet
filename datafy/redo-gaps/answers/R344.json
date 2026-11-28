@@ -1,0 +1,22 @@
+{
+ "name": "勇战英豪",
+ "automation": "full",
+ "text": "战斗中，回合开始时若没有英雄激励，可以获得一个。已自动：你的回合开始时，如果你没有英雄激励，会问你要不要获得，选是就记上一个英雄激励。",
+ "triggers": [
+  {
+   "id": "inspire",
+   "label": "勇战英豪：获得英雄激励",
+   "on": "turnStarted",
+   "role": "actor",
+   "optional": true,
+   "when": "self.resource('英雄激励') < 1",
+   "do": [
+    {
+     "kind": "restore",
+     "resource": "英雄激励",
+     "to": "self"
+    }
+   ]
+  }
+ ]
+}

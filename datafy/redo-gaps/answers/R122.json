@@ -1,0 +1,62 @@
+{
+ "name": "夜宴狂欢之恩惠",
+ "automation": "partial",
+ "text": "【舞动灵感】始终准备奥图迷舞；可免法术位施展一次（长休恢复），也可用法术位施展。施展时无需法术成分（成分引擎不管）；这道法术的专注不会因受到伤害被打断（施展后自动挂上「专注不被伤害打断」，随专注结束）。【放声歌唱】对抗奥图迷舞豁免失败而魅惑的生物无法施展带言语成分的法术、会哼唱小调——引擎不管，请人工处理。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "夜宴狂欢：奥图迷舞",
+   "activation": "action",
+   "cost": [
+    {
+     "resource": "revelry-dance"
+    }
+   ],
+   "text": "无需法术位且无需法术成分施展奥图迷舞一次。受到伤害不会打断该法术专注。",
+   "root": [
+    {
+     "kind": "grantAction",
+     "from": "XPHB:spell:奥图迷舞#cast",
+     "cost": [],
+     "activation": "free",
+     "until": "turnEnd"
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "dance-focus",
+   "label": "夜宴狂欢：奥图迷舞的专注不被伤害打断",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "after",
+   "when": "includes(action.name, '奥图迷舞')",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "link": true,
+     "duration": {
+      "minutes": 1
+     },
+     "name": "奥图迷舞：专注不被打断",
+     "inline": {
+      "name": "奥图迷舞：专注不被打断",
+      "text": "维持奥图迷舞的专注，受伤时的体质豁免自动成功。",
+      "rollMods": [
+       {
+        "on": {
+         "kind": "concentration"
+        },
+        "who": "bearer",
+        "op": "autoSucceed",
+        "label": "夜宴狂欢之恩惠：专注不被伤害打断"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

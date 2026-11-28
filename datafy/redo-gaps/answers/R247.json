@@ -1,0 +1,47 @@
+{
+ "name": "医疗师",
+ "automation": "partial",
+ "text": "【战地医师】带着医疗包时，用操作动作花医疗包一次使用次数，救治 5 尺内一个生物：它花一颗生命骰，由你掷，恢复骰值 + 你的熟练加值（已自动花骰、掷骰、治疗）。【治疗重掷】法术的治疗骰掷出 1 会自动重掷；战地医师那颗生命骰的 1 引擎无法重掷，请自己处理。医疗包次数请人工记账。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "医疗师：战地医师",
+   "activation": "action",
+   "requires": "ask('你带着医疗包、且这次要消耗它的一次使用次数吗？')",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 5
+   },
+   "root": [
+    {
+     "kind": "hitDie",
+     "to": "target",
+     "var": "hd"
+    },
+    {
+     "kind": "heal",
+     "amount": "vars.hd + self.pb",
+     "to": "target"
+    }
+   ],
+   "text": "消耗医疗包一次使用次数，5 尺内一名生物花一颗生命骰，由你掷，恢复骰值 + 你的熟练加值。"
+  }
+ ],
+ "triggers": [
+  {
+   "id": "rerollHeal",
+   "label": "医疗师：治疗重掷",
+   "on": "healIncoming",
+   "role": "actor",
+   "window": "before",
+   "when": "action.kind == 'spell'",
+   "modify": [
+    {
+     "op": "rerollDamage",
+     "below": "1"
+    }
+   ]
+  }
+ ]
+}

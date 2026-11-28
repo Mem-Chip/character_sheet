@@ -1,0 +1,24 @@
+{
+ "name": "淬毒武器",
+ "automation": "full",
+ "text": "使用诡诈打击的淬毒选项时，目标对抗中毒的体质豁免失败，会额外受到 2d6 毒素伤害，该伤害无视毒素抗性（自动：认武器攻击里目标因失败豁免要陷入中毒的那次豁免）。",
+ "triggers": [
+  {
+   "id": "venom",
+   "label": "淬毒武器：豁免失败额外 2d6 毒素",
+   "on": "saveFailed",
+   "role": "actor",
+   "window": "after",
+   "when": "action.kind == 'weapon' && includes(roll.against, '中毒')",
+   "do": [
+    {
+     "kind": "damage",
+     "dice": "2d6",
+     "type": "毒素",
+     "to": "target",
+     "ignoreResist": true
+    }
+   ]
+  }
+ ]
+}

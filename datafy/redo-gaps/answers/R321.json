@@ -1,0 +1,48 @@
+{
+ "name": "反击",
+ "automation": "full",
+ "text": "当一个生物对你发动的近战攻击检定失手时，你可以执行一个反应并消耗一枚卓越骰，用手上的武器或徒手打击对其发动一次近战攻击；如果这一击命中，把卓越骰加进这次攻击的伤害里。已自动化：失手后自动弹出，扣反应和卓越骰，从你手上拿着的近战武器（和徒手打击）里选一个攻击攻击者，命中后伤害加一枚卓越骰（战士 10 级 d10、18 级 d12，否则 d8）。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "反击",
+   "activation": "reaction",
+   "trigger": {
+    "on": "attackMissed",
+    "role": "target",
+    "window": "after",
+    "aim": "actor",
+    "when": "attack.melee"
+   },
+   "cost": [
+    { "resource": "卓越骰" }
+   ],
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "反击：用哪件武器反击？",
+     "var": "weapon",
+     "pool": { "from": "attacks", "melee": true, "held": true, "unarmed": true }
+    },
+    {
+     "kind": "castFrom",
+     "fromVar": "weapon",
+     "to": "target",
+     "cost": [],
+     "with": {
+      "name": "反击",
+      "rollMods": [
+       {
+        "on": { "kind": "damage", "attack": { "melee": true } },
+        "who": "bearer",
+        "op": "addDice",
+        "value": "cond(self.levelOf('战士') >= 18, 1d12, cond(self.levelOf('战士') >= 10, 1d10, 1d8))",
+        "label": "反击：卓越骰"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

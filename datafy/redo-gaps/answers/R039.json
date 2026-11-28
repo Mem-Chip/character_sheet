@@ -1,0 +1,21 @@
+{
+ "name": "街头正义",
+ "automation": "partial",
+ "text": "【锁头】盟友对因你而受擒的生物发动攻击检定具有优势：盟友攻击受擒目标时，引擎查那个受擒效应的来源是不是你，是就给优势。【坚固锁结】捆缚生物时挣脱 / 破坏的 DC 加你的熟练加值：探索时的判定，没有战斗时机，请手动算进 DC。【强硬言辞】敌对态度不会令你的魅力（威吓）检定具有劣势：引擎不模拟态度，无可抵消的对象，不写。",
+ "triggers": [
+  {
+   "id": "lockup",
+   "label": "街头正义：盟友攻击你擒抱的目标具有优势",
+   "on": "d20Rolled",
+   "role": "any",
+   "window": "before",
+   "optional": false,
+   "when": "roll.kind == 'attack' && target.has('受擒') && combatant(roll.roller).isAllyOf(self) && target.effect('受擒').source == self.id",
+   "modify": [
+    {
+     "op": "adv"
+    }
+   ]
+  }
+ ]
+}

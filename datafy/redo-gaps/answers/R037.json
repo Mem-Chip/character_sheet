@@ -1,0 +1,90 @@
+{
+ "name": "咒能爆发之恩惠",
+ "automation": "full",
+ "text": "【法术过载】用法术位施展一道造成伤害的法术时，可以令魔法能量爆发：这道法术的伤害骰掷出的 1 和 2 都视为 3，受到这道法术伤害的生物陷入倒地。用过之后，直到你投掷先攻、完成长休或短休才能再用（短休恢复由资源池管，掷先攻时由下面的触发器恢复）。这次施法结算完效应自动消失。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "咒能爆发：法术过载",
+   "activation": "free",
+   "trigger": {
+    "on": "spellCast",
+    "role": "actor",
+    "window": "before",
+    "when": "action.kind == 'spell' && action.spell.slot > 0"
+   },
+   "cost": [
+    {
+     "resource": "spell-overload"
+    }
+   ],
+   "root": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "name": "法术过载",
+     "inline": {
+      "duration": {
+       "rounds": 1,
+       "endsOn": [
+        {
+         "event": "actionDone"
+        }
+       ]
+      },
+      "rollMods": [
+       {
+        "on": {
+         "kind": "damage",
+         "spell": true
+        },
+        "who": "bearer",
+        "op": "minDie",
+        "value": 3,
+        "label": "法术过载：伤害骰1和2视为3"
+       }
+      ],
+      "text": "法术过载：这次法术的伤害骰 1 和 2 视为 3，受到伤害的生物倒地。",
+      "triggers": [
+       {
+        "id": "prone",
+        "label": "法术过载：受到伤害的生物倒地",
+        "on": "damageTaken",
+        "role": "actor",
+        "window": "after",
+        "when": "damage.spell && damage.amount > 0",
+        "do": [
+         {
+          "kind": "applyEffect",
+          "to": "target",
+          "template": "XPHB:condition:倒地",
+          "duration": {
+           "manual": true
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "regain-on-initiative",
+   "label": "法术过载：投掷先攻重获使用次数",
+   "on": "initiativeRolled",
+   "role": "actor",
+   "window": "after",
+   "when": "self.resource('spell-overload') < 1",
+   "do": [
+    {
+     "kind": "resource",
+     "id": "spell-overload",
+     "delta": 1
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,79 @@
+{
+ "name": "潇洒气质",
+ "automation": "partial",
+ "text": "以一个动作，用魅力（游说）检定对抗目标的感知（洞悉）检定（目标须能听见你、与你有共同语言，由你自己确认）。你赢了（打平算没赢）：目标与你敌对 → 它「挑衅」1 分钟，对你以外的目标攻击具有劣势（受到伤害时提前结束）；目标不与你敌对 → 它被你魅惑 1 分钟（受到伤害时提前结束）。引擎还管不到的部分请自己留意：敌对时「不能对你以外的目标借机攻击」，以及「队友用法术影响它、你们相距超过 60 尺时提前结束」。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "潇洒气质",
+   "activation": "action",
+   "targeting": {
+    "type": "creature",
+    "count": 1
+   },
+   "root": [
+    {
+     "kind": "contest",
+     "ability": "cha",
+     "skill": "游说",
+     "vs": {
+      "ability": "wis",
+      "skill": "洞悉"
+     },
+     "onWin": [
+      {
+       "kind": "if",
+       "when": "target.isEnemyOf(self)",
+       "then": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "挑衅",
+         "duration": {
+          "minutes": 1,
+          "endsOn": [
+           {
+            "event": "damageTaken"
+           }
+          ]
+         }
+        }
+       ],
+       "else": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "XPHB:condition:魅惑",
+         "duration": {
+          "minutes": 1,
+          "endsOn": [
+           {
+            "event": "damageTaken"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "挑衅": {
+   "text": "对剑客以外的目标发动的攻击检定具有劣势。不能对剑客以外的目标借机攻击、队友法术影响它或相距超过 60 尺时提前结束，请自己留意。受到伤害时提前结束。",
+   "rollMods": [
+    {
+     "on": {
+      "kind": "attack"
+     },
+     "who": "bearer",
+     "when": "target != null && target.id != source.id",
+     "op": "disadv",
+     "label": "潇洒气质：对剑客以外的目标攻击具有劣势"
+    }
+   ]
+  }
+ }
+}

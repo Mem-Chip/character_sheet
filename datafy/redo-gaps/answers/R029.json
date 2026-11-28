@@ -1,0 +1,39 @@
+{
+ "name": "战争祭司",
+ "automation": "full",
+ "text": "以附赠动作发动一次武器攻击或徒手打击，可用次数等于感知调整值（最少 1 次），短休或长休后恢复。选一把武器，攻击检定、伤害和武器精通由引擎结算。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "战争祭司：附赠动作攻击",
+   "activation": "bonus",
+   "cost": [
+    {
+     "resource": "warPriest"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": "reach"
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "战争祭司：选一件武器（或徒手打击）攻击",
+     "pool": {
+      "from": "attacks",
+      "unarmed": true
+     },
+     "var": "w"
+    },
+    {
+     "kind": "castFrom",
+     "fromVar": "w",
+     "to": "target",
+     "cost": []
+    }
+   ]
+  }
+ ]
+}

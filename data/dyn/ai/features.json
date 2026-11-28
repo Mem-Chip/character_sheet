@@ -501,8 +501,44 @@
   },
   "XPHB:超凡强韧之恩惠": {
    "name": "超凡强韧之恩惠",
-   "automation": "manual",
-   "text": "生命值上限 +40 已在人物卡静态层。额外恢复（每当恢复生命值时，额外恢复等于体质调整值的生命值；之后直至你的下个回合开始前不再受益）引擎没有生命值恢复的触发时机，需人工处理。",
+   "automation": "full",
+   "text": "生命值上限 +40 在人物卡静态层。每当你恢复生命值时额外恢复等于体质调整值的生命值；之后直到下个你的回合开始才能再次受益。",
+   "triggers": [
+    {
+     "id": "vigor",
+     "label": "超凡强韧之恩惠：额外恢复体质调整值",
+     "on": "healIncoming",
+     "role": "target",
+     "window": "before",
+     "optional": true,
+     "when": "!self.hasEffect('超凡强韧之恩惠：冷却') && self.mod.con > 0",
+     "modify": [
+      {
+       "op": "addToRoll",
+       "value": "self.mod.con"
+      }
+     ],
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "template": "超凡强韧之恩惠：冷却"
+      }
+     ]
+    }
+   ],
+   "effects": {
+    "超凡强韧之恩惠：冷却": {
+     "text": "直到你的下个回合开始前，不能再受益于额外恢复。",
+     "duration": {
+      "until": {
+       "at": "turnStart",
+       "of": "bearer",
+       "nth": 1
+      }
+     }
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -859,7 +895,7 @@
   "XPHB:德鲁伊:大洋慨赠:14": {
    "name": "大洋慨赠",
    "automation": "partial",
-   "text": "使用瀚海之怒时，可以改为让 60 尺内一个自愿生物身上显现光环（该生物使用你的法术豁免 DC 与感知调整值）；消耗两次荒野变形则自己与另一生物同时显现。受赠者自己的浪涌（显现时的与之后附赠动作的）以及你之前赠出的光环被替换，需要手动处理；受赠者的 DC 与骰数记在效应状态里。",
+   "text": "使用瀚海之怒时，可以改为让 60 尺内一个自愿生物身上显现光环；消耗两次荒野变形则自己与另一生物同时显现。已自动化：受赠者得到「大洋慨赠」效应（10 分钟，陷入失能时提前结束），期间他自己有一个附赠动作「大洋慨赠：浪涌」，用你的法术豁免 DC 和感知调整值（骰数）、你的光环大小（6 级起 10 尺）结算；你之前自己的光环会被换掉，再度显现会顶掉旧的赠予。要人处理：显现那一刻受赠者的第一次浪涌请他自己用附赠动作的「浪涌」补上；受赠者必须自愿、在 60 尺内由你把握。",
    "actions": [
     {
      "id": "gift",
@@ -892,7 +928,8 @@
        "template": "大洋慨赠",
        "state": {
         "dc": "self.spell.dc",
-        "dice": "max(1, self.mod.wis)"
+        "dice": "max(1, self.mod.wis)",
+        "ft": "cond(self.levelOf('德鲁伊') >= 6, 10, 5)"
        }
       }
      ]
@@ -901,7 +938,7 @@
      "id": "both",
      "name": "大洋慨赠：自己与另一生物同时显现",
      "activation": "bonus",
-     "text": "消耗两次荒野变形，在你自己和 60 尺内另一个自愿生物身上同时显现瀚海之怒的光环。你自己显现时的那次浪涌请手动结算。",
+     "text": "消耗两次荒野变形，在你自己和 60 尺内另一个自愿生物身上同时显现瀚海之怒的光环。你自己的那一份照常用「瀚海之怒：浪涌」。",
      "cost": [
       {
        "resource": "wildshape-uses",
@@ -949,8 +986,46 @@
        "template": "大洋慨赠",
        "state": {
         "dc": "self.spell.dc",
-        "dice": "max(1, self.mod.wis)"
+        "dice": "max(1, self.mod.wis)",
+        "ft": "cond(self.levelOf('德鲁伊') >= 6, 10, 5)"
        }
+      }
+     ]
+    },
+    {
+     "id": "wave",
+     "name": "大洋慨赠：浪涌",
+     "activation": "bonus",
+     "text": "身上有德鲁伊赠予的光环时，以附赠动作选择光环内你可见的另一个生物：体质豁免（德鲁伊的法术豁免 DC），失败受寒冷伤害（德鲁伊感知调整值颗 d6，最少 1 颗），大型或更小体型还会被推离至多 15 尺。",
+     "requires": "self.hasEffect('大洋慨赠')",
+     "targeting": {
+      "type": "creature",
+      "count": 1,
+      "filter": "target.id != self.id && canSee(self, target) && within(self, target, self.effect('大洋慨赠').state.ft)"
+     },
+     "root": [
+      {
+       "kind": "save",
+       "ability": "con",
+       "dc": "self.effect('大洋慨赠').state.dc",
+       "onFail": [
+        {
+         "kind": "damage",
+         "dice": "(self.effect('大洋慨赠').state.dice)d6",
+         "type": "寒冷"
+        },
+        {
+         "kind": "if",
+         "when": "target.size != '巨型' && target.size != '超巨型'",
+         "then": [
+          {
+           "kind": "move",
+           "mode": "push",
+           "ft": 15
+          }
+         ]
+        }
+       ]
       }
      ]
     }
@@ -960,7 +1035,10 @@
      "tags": [
       "wrath-of-the-sea"
      ],
-     "text": "德鲁伊赋予你的瀚海之怒光环（10 分钟，你陷入失能时提前结束）。你可以像瀚海之怒那样发出浪涌：体质豁免 DC 与伤害骰数（感知调整值颗 d6，最少 1 颗）取自德鲁伊，见效应状态 dc / dice；浪涌请手动结算。",
+     "text": "德鲁伊赋予你的瀚海之怒光环（10 分钟，你陷入失能时提前结束）。你可以像瀚海之怒那样以附赠动作发出浪涌：体质豁免 DC、伤害骰数、光环大小取自德鲁伊（效应状态 dc / dice / ft）。",
+     "grants": [
+      "wave"
+     ],
      "duration": {
       "minutes": 10,
       "endsOn": [
@@ -1529,25 +1607,30 @@
   },
   "XPHB:德鲁伊:圣杯座:3": {
    "name": "圣杯座",
-   "automation": "partial",
-   "text": "星耀形态·圣杯座期间：消耗法术位施展为生物恢复生命值的法术后，可为自己或 30 尺内另一生物恢复 1d8（10 级起 2d8）+ 感知调整值点生命值。是否为治疗法术需弹窗确认，目标与治疗量由引擎自动结算。",
+   "automation": "full",
+   "text": "星耀形态·圣杯座期间：消耗法术位施展为生物恢复生命值的法术时，你或你周围 30 尺内的另一生物可以恢复 1d8（10 级起 2d8）+ 感知调整值点生命值。已自动：法术真的恢复了生命值之后（每次施法只一次）问你给谁，目标与治疗量由引擎结算。",
    "triggers": [
     {
      "id": "grail",
      "label": "圣杯座：恢复生命值",
-     "on": "spellCast",
+     "on": "healed",
      "role": "actor",
      "window": "after",
-     "when": "self.hasEffect('星耀形态：圣杯座') && action.spell.slot > 0 && ask('刚施展的法术是为生物恢复生命值的法术吗？')",
+     "when": "self.hasEffect('星耀形态：圣杯座') && action.kind == 'spell' && action.spell.slot > 0 && action.marks.grail != true",
      "do": [
       {
+       "kind": "mark",
+       "name": "grail"
+      },
+      {
        "kind": "chooseTargets",
-       "prompt": "圣杯座：选择自己或 30 尺内的一名生物恢复生命值",
+       "prompt": "圣杯座：选择你自己或 30 尺内另一名生物恢复生命值",
+       "from": "all",
+       "count": "1",
        "within": {
         "ft": "30",
         "of": "self"
        },
-       "count": 1,
        "do": [
         {
          "kind": "heal",
@@ -2289,22 +2372,17 @@
   "XPHB:德鲁伊:自然恢复:6": {
    "name": "自然恢复",
    "automation": "partial",
-   "text": "免环施法：施展大地结社准备的一环及以上法术时，可通过触发器消耗次数并自动退还法术位。短休恢复法术位：可恢复的法术位总环阶不超过德鲁伊等级一半（向上取整），需手动调整法术位。",
+   "text": "免环施法：施展大地结社准备的一环及以上法术时，可选择不消耗法术位（施法后会问一句是不是这次免位施展，确认就消耗「自然恢复」的使用次数并退还法术位；每次长休一次）。「使用」那个按钮只是提醒，不扣次数，次数由施法时的提问扣一次。短休恢复法术位：环阶总和不超过德鲁伊等级的一半（向上取整）、不能是 6 环及以上，引擎没有恢复法术位的接口，由人手动调整，结束短休时会提示并扣一次次数。",
    "actions": [
     {
      "id": "use",
      "name": "自然恢复（免环施法）",
      "activation": "free",
-     "cost": [
-      {
-       "resource": "natural-recovery"
-      }
-     ],
-     "text": "施展一个以大地结社准备的一环及以上法术时无须消耗法术位（施法时触发器会自动询问并退还法术位）。",
+     "text": "提醒：接下来施展一个以大地结社准备的一环及以上法术时，在施法后的提问里确认免位施展。",
      "root": [
       {
        "kind": "note",
-       "text": "自然恢复：已消耗使用次数。接下来施展结社法术时退还法术位消耗。"
+       "text": "自然恢复：接下来施展结社法术时，在提问里确认免位施展（扣一次使用次数并退还法术位）。"
       }
      ]
     }
@@ -2317,7 +2395,7 @@
      "role": "actor",
      "window": "after",
      "optional": true,
-     "when": "action.spell.slot > 0 && ask('这是使用「自然恢复」免位施展的结社法术吗？')",
+     "when": "action.spell.slot > 0 && self.resource('natural-recovery') > 0 && ask('这是使用「自然恢复」免位施展的结社法术吗？')",
      "cost": [
       {
        "resource": "natural-recovery"
@@ -2346,7 +2424,7 @@
      "do": [
       {
        "kind": "note",
-       "text": "选择恢复消耗的法术位：环阶总和不超过德鲁伊等级的一半（向上取整），且不能是 6 环或更高；手动恢复。"
+       "text": "自然恢复：选择恢复消耗的法术位，环阶总和不超过德鲁伊等级的一半（向上取整），且不能是 6 环或更高；请手动恢复。"
       }
      ]
     }
@@ -2359,13 +2437,24 @@
   "XPHB:毒师": {
    "name": "毒师",
    "automation": "partial",
-   "text": "【强效毒素】你造成毒素伤害的伤害掷骰无视对方的毒素伤害抗性 —— 引擎没有「这次伤害无视抗性」的写法，这条请手动：目标有毒素抗性时照样会被减半，结算完在详情抽屉里把伤害改回全额。【酿毒】毒药工具熟练在静态层并没有落地（abilities 里这条 grants 是空的），请在人物卡的熟练里手动加上。已自动化：「毒师：酿毒涂毒」是附赠动作，花 1 剂毒药（顶层声明了次数池「毒师：毒药剂数」= 你的熟练加值，长休恢复；原文是花 1 小时 + 价值 50GP 的材料做出熟练加值剂，做多了自己往上加），给自己挂上「毒师：涂毒」（1 分钟；再涂一次是刷新，不叠）。此后你用涂毒的那件武器 / 那枚弹药造成伤害时（引擎不知道你用的是哪一件，每次都会问一句；法术、坠落这类不是那件物品造成的伤害答否即可），毒性被消耗，受害者做体质豁免（DC = 8 + 你以本专长提升的属性的调整值 + 熟练加值），失败受 2d8 毒素伤害并陷入中毒，持续至你的下一回合结束。要人处理的：①强效毒素（无视毒素抗性）；②本专长提升的是敏捷或智力，数据里取两者较高的调整值当 DC，若你提升的那项不是较高那项，请手动改 DC；③「涂在一把武器或一枚弹药上」这件事引擎不记，靠那句提问区分。",
-   "resources": [
+   "text": "【强效毒素】你造成毒素伤害的伤害掷骰无视对方的毒素抗性：掷先攻时（以及每个你的回合开始时，没有的话）自动给自己挂上一个常驻效应，让你的毒素伤害无视抗性。【酿毒】毒药工具熟练在静态层并没有落地（abilities 里这条 grants 是空的），请在人物卡的熟练里手动加上。「毒师：酿毒涂毒」是附赠动作，花 1 剂毒药（次数池「毒师：毒药剂数」= 你的熟练加值，长休恢复；原文是花 1 小时 + 价值 50GP 的材料做出熟练加值剂，做多了自己往上加），给自己挂上「毒师：涂毒」（1 分钟；再涂一次是刷新，不叠）。此后你用涂毒的那件武器 / 弹药造成伤害时（引擎不知道你用的是哪一件，每次都会问一句；不是那件物品造成的伤害答否即可），毒性被消耗，受害者做体质豁免（DC = 8 + 你以本专长提升的属性的调整值 + 熟练加值），失败受 2d8 毒素伤害并陷入中毒，持续至你的下一回合结束。要人处理的：①本专长提升的是敏捷或智力，数据里取两者较高的调整值当 DC，若你提升的那项不是较高那项请手动改 DC；②「涂在一把武器或一枚弹药上」引擎不记，靠那句提问区分。",
+   "triggers": [
     {
-     "id": "poison-doses",
-     "name": "毒师：毒药剂数",
-     "formula": "pb",
-     "recovery": "long"
+     "id": "potent",
+     "label": "毒师：强效毒素（无视毒素抗性）",
+     "on": [
+      "initiativeRolled",
+      "turnStarted"
+     ],
+     "role": "actor",
+     "when": "!self.hasEffect('毒师：强效毒素')",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "template": "毒师：强效毒素"
+      }
+     ]
     }
    ],
    "actions": [
@@ -2393,6 +2482,18 @@
     }
    ],
    "effects": {
+    "毒师：强效毒素": {
+     "name": "毒师：强效毒素",
+     "text": "你造成的毒素伤害无视对方的毒素抗性。",
+     "duration": {
+      "manual": true
+     },
+     "flags": {
+      "ignores": [
+       "resistance:毒素"
+      ]
+     }
+    },
     "毒师：涂毒": {
      "name": "毒师：涂毒",
      "text": "武器 / 弹药上涂了毒：用它造成伤害后毒性被消耗，受害者须通过体质豁免，失败受 2d8 毒素伤害并中毒至你的下一回合结束。",
@@ -2475,8 +2576,8 @@
   },
   "XPHB:盾牌大师": {
    "name": "盾牌大师",
-   "automation": "partial",
-   "text": "【盾击】你用近战武器攻击命中位于 5 尺内的生物、并且装备着盾牌时，可以立刻用盾牌击打它，迫使它做一次力量豁免（DC = 8 + 你的力量调整值 + 熟练加值）：失败则被你推离 5 尺或陷入倒地（由你选）。已自动：命中后提示、豁免、推离（有地图时真的移动棋子，否则提示手动拖）或施加倒地、每个你的回合一次。要人判断的：引擎不知道这次命中是不是「攻击动作中的那次攻击」（附赠动作的攻击、借机攻击也会提示），看到提示时按规则自己决定用不用。【介入盾牌】当你因为「敏捷豁免成功只受一半伤害」的效应而受伤、豁免成功且装备着盾牌时，可以用反应使自己免受这次伤害。已自动：引擎直接从这次伤害里读出「来自敏捷豁免且豁免成功」，不再问你，扣掉反应并把这次伤害清零。边缘情况请核对：如果某个效应是「敏捷豁免成功也照吃全额」，引擎分不出「只受一半」这层，也会把它清零，请手动补回伤害。",
+   "automation": "full",
+   "text": "【盾击】在你的回合里，用攻击动作中的近战武器攻击命中 5 尺内的生物、且装备着盾牌时，可以用盾牌击打它：力量豁免（DC = 8 + 力量调整值 + 熟练加值），失败则被推离 5 尺或倒地（你选），每回合一次，已自动。【介入盾牌】敏捷豁免成功只受一半伤害的效应，你豁免成功且持盾时可用反应使自己免受这次伤害，已自动。",
    "triggers": [
     {
      "id": "shield-bash",
@@ -2486,7 +2587,7 @@
      "window": "after",
      "optional": true,
      "limit": "oncePerTurn",
-     "when": "turn.isMine && attack.weapon && attack.melee && self.wearing('S') && within(self, target, 5) && !target.dead",
+     "when": "turn.isMine && attack.weapon && attack.melee && self.wearing('S') && within(self, target, 5) && !target.dead && self.usedThisTurn('攻击')",
      "do": [
       {
        "kind": "save",
@@ -2675,8 +2776,8 @@
   },
   "XPHB:法师:超限导能:14": {
    "name": "超限导能",
-   "automation": "partial",
-   "text": "在你要施展法术的那个回合里，施法前先用一个自由动作开启超限导能：本回合你用 1–5 环法术位施展、会造成伤害的法师法术，其伤害骰全部取最大值（已自动：引擎检测法师法术与 1–5 环法术位；效果到你的回合结束自动消失）。反噬需人工处理：长休前第一次使用没有负面效应；之后每次使用，都在施法后立刻受到每环阶 2d12 黯蚀伤害，长休前每多用一次每环阶再加 1d12，无视抗性与免疫 —— 引擎暂不支持跨回合长休内使用次数追踪与无视抗性的自伤结算，这部分请 DM 手动处理。",
+   "automation": "full",
+   "text": "在你要施展法术的那个回合里，施法前先用一个自由动作开启超限导能：本回合你用 1–5 环法术位施展、会造成伤害的法师法术，伤害骰全部取最大值（效果到你的回合结束自动消失）。反噬已自动：长休前第一次使用没有负面效应；之后每次使用，施法后立刻受到每环阶 2d12 黯蚀伤害，长休前每多用一次每环阶再加 1d12，无视抗性与免疫。使用次数记在资源「超限导能次数」里，长休恢复；每个被强化的法术算一次使用。",
    "actions": [
     {
      "id": "use",
@@ -2695,7 +2796,7 @@
    "effects": {
     "超限导能": {
      "name": "超限导能",
-     "text": "本回合内：你用 1–5 环法术位施展的、造成伤害的法师法术，伤害骰取最大值；反噬另算。",
+     "text": "本回合内：你用 1–5 环法术位施展的、造成伤害的法师法术，伤害骰取最大值；第二次起每次使用会反噬。",
      "duration": {
       "until": {
        "at": "turnEnd",
@@ -2712,7 +2813,39 @@
        "who": "bearer",
        "op": "maxDice",
        "when": "action.spell.slot >= 1 && action.spell.slot <= 5 && includes(action.spell.lists, '法师')",
+       "mark": "overch",
        "label": "超限导能：伤害骰取最大"
+      }
+     ],
+     "triggers": [
+      {
+       "id": "backlash",
+       "label": "超限导能：反噬",
+       "on": "spellCast",
+       "role": "actor",
+       "window": "after",
+       "when": "action.marks.overch == true",
+       "do": [
+        {
+         "kind": "if",
+         "when": "self.resource('overchannel') < 20",
+         "then": [
+          {
+           "kind": "damage",
+           "to": "self",
+           "dice": "(action.spell.slot * (20 - self.resource('overchannel') + 1))d12",
+           "type": "黯蚀",
+           "ignoreResist": true,
+           "ignoreImmunity": true
+          }
+         ]
+        },
+        {
+         "kind": "resource",
+         "id": "overchannel",
+         "delta": -1
+        }
+       ]
       }
      ]
     }
@@ -2725,7 +2858,7 @@
   "XPHB:法师:法术精通:18": {
    "name": "法术精通",
    "automation": "partial",
-   "text": "建卡时选定的一环与二环动作法术始终准备。你可以不消耗法术位以最低环施展它们；升环施展仍须消耗法术位。已自动：当你以最低环阶施展 1 环或 2 环法术时，可选择退还消耗的法术位；若非选定法术请勿退还。每次长休可更换其中一道法术（非战斗，人工处理）。",
+   "text": "建卡时选定的一环与二环动作法术始终准备，可以不消耗法术位以最低环施展；升环施展仍须消耗法术位。已自动：以最低环施展 1 环或 2 环法术后，会问「这是不是你选定的精通法术」，确认就退还法术位。每次长休可更换其中一道法术（非战斗，手动）。",
    "triggers": [
     {
      "id": "refund-slot",
@@ -2734,7 +2867,7 @@
      "role": "actor",
      "window": "after",
      "optional": true,
-     "when": "action.kind == 'spell' && (action.spell.slot == 1 || action.spell.slot == 2) && action.spell.slot == action.spell.level",
+     "when": "action.kind == 'spell' && (action.spell.slot == 1 || action.spell.slot == 2) && action.spell.slot == action.spell.level && ask('这是你选定的精通法术吗？')",
      "do": [
       {
        "kind": "refund",
@@ -2750,15 +2883,15 @@
   },
   "XPHB:法师:法术抗性:14": {
    "name": "法术抗性",
-   "automation": "partial",
-   "text": "你抵抗法术时进行的豁免检定具有优势，且你对法术造成的伤害具有抗性。已自动：当动作来源为法术时自动赋予豁免优势并使承受伤害减半；非直接施法动作（如持续性效应）未能自动识别为法术时，会弹出提示确认。",
+   "automation": "full",
+   "text": "你抵抗法术时进行的豁免检定具有优势，且你对法术造成的伤害具有抗性（已自动判断）。",
    "rollMods": [
     {
      "on": {
-      "kind": "save"
+      "kind": "save",
+      "spell": true
      },
      "who": "bearer",
-     "when": "action.kind == 'spell' || ask('这次豁免是在抵抗法术吗？')",
      "op": "adv",
      "label": "法术抗性：抵抗法术的豁免具有优势"
     }
@@ -2770,7 +2903,7 @@
      "on": "damageIncoming",
      "role": "target",
      "window": "before",
-     "when": "action.kind == 'spell' || ask('这伤害来自法术吗？')",
+     "when": "damage.spell",
      "modify": [
       {
        "op": "halveDamage"
@@ -2785,8 +2918,33 @@
   },
   "XPHB:法师:法术塑形:6": {
    "name": "法术塑形",
-   "automation": "manual",
-   "text": "施展会影响你可见的其他生物的塑能学派法术时，可以指定数量为 1 + 环阶的生物：被指定者对该法术的豁免自动成功，若法术在豁免成功后仍造成一半伤害，则被指定者不受伤害。指定要在施法时由人选择，引擎无法在施法与豁免之间插入这一步，需人工处理。",
+   "automation": "full",
+   "text": "施展会影响你可见的其他生物的塑能学派法术时，可以从目标里指定至多 1 + 法术环阶个生物：被指定者对该法术的豁免自动成功，成功本该受一半伤害的改为不受伤害。",
+   "triggers": [
+    {
+     "id": "sculpt",
+     "label": "法术塑形：指定不受影响的生物",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "when": "action.kind == 'spell' && action.spell.school == '塑能'",
+     "do": [
+      {
+       "kind": "chooseTargets",
+       "prompt": "法术塑形：指定哪些你可见的生物不受这道法术影响？",
+       "from": "targets",
+       "count": "1 + action.spell.slot",
+       "min": "0",
+       "exclude": [
+        "self"
+       ],
+       "filter": "canSee(self, target)",
+       "addTo": "spare"
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -3488,7 +3646,7 @@
   "XPHB:法师:招牌法术:20": {
    "name": "招牌法术",
    "automation": "partial",
-   "text": "建卡时选定两道三环法术作为招牌法术。每次短休或长休内，两道法术可以不消耗法术位各以三环施展一次（资源池 signature，上限 2）；升环施展仍需消耗法术位。已自动：以 3 环施展 3 环法术后，可选择消耗 1 次招牌法术次数并退还所消耗的 3 环法术位；若非所选招牌法术请勿触发。也可以使用主动动作记录次数。",
+   "text": "建卡时选定两道三环法术作为招牌法术。每次短休或长休之间，每道可以不消耗法术位以三环施展一次（资源池 signature，上限 2）；升环施展仍须消耗法术位。已自动：以 3 环施展 3 环法术后，会问「这是不是你选定的招牌法术」，确认就消耗 1 次招牌法术次数并退还那个 3 环法术位。「招牌法术（不消耗法术位）」按钮只是记次数的提醒，用了它就不要再用施法后的退还，免得扣两次。两道各一次要自己分清。",
    "actions": [
     {
      "id": "use",
@@ -3506,7 +3664,7 @@
      "root": [
       {
        "kind": "note",
-       "text": "以三环施展所选的招牌法术之一，不消耗法术位；法术效果由人处理。"
+       "text": "以三环施展所选的招牌法术之一，不消耗法术位；法术效果由人处理（更省事的做法：直接施法，施法后在提问里确认招牌法术退还法术位）。"
       }
      ]
     }
@@ -3519,7 +3677,7 @@
      "role": "actor",
      "window": "after",
      "optional": true,
-     "when": "action.kind == 'spell' && action.spell.slot == 3 && action.spell.level == 3 && self.resource('signature') > 0",
+     "when": "action.kind == 'spell' && action.spell.slot == 3 && action.spell.level == 3 && self.resource('signature') > 0 && ask('这是你选定的招牌法术吗？')",
      "cost": [
       {
        "resource": "signature"
@@ -3549,21 +3707,87 @@
   },
   "XPHB:法术溯回之恩惠": {
    "name": "法术溯回之恩惠",
-   "automation": "partial",
-   "text": "每当你使用一环到四环的法术位施展法术时，投掷 1d4。若掷骰结果与你消耗的法术位环阶一致，则该法术位不会被消耗。已自动：使用 1–4 环法术位施法后触发提示，若投出的 1d4 结果与消耗环阶相同，确认即可自动退还该法术位。",
+   "automation": "full",
+   "text": "每当你使用一环到四环的法术位施展法术时，投掷 1d4。若掷骰结果与你消耗的法术位环阶一致，则该法术位不会被消耗。已自动：用 1–4 环法术位施法后自动掷 1d4，点数等于环阶就退还那个法术位。",
    "triggers": [
     {
      "id": "spell-recall",
-     "label": "法术溯回之恩惠：免费施法（1d4等于环阶时退还法术位）",
+     "label": "法术溯回之恩惠：免费施法",
      "on": "spellCast",
      "role": "actor",
      "window": "after",
-     "optional": true,
-     "when": "action.kind == 'spell' && action.spell.slot >= 1 && action.spell.slot <= 4",
+     "when": "action.kind == 'spell' && action.spell.slot >= 1 && action.spell.slot <= 4 && action.spell.level >= 1",
      "do": [
       {
-       "kind": "refund",
-       "what": "slot"
+       "kind": "table",
+       "dice": "1d4",
+       "label": "法术溯回之恩惠",
+       "rows": [
+        {
+         "min": 1,
+         "text": "掷出 1",
+         "do": [
+          {
+           "kind": "if",
+           "when": "action.spell.slot == 1",
+           "then": [
+            {
+             "kind": "refund",
+             "what": "slot"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "min": 2,
+         "text": "掷出 2",
+         "do": [
+          {
+           "kind": "if",
+           "when": "action.spell.slot == 2",
+           "then": [
+            {
+             "kind": "refund",
+             "what": "slot"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "min": 3,
+         "text": "掷出 3",
+         "do": [
+          {
+           "kind": "if",
+           "when": "action.spell.slot == 3",
+           "then": [
+            {
+             "kind": "refund",
+             "what": "slot"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "min": 4,
+         "text": "掷出 4",
+         "do": [
+          {
+           "kind": "if",
+           "when": "action.spell.slot == 4",
+           "then": [
+            {
+             "kind": "refund",
+             "what": "slot"
+            }
+           ]
+          }
+         ]
+        }
+       ]
       }
      ]
     }
@@ -3575,97 +3799,59 @@
   },
   "XPHB:反击": {
    "name": "反击",
-   "automation": "partial",
-   "text": "当一个生物对你发动近战攻击检定但失手时，你可以执行一个反应并消耗一枚卓越骰，用武器或徒手打击对它发动一次近战攻击检定；如果这一击命中，把卓越骰加进这次攻击的伤害里。已自动化：触发时自动扣反应与卓越骰，并对攻击者掷攻击检定、结算伤害（伤害 = 武器骰 + 力量或敏捷调整值 + 卓越骰，卓越骰按战士等级取 d8 / d10 / d12）。要人处理：引擎读不到你手里拿的是哪把武器，所以弹窗里按你的武器选一次「伤害骰」和「伤害类型」（徒手打击选 1d4 钝击）；武器的触及 / 射程与「用武器还是徒手」也由你判断。",
-   "triggers": [
+   "automation": "full",
+   "text": "当一个生物对你发动的近战攻击检定失手时，你可以执行一个反应并消耗一枚卓越骰，用手上的武器或徒手打击对其发动一次近战攻击；如果这一击命中，把卓越骰加进这次攻击的伤害里。已自动化：失手后自动弹出，扣反应和卓越骰，从你手上拿着的近战武器（和徒手打击）里选一个攻击攻击者，命中后伤害加一枚卓越骰（战士 10 级 d10、18 级 d12，否则 d8）。",
+   "actions": [
     {
-     "id": "riposte",
-     "label": "反击：消耗卓越骰并反击",
-     "on": "attackMissed",
-     "role": "target",
-     "aim": "actor",
-     "window": "after",
-     "optional": true,
-     "when": "attack.melee",
+     "id": "use",
+     "name": "反击",
+     "activation": "reaction",
+     "trigger": {
+      "on": "attackMissed",
+      "role": "target",
+      "window": "after",
+      "aim": "actor",
+      "when": "attack.melee"
+     },
      "cost": [
-      {
-       "economy": "reaction"
-      },
       {
        "resource": "卓越骰"
       }
      ],
-     "do": [
+     "root": [
       {
        "kind": "choose",
-       "prompt": "反击：你用的武器伤害骰是哪个？",
-       "var": "die",
-       "options": [
-        {
-         "label": "1d4（匕首、短棒、轻锤、长鞭…）",
-         "value": "1d4"
-        },
-        {
-         "label": "1d6（短剑、手斧、钉头锤、长矛、弯刀…）",
-         "value": "1d6"
-        },
-        {
-         "label": "1d8（长剑、战斧、战镐、细剑、连枷、巨棒…）",
-         "value": "1d8"
-        },
-        {
-         "label": "1d10（长戟、战锤…）",
-         "value": "1d10"
-        },
-        {
-         "label": "1d12（巨斧、巨剑…）",
-         "value": "1d12"
-        }
-       ]
-      },
-      {
-       "kind": "choose",
-       "prompt": "反击：这次攻击的伤害类型？",
-       "var": "dtype",
-       "options": [
-        {
-         "label": "挥砍",
-         "value": "挥砍"
-        },
-        {
-         "label": "穿刺",
-         "value": "穿刺"
-        },
-        {
-         "label": "钝击",
-         "value": "钝击"
-        }
-       ]
-      },
-      {
-       "kind": "attack",
-       "bonus": "self.pb + max(self.mod.str, self.mod.dex)",
-       "attack": {
+       "prompt": "反击：用哪件武器反击？",
+       "var": "weapon",
+       "pool": {
+        "from": "attacks",
         "melee": true,
-        "weapon": true
-       },
-       "onHit": [
-        {
-         "kind": "damage",
-         "dice": "vars.die",
-         "type": "vars.dtype"
-        },
-        {
-         "kind": "damage",
-         "dice": "max(self.mod.str, self.mod.dex)",
-         "type": "vars.dtype"
-        },
-        {
-         "kind": "damage",
-         "dice": "cond(self.levelOf('战士') >= 18, 1d12, cond(self.levelOf('战士') >= 10, 1d10, 1d8))",
-         "type": "vars.dtype"
-        }
-       ]
+        "held": true,
+        "unarmed": true
+       }
+      },
+      {
+       "kind": "castFrom",
+       "fromVar": "weapon",
+       "to": "target",
+       "cost": [],
+       "with": {
+        "name": "反击",
+        "rollMods": [
+         {
+          "on": {
+           "kind": "damage",
+           "attack": {
+            "melee": true
+           }
+          },
+          "who": "bearer",
+          "op": "addDice",
+          "value": "cond(self.levelOf('战士') >= 18, 1d12, cond(self.levelOf('战士') >= 10, 1d10, 1d8))",
+          "label": "反击：卓越骰"
+         }
+        ]
+       }
       }
      ]
     }
@@ -3730,8 +3916,8 @@
   },
   "XPHB:粉碎者": {
    "name": "粉碎者",
-   "automation": "partial",
-   "text": "【推离】每回合一次，以造成钝击伤害的攻击命中一个生物后，只要它不比你大超过一级，就可以把它推开 5 尺。已自动化：命中并造成钝击伤害后会问要不要推，方向由引擎沿两者连线算 —— 有地图时真的移动棋子（碰到别的棋子停下，被推进区域会触发区域），没有地图时只提示人在地图上拖。要人确认的一件事：体型差靠提问（引擎没有体型比较，self.size 只是一串文字，比如「中型」）。【强化重击】已自动化：重击命中并造成钝击伤害后，目标身上挂「粉碎者：强化重击」，任何以它为目标的攻击检定（包括你自己的下一次）都自动带优势，直到你的下个回合开始。",
+   "automation": "full",
+   "text": "【推离】每回合一次，以造成钝击伤害的攻击命中一个体型不比你大超过一级的生物后，可以把它推开 5 尺（有地图时真的移动棋子）。【强化重击】重击命中并造成钝击伤害后，目标身上挂「粉碎者：强化重击」，直到你的下个回合开始前，任何以它为目标的攻击检定具有优势。",
    "triggers": [
     {
      "id": "shove",
@@ -3740,7 +3926,7 @@
      "role": "actor",
      "optional": true,
      "limit": "oncePerTurn",
-     "when": "attack.damageType == '钝击' && damage.amount > 0 && ask('目标的体型是否不比你大超过一级？（超巨型/巨型/大型/中型/小型/微型）')",
+     "when": "attack.damageType == '钝击' && damage.amount > 0 && includes(cond(self.size == '微型', '微型小型', cond(self.size == '小型', '微型小型中型', cond(self.size == '中型', '微型小型中型大型', cond(self.size == '大型', '微型小型中型大型巨型', '微型小型中型大型巨型超巨型')))), target.size)",
      "do": [
       {
        "kind": "move",
@@ -4487,14 +4673,14 @@
   "XPHB:精灵": {
    "name": "精灵",
    "automation": "partial",
-   "text": "黑暗视觉、精灵血系的速度与戏法、敏锐感官、出神这些都是静态层的东西（人物卡已经算好；出神只在长休时有用）。已自动：妖精血统对抗避免或结束魅惑状态的豁免提供优势；3 级 / 5 级习得的血系法术每日一次免法术位施展，已支持在施法后消耗「习得法术（无需法术位）」资源并自动退还法术位（若非血系法术请勿触发）。",
+   "text": "黑暗视觉、精灵血系的速度与戏法、敏锐感官、出神这些都是静态层的东西（人物卡已算好）。妖精血统：对抗或终止魅惑的豁免具有优势（自动按豁免所防的状态判断）。3 级 / 5 级习得的血系法术每次长休可不消耗法术位施展一次：施法后会问「是不是血系法术」，确认就消耗「习得法术（无需法术位）」次数并退还法术位。",
    "rollMods": [
     {
      "on": {
       "kind": "save"
      },
      "who": "bearer",
-     "when": "ask('这次豁免是为了避免或结束魅惑状态吗？（妖精血统：是则该次豁免有优势）')",
+     "when": "includes(roll.against, '魅惑')",
      "op": "adv",
      "label": "妖精血统：魅惑豁免"
     }
@@ -4507,7 +4693,7 @@
      "role": "actor",
      "window": "after",
      "optional": true,
-     "when": "action.kind == 'spell' && action.spell.slot > 0 && self.resource('elf-learned-spell') > 0",
+     "when": "action.kind == 'spell' && action.spell.slot > 0 && self.resource('elf-learned-spell') > 0 && ask('这是你以精灵血系习得的法术吗？')",
      "cost": [
       {
        "resource": "elf-learned-spell"
@@ -4578,9 +4764,25 @@
   },
   "XPHB:酒馆斗殴者": {
    "name": "酒馆斗殴者",
-   "automation": "partial",
-   "text": "推离已自动化（命中后每回合一次推离 5 尺）。徒手打击伤害骰重掷（掷出 1 时重掷 1 颗）已由受害结算前触发器支持。强化徒手打击（伤害改为 1d4 + 力量调整值的钝击伤害）引擎暂无法直接改写徒手打击基础骰，请手动按 1d4 结算。临时武器熟练为静态，人物卡已算。",
+   "automation": "full",
+   "text": "强化徒手打击：徒手打击命中时可改为造成 1d4 + 力量调整值的钝击伤害，而非原本的 1 + 力量调整值（写成命中时多加一份「1d4 - 1」，合起来正好是 1d4 + 力量调整值；武僧用武艺骰，不适用这一半）。伤害重掷：徒手打击的伤害骰掷出 1 时可重掷并必须用新结果。推离：你的回合内用攻击动作中的一次徒手打击命中时，可把目标推离 5 尺，每回合一次。临时武器熟练为静态，人物卡已算。",
    "triggers": [
+    {
+     "id": "enhance",
+     "label": "酒馆斗殴者：强化徒手打击（1d4 + 力量）",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "when": "attack.unarmed && self.levelOf('武僧') == 0",
+     "do": [
+      {
+       "kind": "addDamage",
+       "dice": "1d4 - 1",
+       "type": "钝击"
+      }
+     ]
+    },
     {
      "id": "push",
      "label": "酒馆斗殴者：推离",
@@ -4589,7 +4791,7 @@
      "window": "after",
      "optional": true,
      "limit": "oncePerTurn",
-     "when": "attack.unarmed && turn.isMine",
+     "when": "attack.unarmed && turn.isMine && self.usedThisTurn('攻击')",
      "do": [
       {
        "kind": "move",
@@ -4600,16 +4802,16 @@
     },
     {
      "id": "reroll-damage",
-     "label": "酒馆斗殴者：重掷伤害骰中的 1",
+     "label": "酒馆斗殴者：重掷徒手打击伤害骰中的 1",
      "on": "damageIncoming",
      "role": "actor",
      "window": "before",
      "optional": true,
-     "when": "attack.unarmed && ask('徒手打击伤害骰掷出了 1 吗？')",
+     "when": "damage.isAttack && attack.unarmed",
      "modify": [
       {
        "op": "rerollDamage",
-       "count": 1
+       "below": 1
       }
      ]
     }
@@ -4622,7 +4824,7 @@
   "XPHB:巨武器大师": {
    "name": "巨武器大师",
    "automation": "partial",
-   "text": "重武器掌握：是否属于攻击动作、武器是否有重型词条由人确认（回合内才会提示）。砍伐者：重击或把生物降到 0 生命值后，给一次额外攻击（附赠动作），必须用同一把近战武器，由人保证。",
+   "text": "重武器掌握：你的回合里，攻击动作中用重型武器命中时，可额外造成等同于熟练加值的伤害（已自动判断武器词条与攻击动作）。砍伐者：近战武器重击，或把生物降到 0 生命值后，可用附赠动作发动一次攻击；必须用同一把武器，由你自己保证并手动攻击。",
    "triggers": [
     {
      "id": "heavy-mastery",
@@ -4631,7 +4833,7 @@
      "role": "actor",
      "window": "before",
      "optional": true,
-     "when": "turn.isMine && attack.weapon && ask('这次攻击是攻击动作的一部分，且用的是有重型词条的武器吗？')",
+     "when": "turn.isMine && attack.weapon && includes(attack.props, '重型') && self.usedThisTurn('攻击')",
      "do": [
       {
        "kind": "addDamage",
@@ -4937,7 +5139,7 @@
   "XPHB:灵动攻击": {
    "name": "灵动攻击",
    "automation": "partial",
-   "text": "以攻击检定命中一个生物时，可以消耗一枚卓越骰：该骰加到这次攻击的伤害里（已自动）。同时指定一个能看见你或听到你声音的自愿生物，它可以用反应移动至多等于其速度一半的距离，这次移动不会引发你所攻击目标的借机攻击——引擎只能在这里提醒：该生物的移动与这次免借机攻击请人工处理（它是谁、移动到哪，引擎里说不清）。",
+   "text": "以攻击检定命中时花一枚卓越骰：加到伤害里，并指定一个自愿盟友，它用反应移动至多速度一半（不引发借机攻击）。已自动：加伤害，并让所选盟友免费走速度一半。要人处理：对方能否看见 / 听到你、扣掉对方的反应；不引借机攻击对所有敌人生效（原文只管被攻击的目标）。",
    "triggers": [
     {
      "id": "maneuver",
@@ -4958,8 +5160,20 @@
        "type": "attack.damageType"
       },
       {
-       "kind": "note",
-       "text": "灵动攻击：指定一名能看见或听到你的自愿生物，它可以用反应移动至多其速度一半的距离，这次移动不会引发被你攻击的目标的借机攻击（请手动处理）"
+       "kind": "chooseTargets",
+       "prompt": "灵动攻击：谁用反应移动（速度一半）？",
+       "from": "allies",
+       "count": "1",
+       "min": "1",
+       "do": [
+        {
+         "kind": "move",
+         "mode": "walk",
+         "ft": "floor(target.speed / 2)",
+         "to": "target",
+         "provoke": false
+        }
+       ]
       }
      ]
     }
@@ -5648,8 +5862,61 @@
   },
   "XPHB:魔契师:创造奴仆:14": {
    "name": "创造奴仆",
-   "automation": "manual",
-   "text": "（旧日支配者宗主）你施展异怪召唤术时可以修改它使其无需专注：这样施法时持续时间变为 1 分钟，并且召唤来的异怪获得等于你魔契师等级 + 魅力调整值的临时生命值；此外该异怪每回合第一次命中受你的脆弱诅咒影响的生物时，额外造成等于该法术附加伤害的心灵伤害。这两条都要改写另一个法术（异怪召唤术）召唤出来的生物，引擎做不到，请手动处理：先照常施展异怪召唤术，不接受专注提示并把持续时间记为 1 分钟，给异怪手动加临时生命值（数值 = 魔契师等级 + 魅力调整值），它命中被脆弱诅咒的目标时在日志里手动补一次等价的心灵伤害（该法术当前的附加伤害）。",
+   "automation": "partial",
+   "text": "（旧日支配者宗主）施展异怪召唤术时可以选择无需专注（施法前会问你；选了就不开专注）。以此法施展时：召唤来的异怪获得等于魔契师等级 + 魅力调整值的临时生命值（自动）；异怪每个回合中第一次命中受你的脆弱诅咒影响的生物时，额外造成 1d6 心灵伤害（等于脆弱诅咒的附加伤害，自动，命中时会问你）。要人处理：以此法施展时持续时间变为 1 分钟，引擎只能免专注、不能缩短持续时间，请自己在 1 分钟后让它消散。",
+   "triggers": [
+    {
+     "id": "noconc",
+     "label": "创造奴仆：异怪召唤术无需专注",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "when": "event.key == 'XPHB:spell:异怪召唤术'",
+     "do": [
+      {
+       "kind": "modifyCast",
+       "noConcentration": true
+      },
+      {
+       "kind": "mark",
+       "name": "servant"
+      }
+     ]
+    },
+    {
+     "id": "thp",
+     "label": "创造奴仆：异怪获得临时生命值",
+     "on": "summoned",
+     "role": "actor",
+     "window": "after",
+     "when": "action.marks.servant == true",
+     "do": [
+      {
+       "kind": "tempHp",
+       "to": "target",
+       "amount": "self.levelOf('魔契师') + self.mod.cha"
+      }
+     ]
+    },
+    {
+     "id": "psychic",
+     "label": "创造奴仆：异怪命中脆弱诅咒目标 +1d6 心灵",
+     "on": "attackHit",
+     "role": "any",
+     "window": "before",
+     "optional": true,
+     "limit": "oncePerTurn",
+     "when": "attacker.summoner == self.id && attacker.type == '异怪' && target.hasEffect('脆弱诅咒')",
+     "do": [
+      {
+       "kind": "addDamage",
+       "dice": "1d6",
+       "type": "心灵"
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -5658,7 +5925,7 @@
   "XPHB:魔契师:斗转星移:10": {
    "name": "斗转星移",
    "automation": "partial",
-   "text": "反应（长休前一次，次数记在资源池「斗转星移」）：一个你能看见的敌人的攻击检定命中你后，那次攻击的伤害减半，然后迫使攻击者做一次感知豁免（DC = 你的法术豁免 DC），失败则受到等同于你本次实际承受伤害的心灵伤害。引擎在你被命中时问要不要用，选「用」之后伤害减半，并在伤害掷出后自动完成攻击者的豁免与反击（心灵伤害 = 掷出的伤害 ÷ 2）。反应在命中那一刻问、不等伤害掷出：只有那时才分得出「这是一次攻击命中」——挂到伤害窗口的话，法术的豁免伤害也会来问。日志里「获得 / 结束『斗转星移：反击』」那两行是串起这两步用的临时标记，不用管。要人处理的：①若你对这次伤害还有抗性 / 免疫 / 其他减伤，或伤害被别人代受，实际承受的更少，请手动把攻击者受到的心灵伤害改小；②魅惑免疫在人物卡数据里只是一条说明，战斗里不会自动拦下魅惑状态。反应被用掉后，可以消耗一个契约魔法法术位（无需动作）重置使用权。",
+   "text": "反应（长休前一次）：你能看见的敌人的攻击检定命中你后，令该次攻击伤害减半，并迫使攻击者做感知豁免（DC 为你的法术豁免 DC），失败则受到等同于你实际承受伤害的心灵伤害（已自动，按受伤后的实际数值结算）。可消耗一个契约魔法法术位重置使用权。魅惑免疫在人物卡数据里只是说明，战斗里不会自动拦下魅惑，请人工处理。",
    "triggers": [
     {
      "id": "bewilder",
@@ -5696,26 +5963,21 @@
    "effects": {
     "斗转星移：反击": {
      "name": "斗转星移：反击",
-     "text": "这次攻击的伤害结算时，迫使攻击者做一次感知豁免（DC = 你的法术豁免 DC），失败则受到等同于你本次承受伤害的心灵伤害。",
+     "text": "这次攻击伤害结算后，攻击者做感知豁免，失败则受到等同于你承受伤害的心灵伤害。",
      "duration": {
       "until": {
        "at": "turnEnd",
        "of": "bearer",
        "nth": 0
-      },
-      "endsOn": [
-       {
-        "event": "damageApplied"
-       }
-      ]
+      }
      },
      "triggers": [
       {
        "id": "rebuke",
        "label": "斗转星移：攻击者的感知豁免与心灵反击",
-       "on": "damageIncoming",
+       "on": "damageTaken",
        "role": "target",
-       "window": "before",
+       "window": "after",
        "when": "damage.amount > 0 && attacker.id == effect.state.atk",
        "do": [
         {
@@ -5726,10 +5988,18 @@
          "onFail": [
           {
            "kind": "damage",
-           "dice": "floor(damage.amount / 2)",
+           "to": "attacker",
+           "dice": "damage.amount",
            "type": "心灵"
           }
          ]
+        },
+        {
+         "kind": "removeEffect",
+         "from": "self",
+         "match": {
+          "name": "斗转星移：反击"
+         }
         }
        ]
       }
@@ -5767,7 +6037,7 @@
   "XPHB:魔契师:光耀之魂:6": {
    "name": "光耀之魂",
    "automation": "partial",
-   "text": "获得光耀伤害抗性（人物卡已算）。每回合一次，当你施展的法术造成光耀伤害或火焰伤害时，可以把魅力调整值加到该法术对其中一个目标造成的伤害上。已自动：法术造成光耀或火焰伤害时，可在掷伤害时确认附加魅力调整值伤害（每回合限一次，多目标时请仅对其中一个目标确认）。",
+   "text": "获得光耀伤害抗性（人物卡已算）。每回合一次，你施展的法术造成光耀或火焰伤害时，可把魅力调整值加到其中一个目标所受的伤害上。已自动：每次施法只加一次（对一个目标），会确认本回合还没用过；「每回合一次」跨多次施法需你自己把握。",
    "rollMods": [
     {
      "on": {
@@ -5775,10 +6045,11 @@
       "spell": true
      },
      "who": "bearer",
-     "when": "self.mod.cha > 0 && action.kind == 'spell' && (action.damage.type == '光耀' || action.damage.type == '火焰' || ask('这次法术伤害包含光耀或火焰伤害吗？')) && ask('是否消耗本回合次数，为此目标附加光耀之魂的魅力伤害？')",
+     "when": "self.mod.cha > 0 && action.kind == 'spell' && action.marks.soul != true && (action.damage.type == '光耀' || action.damage.type == '火焰' || ask('这次法术伤害包含光耀或火焰伤害吗？')) && ask('本回合还没用过光耀之魂，要给这个目标加魅力调整值吗？')",
      "op": "add",
      "value": "self.mod.cha",
-     "label": "光耀之魂：伤害加魅力调整值"
+     "label": "光耀之魂：伤害加魅力调整值",
+     "mark": "soul"
     }
    ],
    "tags": [
@@ -6104,7 +6375,7 @@
   "XPHB:魔契师:天界韧性:10": {
    "name": "天界韧性",
    "automation": "partial",
-   "text": "完成一次短休或长休后，获得临时生命值，数值为魔契师等级 + 魅力调整值；可以同时选择至多 5 个你可见的生物，各获得魔契师等级的一半 + 魅力调整值的临时生命值。引擎自动处理自己的那份（休息完成时）；选择盟友、以及秘法回流时额外获得的那一次，由人处理。",
+   "text": "完成短休或长休后获得魔契师等级 + 魅力调整值的临时生命值，并可选至多 5 个你可见的生物各获得魔契师等级一半 + 魅力调整值的临时生命值（已自动）。使用秘法回流时的那一次请人工处理。",
    "triggers": [
     {
      "id": "celestial-resilience",
@@ -6119,8 +6390,21 @@
        "to": "self"
       },
       {
-       "kind": "note",
-       "text": "可再选至多 5 个你可见的生物，各获得 魔契师等级的一半 + 魅力调整值 的临时生命值（由人选择并结算）；若本次休息中还使用了秘法回流，则再获得一次（由人处理）"
+       "kind": "chooseTargets",
+       "prompt": "天界韧性：至多 5 个你可见的生物也获得临时生命值",
+       "from": "all",
+       "exclude": [
+        "self"
+       ],
+       "count": "5",
+       "filter": "canSee(self, target)",
+       "do": [
+        {
+         "kind": "tempHp",
+         "amount": "floor(self.levelOf('魔契师') / 2) + self.mod.cha",
+         "to": "target"
+        }
+       ]
       }
      ]
     }
@@ -6944,7 +7228,7 @@
   "XPHB:魔契师:灼光复仇:14": {
    "name": "灼光复仇",
    "automation": "partial",
-   "text": "在你或 60 尺内的盟友将要进行死亡豁免时使用。恢复生命值一半与结束倒地：对自己自动处理，对盟友需要在其角色上手动处理；范围选在那名生物周围 30 尺，选择受影响的生物时请排除被救者本人和你不想伤害的人。",
+   "text": "在你或 60 尺内盟友将要进行死亡豁免时使用（时机由你把握）：目标恢复生命值上限一半的生命值，可选择结束倒地；之后 30 尺内你选择的生物受到 2d8 + 魅力调整值光耀伤害并目盲到当前回合结束。",
    "actions": [
     {
      "id": "use",
@@ -6956,55 +7240,42 @@
       }
      ],
      "targeting": {
-      "type": "area",
+      "type": "creature",
+      "count": 1,
       "range": 60,
-      "area": {
-       "shape": "sphere",
-       "radius": 30
-      }
+      "filter": "target.id == self.id || target.isAllyOf(self)"
      },
      "root": [
       {
-       "kind": "choose",
-       "prompt": "灼光复仇：谁将要进行死亡豁免？",
-       "options": [
+       "kind": "heal",
+       "to": "target",
+       "amount": "floor(target.hpMax / 2)"
+      },
+      {
+       "kind": "if",
+       "when": "target.has('倒地') && ask('同时结束倒地状态吗？')",
+       "then": [
         {
-         "label": "我自己",
-         "do": [
-          {
-           "kind": "heal",
-           "to": "self",
-           "amount": "floor(self.hpMax / 2)"
-          },
-          {
-           "kind": "if",
-           "when": "self.has('倒地') && ask('同时结束你的倒地状态吗？')",
-           "then": [
-            {
-             "kind": "removeEffect",
-             "from": "self",
-             "match": {
-              "name": "倒地"
-             }
-            }
-           ]
-          }
-         ]
-        },
-        {
-         "label": "60 尺内的盟友（其恢复与倒地手动处理）",
-         "do": [
-          {
-           "kind": "note",
-           "text": "灼光复仇：令那名盟友恢复等于其生命值上限一半的生命值，且其可以选择结束倒地状态"
-          }
-         ]
+         "kind": "removeEffect",
+         "from": "target",
+         "match": {
+          "name": "倒地"
+         }
         }
        ]
       },
       {
-       "kind": "forEach",
-       "in": "area",
+       "kind": "chooseTargets",
+       "prompt": "灼光复仇：被救者 30 尺内由你选择的生物",
+       "from": "all",
+       "within": {
+        "ft": "30",
+        "of": "target"
+       },
+       "exclude": [
+        "target"
+       ],
+       "count": "20",
        "do": [
         {
          "kind": "damage",
@@ -7198,8 +7469,8 @@
   },
   "XPHB:牧师:诡术祝福:3": {
    "name": "诡术祝福",
-   "automation": "partial",
-   "text": "被祝福的生物（你自己或 30 尺内一个自愿生物）的敏捷（隐匿）检定具有优势；自愿与否由你确认。祝福持续到你完成一次长休或再次使用本特性，这两种结束都需手动处理，再次使用时旧祝福不会自动结束。",
+   "automation": "full",
+   "text": "魔法动作：你自己或 30 尺内一个自愿生物，敏捷（隐匿）检定具有优势，持续到你完成长休或再次使用本特性（再次使用会自动移除你给过的旧祝福）。",
    "actions": [
     {
      "id": "use",
@@ -7214,6 +7485,23 @@
       "range": 30
      },
      "root": [
+      {
+       "kind": "chooseTargets",
+       "prompt": "诡术祝福：移除旧祝福",
+       "from": "all",
+       "filter": "target.hasEffect('诡术祝福') && target.effect('诡术祝福').source == self.id",
+       "count": "99",
+       "min": "99",
+       "do": [
+        {
+         "kind": "removeEffect",
+         "from": "target",
+         "match": {
+          "name": "诡术祝福"
+         }
+        }
+       ]
+      },
       {
        "kind": "applyEffect",
        "to": "target",
@@ -7237,7 +7525,13 @@
       }
      ],
      "duration": {
-      "manual": true
+      "manual": true,
+      "endsOn": [
+       {
+        "event": "restCompleted",
+        "when": "event.kind == 'long'"
+       }
+      ]
      }
     }
    },
@@ -7508,7 +7802,7 @@
   "XPHB:牧师:驱散亡灵:2": {
    "name": "驱散亡灵",
    "automation": "partial",
-   "text": "被驱散的生物会尽可能远离你：引擎用「恐慌」的劣势与不能向你靠近来近似，「尽可能远离」的移动由人处理。",
+   "text": "魔法动作花一次引导神力：30 尺内你选择的亡灵做感知豁免（DC 为你的法术豁免 DC），失败则恐慌并失能 1 分钟，受到伤害、你失能或死亡时结束。被驱散者「尽可能远离你」的逃跑移动由人处理，引擎只拦下向你靠近。",
    "actions": [
     {
      "id": "use",
@@ -7528,75 +7822,56 @@
       "area": {
        "shape": "emanation",
        "radius": 30
-      }
+      },
+      "filter": "target.type == '不死生物'"
      },
      "root": [
       {
-       "kind": "forEach",
-       "in": "area",
-       "do": [
+       "kind": "save",
+       "ability": "wis",
+       "dc": "self.spell.dc",
+       "onFail": [
         {
-         "kind": "if",
-         "when": "target.id != self.id && target.type == '不死生物' && ask('这个亡灵是你选择驱散的吗？')",
-         "then": [
-          {
-           "kind": "save",
-           "ability": "wis",
-           "dc": "self.spell.dc",
-           "onFail": [
-            {
-             "kind": "applyEffect",
-             "to": "target",
-             "template": "XPHB:condition:恐慌",
-             "duration": {
-              "minutes": 1,
-              "endsOn": [
-               {
-                "event": "damageTaken",
-                "when": "event.target == self.id"
-               },
-               {
-                "event": "effectApplied",
-                "when": "source != null && event.bearer == source.id && source.has('失能')"
-               },
-               {
-                "event": "died",
-                "when": "source != null && source.dead"
-               }
-              ]
-             }
-            },
-            {
-             "kind": "applyEffect",
-             "to": "target",
-             "template": "XPHB:condition:失能",
-             "duration": {
-              "minutes": 1,
-              "endsOn": [
-               {
-                "event": "damageTaken",
-                "when": "event.target == self.id"
-               },
-               {
-                "event": "effectApplied",
-                "when": "source != null && event.bearer == source.id && source.has('失能')"
-               },
-               {
-                "event": "died",
-                "when": "source != null && source.dead"
-               }
-              ]
-             }
-            }
-           ]
-          }
-         ]
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "frightenedOfCaster"
         }
        ]
       }
      ]
     }
    ],
+   "effects": {
+    "frightenedOfCaster": {
+     "name": "frightenedOfCaster",
+     "text": "被驱散：恐慌且失能，会尽可能远离驱散者；受到伤害时结束。",
+     "implies": [
+      "XPHB:condition:恐慌",
+      "XPHB:condition:失能"
+     ],
+     "flags": {
+      "cannot": [
+       "moveCloser:source"
+      ]
+     },
+     "duration": {
+      "minutes": 1,
+      "endsOn": [
+       {
+        "event": "damageTaken"
+       },
+       {
+        "event": "effectApplied",
+        "when": "event.bearer == source.id && includes(event.conditions, '失能')"
+       },
+       {
+        "event": "died",
+        "when": "source.dead"
+       }
+      ]
+     }
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -7652,25 +7927,76 @@
   "XPHB:牧师:神圣干预:10": {
    "name": "神圣干预",
    "automation": "partial",
-   "text": "以一个魔法动作选择一道 5 环或更低、施法时间不为 1 反应的牧师法术施展，无需法术位与施法材料，长休恢复（资源池「神圣干预」）。已自动：施展 5 环或更低非反应牧师法术时，可选择消耗「神圣干预」次数并退还所消耗的法术位；若不使用神圣干预请勿确认。",
-   "triggers": [
+   "text": "以魔法动作选择一道 5 环或更低、施法时间不是反应的牧师法术，作为这个动作的一部分施展，不花法术位（长休恢复，资源池「神圣干预」）。已自动：列出施法时间为动作或附赠动作的牧师法术供挑选并免费施展。要人处理：施法时间超过一个动作的法术、免材料成分、自身 / 范围类法术请选自己或任一目标。",
+   "actions": [
     {
-     "id": "divine-intervention",
-     "label": "神圣干预：免消耗施法（退还法术位并扣除神圣干预次数）",
-     "on": "spellCast",
-     "role": "actor",
-     "window": "after",
-     "optional": true,
-     "when": "action.kind == 'spell' && action.spell.level <= 5 && action.spell.slot > 0 && action.economy != 'reaction' && includes(action.spell.lists, '牧师') && self.resource('神圣干预') > 0",
+     "id": "use",
+     "name": "神圣干预",
+     "activation": "action",
+     "tags": [
+      "magical"
+     ],
      "cost": [
       {
        "resource": "神圣干预"
       }
      ],
-     "do": [
+     "targeting": {
+      "type": "creature",
+      "count": 1
+     },
+     "root": [
       {
-       "kind": "refund",
-       "what": "slot"
+       "kind": "choose",
+       "prompt": "神圣干预：施展哪一类法术？",
+       "options": [
+        {
+         "label": "施法时间为动作的牧师法术",
+         "do": [
+          {
+           "kind": "choose",
+           "prompt": "选择一道 5 环或更低的牧师法术",
+           "var": "k",
+           "pool": {
+            "from": "spells",
+            "list": "牧师",
+            "maxLevel": "5",
+            "castTime": "action"
+           },
+           "options": []
+          },
+          {
+           "kind": "castFrom",
+           "fromVar": "k",
+           "to": "target",
+           "cost": []
+          }
+         ]
+        },
+        {
+         "label": "施法时间为附赠动作的牧师法术",
+         "do": [
+          {
+           "kind": "choose",
+           "prompt": "选择一道 5 环或更低的牧师法术",
+           "var": "k",
+           "pool": {
+            "from": "spells",
+            "list": "牧师",
+            "maxLevel": "5",
+            "castTime": "bonus"
+           },
+           "options": []
+          },
+          {
+           "kind": "castFrom",
+           "fromVar": "k",
+           "to": "target",
+           "cost": []
+          }
+         ]
+        }
+       ]
       }
      ]
     }
@@ -7790,17 +8116,21 @@
   },
   "XPHB:牧师:神佑医者:6": {
    "name": "神佑医者",
-   "automation": "partial",
-   "text": "在你使用法术位施放一个为除你以外的一个或多个生物恢复生命值的法术后，你立即恢复等同于 2 加该法术位等级的生命值。已自动：消耗法术位施法后，确认是为他人施展治疗法术，自动为自己恢复「2 + 法术位环阶」点生命值。",
+   "automation": "full",
+   "text": "你使用法术位施放为你以外的生物恢复生命值的法术后，立即恢复 2 + 法术位环阶点生命值（每次施法一次）。",
    "triggers": [
     {
      "id": "blessed-healer",
      "label": "神佑医者：自身恢复生命值",
-     "on": "spellCast",
+     "on": "healed",
      "role": "actor",
      "window": "after",
-     "when": "action.kind == 'spell' && action.spell.slot > 0 && ask('刚才是施放为除你以外的生物恢复生命值的法术吗？')",
+     "when": "action.kind == 'spell' && action.spell.slot > 0 && target.id != self.id && action.marks.bh != true",
      "do": [
+      {
+       "kind": "mark",
+       "name": "bh"
+      },
       {
        "kind": "heal",
        "to": "self",
@@ -7928,8 +8258,98 @@
   },
   "XPHB:牧师:战神祝福:6": {
    "name": "战神祝福",
-   "automation": "manual",
-   "text": "可以用引导神力代替法术位施展虔诚护盾或灵体武器。这样施展的法术不需要专注，持续时间变为 1 分钟，但会在你再次施展该法术、陷入失能或死亡时提前结束。法术消耗的替换与持续时间的改变由人处理。",
+   "automation": "partial",
+   "text": "以附赠动作花一次引导神力施展虔诚护盾或灵体武器，不花法术位；这样施展不需要专注，持续时间按 1 分钟算（虔诚护盾已自动改为 1 分钟）。「再次施展、失能或死亡时提前结束」引擎没法绑定，请手动结束。",
+   "actions": [
+    {
+     "id": "use",
+     "name": "战神祝福",
+     "activation": "bonus",
+     "tags": [
+      "magical"
+     ],
+     "cost": [
+      {
+       "resource": "引导神力"
+      }
+     ],
+     "targeting": {
+      "type": "creature",
+      "count": 1
+     },
+     "root": [
+      {
+       "kind": "choose",
+       "prompt": "战神祝福：施展哪一道法术？",
+       "var": "k",
+       "options": [
+        {
+         "label": "虔诚护盾",
+         "value": "XPHB:spell:虔诚护盾"
+        },
+        {
+         "label": "灵体武器",
+         "value": "XPHB:spell:灵体武器"
+        }
+       ]
+      },
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "template": "战神祝福：免专注"
+      },
+      {
+       "kind": "castFrom",
+       "fromVar": "k",
+       "to": "target",
+       "cost": []
+      }
+     ]
+    }
+   ],
+   "effects": {
+    "战神祝福：免专注": {
+     "text": "下一道法术不需要专注，持续 1 分钟。",
+     "duration": {
+      "until": {
+       "at": "turnEnd",
+       "of": "bearer",
+       "nth": 0
+      },
+      "endsOn": [
+       {
+        "event": "spellCast",
+        "when": "event.actor == self.id"
+       }
+      ]
+     },
+     "triggers": [
+      {
+       "id": "noConc",
+       "on": "spellCast",
+       "role": "actor",
+       "window": "before",
+       "label": "战神祝福：免专注",
+       "do": [
+        {
+         "kind": "modifyCast",
+         "noConcentration": true
+        },
+        {
+         "kind": "if",
+         "when": "includes(action.name, '虔诚护盾')",
+         "then": [
+          {
+           "kind": "modifyCast",
+           "durationMult": "0.1"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -7937,8 +8357,8 @@
   },
   "XPHB:牧师:战争祭司:3": {
    "name": "战争祭司",
-   "automation": "partial",
-   "text": "以附赠动作发动一次武器攻击或一次徒手打击，可用次数等于你的感知调整值（最少 1 次），短休或长休后恢复。已自动：花掉一个附赠动作与一次「战争祭司」次数；选徒手打击时命中与伤害引擎自己掷（1 + 力量调整值，钝击）。要人处理的：选武器攻击时命中、伤害与武器精通效果都请你自己掷、自己结算 —— 用这张卡的武器手掷，别点快捷栏里的武器行（那会占掉攻击动作的次数）。",
+   "automation": "full",
+   "text": "以附赠动作发动一次武器攻击或徒手打击，可用次数等于感知调整值（最少 1 次），短休或长休后恢复。选一把武器，攻击检定、伤害和武器精通由引擎结算。",
    "actions": [
     {
      "id": "use",
@@ -7957,41 +8377,18 @@
      "root": [
       {
        "kind": "choose",
-       "prompt": "战争祭司：这次是武器攻击还是徒手打击？",
-       "options": [
-        {
-         "label": "武器攻击（手动掷攻击与伤害）",
-         "do": [
-          {
-           "kind": "note",
-           "text": "战争祭司：请手动掷这次武器攻击的攻击检定与伤害（别点武器行 —— 那会消耗攻击动作的次数）"
-          }
-         ]
-        },
-        {
-         "label": "徒手打击（引擎结算）",
-         "do": [
-          {
-           "kind": "attack",
-           "bonus": "self.pb + self.mod.str",
-           "attack": {
-            "melee": true,
-            "unarmed": true,
-            "ability": "str",
-            "damageType": "钝击",
-            "item": "徒手打击"
-           },
-           "onHit": [
-            {
-             "kind": "damage",
-             "dice": "1 + self.mod.str",
-             "type": "钝击"
-            }
-           ]
-          }
-         ]
-        }
-       ]
+       "prompt": "战争祭司：选一件武器（或徒手打击）攻击",
+       "pool": {
+        "from": "attacks",
+        "unarmed": true
+       },
+       "var": "w"
+      },
+      {
+       "kind": "castFrom",
+       "fromVar": "w",
+       "to": "target",
+       "cost": []
       }
      ]
     }
@@ -8078,45 +8475,27 @@
   },
   "XPHB:耐性": {
    "name": "耐性",
-   "automation": "partial",
-   "text": "【悍不畏死】已自动化：死亡豁免检定自动带优势。【高速恢复】附赠动作消耗一枚生命值骰，恢复等于骰值的生命值。已自动化「掷骰 + 回血」这一半：用附赠动作时会问这次消耗的生命值骰是几面（骰面随职业变，引擎读不到），选完当场掷骰并把结果加到生命值上。要人处理的是那颗生命值骰：引擎没有生命值骰池（战斗里的池打完这一场就重置，不适合记生命骰），界面也没有扣它的地方 —— 请自己记着这次消耗了一枚，长休后生命骰回满。",
+   "automation": "full",
+   "text": "【悍不畏死】死亡豁免检定自动带优势。【高速恢复】附赠动作消耗并投掷一枚生命值骰（先花面数大的），恢复等于掷骰结果的生命值。没有生命值骰时不能用。",
    "actions": [
     {
      "id": "recover",
      "name": "耐性：高速恢复",
      "activation": "bonus",
+     "requires": "self.hitDiceLeft() > 0",
+     "targeting": {
+      "type": "self"
+     },
      "root": [
       {
-       "kind": "choose",
-       "prompt": "耐性：这次消耗的生命值骰是几面？",
-       "var": "die",
-       "options": [
-        {
-         "label": "d6",
-         "value": "1d6"
-        },
-        {
-         "label": "d8",
-         "value": "1d8"
-        },
-        {
-         "label": "d10",
-         "value": "1d10"
-        },
-        {
-         "label": "d12",
-         "value": "1d12"
-        }
-       ]
+       "kind": "hitDie",
+       "to": "self",
+       "var": "hd"
       },
       {
        "kind": "heal",
        "to": "self",
-       "amount": "vars.die"
-      },
-      {
-       "kind": "note",
-       "text": "耐性：引擎没有生命值骰池，这次消耗请自己记账（长休后生命骰回满）"
+       "amount": "vars.hd"
       }
      ]
     }
@@ -8872,7 +9251,7 @@
   "XPHB:刃之魔契": {
    "name": "刃之魔契",
    "automation": "partial",
-   "text": "以附赠动作咒唤或连结一把近战武器，连结期间拥有其熟练且可作为施法法器。用连结的武器攻击时，可用魅力代替力量/敏捷进行攻击检定和伤害掷骰（通过加值差额实现）。已自动：攻击命中时可选择将武器伤害类型替换为黯蚀、心灵或光耀伤害。具体武器装备实体绑定与熟练加值需在人物卡配置。",
+   "text": "以附赠动作咒唤或连结一把近战武器（选定后记在效应上）。连结的武器攻击和伤害改用魅力调整值（已自动）。命中时可把伤害类型换成黯蚀、心灵或光耀（会问你这次是否用连结武器）。熟练、法器用途、5 尺外 1 分钟断开连结，需手动处理。",
    "actions": [
     {
      "id": "bond",
@@ -8880,11 +9259,23 @@
      "activation": "bonus",
      "root": [
       {
+       "kind": "choose",
+       "prompt": "刃之魔契：连结哪一把近战武器",
+       "pool": {
+        "from": "attacks",
+        "melee": true
+       },
+       "var": "w"
+      },
+      {
        "kind": "applyEffect",
        "to": "self",
        "template": "刃之魔契",
        "duration": {
         "manual": true
+       },
+       "state": {
+        "weapon": "vars.w"
        }
       }
      ]
@@ -8910,38 +9301,11 @@
      "tags": [
       "magical"
      ],
-     "text": "连结的武器：你可以用魅力代替力量 / 敏捷做攻击检定和伤害掷骰，并可以用它作为施法法器。命中时可将伤害类型替换为黯蚀、心灵或光耀。",
+     "text": "连结的武器：用魅力代替力量 / 敏捷做攻击检定和伤害掷骰（已自动改写那把武器），并可用它作施法法器。命中时可将伤害类型替换为黯蚀、心灵或光耀。",
      "duration": {
       "manual": true
      },
-     "rollMods": [
-      {
-       "on": {
-        "kind": "attack",
-        "attack": {
-         "weapon": true
-        }
-       },
-       "who": "bearer",
-       "when": "ask('这次攻击用的是你连结的那把武器吗？')",
-       "op": "add",
-       "value": "self.mod.cha - cond(attack.ability == 'str', self.mod.str, cond(attack.ability == 'dex', self.mod.dex, 0))",
-       "label": "刃之魔契：用魅力攻击"
-      },
-      {
-       "on": {
-        "kind": "damage",
-        "attack": {
-         "weapon": true
-        }
-       },
-       "who": "bearer",
-       "when": "ask('这次伤害来自你连结的那把武器吗？')",
-       "op": "add",
-       "value": "self.mod.cha - cond(attack.ability == 'str', self.mod.str, cond(attack.ability == 'dex', self.mod.dex, 0))",
-       "label": "刃之魔契：用魅力伤害"
-      }
-     ],
+     "rollMods": [],
      "triggers": [
       {
        "id": "retype-damage",
@@ -8976,6 +9340,12 @@
          "value": "vars.pactType"
         }
        ]
+      }
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "ability": "cha"
       }
      ]
     }
@@ -9223,7 +9593,7 @@
   "XPHB:圣武士:不灭哨卫:15": {
    "name": "不灭哨卫",
    "automation": "full",
-   "text": "生命值降到 0 但没被直接杀死时，可以改为降到 1 并恢复圣武士等级 × 3 的生命值（合并成一次设定：1 + 3 × 圣武士等级，不超过生命值上限）。每次长休一次。是否属于「直接杀死」（剩余伤害 ≥ 生命值上限）请人判断；不会因魔法而衰老是叙事，不处理。",
+   "text": "当你生命值降至 0 但尚未被直接杀死时，可以选择让生命值降到 1，然后恢复圣武士等级三倍的生命值（合并成一次设定：1 + 3 × 圣武士等级，不超过生命值上限）。每次长休一次。已自动：只在这次伤害没有直接杀死你（降到 0 后剩余的伤害（扣掉临时生命值后）小于你的生命值上限）时提供。不会因魔法而衰老是叙事，不处理。",
    "triggers": [
     {
      "id": "undying",
@@ -9232,6 +9602,7 @@
      "role": "target",
      "window": "before",
      "optional": true,
+     "when": "damage.amount - self.tempHp - self.hp < self.hpMax",
      "cost": [
       {
        "resource": "undyingSentinel"
@@ -9252,8 +9623,8 @@
   },
   "XPHB:圣武士:仇敌誓言:3": {
    "name": "仇敌誓言",
-   "automation": "partial",
-   "text": "在执行攻击动作时消耗引导神力立下誓言（何时可用由人判断）。誓言目标降至 0 后换给另一个生物（无需动作）为手动处理。",
+   "automation": "full",
+   "text": "执行攻击动作时消耗一次引导神力，对 30 尺内你能看见的一个生物立下仇敌誓言：接下来 1 分钟你对它的攻击检定具有优势。誓言目标生命值降到 0 时，你可以（无需动作）把誓言换到另一个 30 尺内你可见的生物身上（自动问你，换目标后时长从 1 分钟重新计，剩余时长请自己留意）。「必须在执行攻击动作时用」请自己把握，引擎只要求是你的回合。",
    "actions": [
     {
      "id": "use",
@@ -9279,6 +9650,51 @@
        "state": {
         "target": "target"
        }
+      }
+     ]
+    }
+   ],
+   "triggers": [
+    {
+     "id": "swap",
+     "label": "仇敌誓言：誓言目标降到 0，换目标",
+     "on": "damageTaken",
+     "role": "any",
+     "window": "after",
+     "optional": true,
+     "when": "self.hasEffect('仇敌誓言') && target.hp <= 0 && target.id == self.effect('仇敌誓言').state.target",
+     "do": [
+      {
+       "kind": "chooseTargets",
+       "prompt": "仇敌誓言：换给哪个生物？（30 尺内你可见）",
+       "from": "all",
+       "count": "1",
+       "min": "0",
+       "within": {
+        "ft": "30"
+       },
+       "exclude": [
+        "self",
+        "target"
+       ],
+       "filter": "canSee(self, target) && target.hp > 0",
+       "do": [
+        {
+         "kind": "removeEffect",
+         "match": {
+          "name": "仇敌誓言"
+         },
+         "from": "self"
+        },
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "template": "仇敌誓言",
+         "state": {
+          "target": "target"
+         }
+        }
+       ]
       }
      ]
     }
@@ -9310,11 +9726,11 @@
   "XPHB:圣武士:奉献灵光:7": {
    "name": "奉献灵光",
    "automation": "partial",
-   "text": "守护灵光内的盟友免疫魅惑；陷入魅惑的盟友进入灵光时，该状态在灵光内暂时无效。你自己的魅惑免疫已在静态层，因此光环不含自身。与守护灵光一样，失能时光环无效。灵光半径固定为 10 尺，18 级灵光增效的 30 尺未在本条处理，见「灵光增效」，需人手动。",
+   "text": "守护灵光内的盟友免疫魅惑（半径随圣武士等级：18 级灵光增效起 30 尺，已自动）。你自己的魅惑免疫在静态层。陷入魅惑的盟友进入灵光时该状态暂时无效：引擎的灵光不能压制已有状态，请人工处理。",
    "auras": [
     {
      "id": "devotion",
-     "radius": 10,
+     "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
      "affects": "allies",
      "includeSelf": false,
      "requires": "!self.has('失能')",
@@ -9677,8 +10093,8 @@
   },
   "XPHB:圣武士:鼓舞斩:3": {
    "name": "鼓舞斩",
-   "automation": "partial",
-   "text": "当你施展至圣斩后，可以立即消耗一次引导神力次数，为 30 尺内由你选择的生物或你自身分配 2d8 + 圣武士等级的临时生命值。引擎会提示输入掷骰点数，并可逐个选择生物分配临时生命值。",
+   "automation": "full",
+   "text": "当你施展至圣斩后，可以立即消耗一次引导神力次数，使 30 尺内由你选择的生物或你自身共获得 2d8 + 圣武士等级的临时生命值，可随意分配。已自动：施展至圣斩后问你用不用，自动掷 2d8，再逐个选择生物分配。",
    "triggers": [
     {
      "id": "inspire",
@@ -9694,16 +10110,9 @@
      ],
      "do": [
       {
-       "kind": "number",
-       "prompt": "请掷 2d8 加上圣武士等级，输入获得的总临时生命值：",
-       "var": "total",
-       "min": 3,
-       "max": "16 + self.levelOf('圣武士')"
-      },
-      {
        "kind": "allocate",
-       "prompt": "鼓舞斩：分配临时生命值",
-       "total": "vars.total",
+       "prompt": "鼓舞斩：分配临时生命值（共 2d8 + 圣武士等级）",
+       "total": "2d8 + self.levelOf('圣武士')",
        "from": "all",
        "within": {
         "ft": "30"
@@ -9753,7 +10162,7 @@
   "XPHB:圣武士:辉煌防御:15": {
    "name": "辉煌防御",
    "automation": "partial",
-   "text": "你或 10 尺内你可见的生物被攻击命中时，用反应给被命中者加 AC（你的魅力调整值，至少 +1）：这一半自动 —— 引擎在命中窗口里先把 AC 抬上去，再重新判一次，可能因此改为失手，加成在这次攻击结算完就没了（失手或受到伤害都结束它）。剩下的「若这次攻击因此失手、且攻击者在你的武器触及内，可以用武器对其攻击一次」引擎串不起来：AC 抬高后要等重新判定才知道失手，那个时点没有能改结算的窗口；而且没法把这次反击挂回你身上（效应结束时执行的效果算在效应承受者头上）。所以失手后请手动发起那一次武器攻击（它算这个反应的一部分，不再付反应）。",
+   "text": "你或 10 尺内你可见的生物被攻击命中时，用反应给被命中者加 AC（你的魅力调整值，至少 +1），引擎会按新 AC 重新判定，可能因此改为失手。若这次攻击失手，你的触发器会问你「攻击者在你的武器触及内吗」，答是就从你手上拿着的近战武器里选一件攻击它（算这个反应的一部分，不再付反应）；触及范围需你自己确认（引擎会问一句）。加成在这次攻击结算完就没了。",
    "actions": [
     {
      "id": "use",
@@ -9775,10 +10184,47 @@
        "kind": "applyEffect",
        "to": "target",
        "template": "辉煌防御"
+      }
+     ]
+    }
+   ],
+   "triggers": [
+    {
+     "id": "counter",
+     "label": "辉煌防御：失手后反击",
+     "on": "attackMissed",
+     "role": "any",
+     "window": "after",
+     "when": "target.hasEffect('辉煌防御')",
+     "do": [
+      {
+       "kind": "removeEffect",
+       "from": "target",
+       "match": {
+        "name": "辉煌防御"
+       }
       },
       {
-       "kind": "note",
-       "text": "辉煌防御：若这次攻击因此失手，且攻击者在你的武器触及范围内，你可以用武器对其进行一次攻击（视为本反应的一部分，请手动发起）"
+       "kind": "if",
+       "when": "ask('辉煌防御：攻击者在你的武器触及范围内吗？是的话可以用武器对它攻击一次（算反应的一部分）')",
+       "then": [
+        {
+         "kind": "choose",
+         "prompt": "辉煌防御：用哪件武器攻击？",
+         "var": "weapon",
+         "pool": {
+          "from": "attacks",
+          "melee": true,
+          "held": true
+         }
+        },
+        {
+         "kind": "castFrom",
+         "fromVar": "weapon",
+         "to": "attacker",
+         "cost": []
+        }
+       ]
       }
      ]
     }
@@ -9795,9 +10241,6 @@
      "duration": {
       "rounds": 1,
       "endsOn": [
-       {
-        "event": "attackMissed"
-       },
        {
         "event": "damageTaken"
        }
@@ -9983,8 +10426,8 @@
   },
   "XPHB:圣武士:弃绝众敌:9": {
    "name": "弃绝众敌",
-   "automation": "partial",
-   "text": "以魔法动作消耗一次引导神力，对 60 尺内至多 max(1, 魅力调整值) 个可见生物进行感知豁免（DC 为法术豁免 DC），失败则陷入恐慌 1 分钟或直到受到任何伤害。陷入恐慌的目标每回合只能移动、执行一个动作或一个附赠动作三选一，这一限制需人手动处理。",
+   "automation": "full",
+   "text": "以魔法动作消耗一次引导神力，对 60 尺内至多魅力调整值（至少 1）个可见生物做感知豁免（DC 为法术豁免 DC），失败则恐慌 1 分钟或直到受到伤害；恐慌期间每回合只能移动、动作、附赠动作三选一。",
    "actions": [
     {
      "id": "use",
@@ -10013,14 +10456,28 @@
         {
          "kind": "applyEffect",
          "to": "target",
-         "template": "XPHB:condition:恐慌",
-         "duration": {
-          "minutes": 1,
-          "endsOn": [
-           {
-            "event": "damageTaken"
-           }
-          ]
+         "name": "弃绝众敌",
+         "inline": {
+          "name": "弃绝众敌",
+          "text": "恐慌：每回合只能移动、动作、附赠动作三选一；受到伤害时结束。",
+          "implies": [
+           "XPHB:condition:恐慌"
+          ],
+          "flags": {
+           "onlyOne": [
+            "action",
+            "bonus",
+            "move"
+           ]
+          },
+          "duration": {
+           "minutes": 1,
+           "endsOn": [
+            {
+             "event": "damageTaken"
+            }
+           ]
+          }
          }
         }
        ]
@@ -10662,12 +11119,12 @@
   },
   "XPHB:圣武士:迅捷灵光:7": {
    "name": "迅捷灵光",
-   "automation": "partial",
-   "text": "自身速度 +10 尺已在静态层。守护灵光（10 尺，跟着你走）内的盟友在自己回合开始时获得 +10 尺速度，直到其下个回合结束 —— 这条用 aura 自动结算（灵光授予的触发器引擎不自动查半径，这里补了距离条件：没有地图时会问你一次）。盟友在自己回合里「第一次走进」灵光的那一次（进入时机）引擎处理不了：这是被动灵光，没有施放动作可以在地图上放下固定区域（zone 需要施放时选的格子），请人工给该盟友加 +10 尺速度直到其下个回合结束。",
+   "automation": "full",
+   "text": "自身速度 +10 尺在静态层。守护灵光内的盟友在自己回合开始时、或回合内第一次走进灵光时，速度 +10 尺直到其下个回合结束（灵光半径随等级 10 / 30 尺）。",
    "auras": [
     {
      "id": "alacrity",
-     "radius": 10,
+     "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
      "affects": "allies",
      "includeSelf": false,
      "requires": "!self.has('失能')",
@@ -10679,7 +11136,22 @@
         "label": "迅捷灵光：速度",
         "on": "turnStarted",
         "role": "actor",
-        "when": "dist(source, self) <= 10",
+        "when": "dist(source, self) <= cond(source.levelOf('圣武士') >= 18, 30, 10)",
+        "do": [
+         {
+          "kind": "applyEffect",
+          "to": "self",
+          "template": "迅捷灵光"
+         }
+        ]
+       },
+       {
+        "id": "alacrity-enter",
+        "label": "迅捷灵光：回合内进入灵光",
+        "on": "moved",
+        "role": "actor",
+        "window": "after",
+        "when": "turn.isMine && !self.hasEffect('迅捷灵光') && dist(source, self) <= cond(source.levelOf('圣武士') >= 18, 30, 10)",
         "do": [
          {
           "kind": "applyEffect",
@@ -10719,11 +11191,11 @@
   "XPHB:圣武士:勇气灵光:10": {
    "name": "勇气灵光",
    "automation": "partial",
-   "text": "守护灵光内的你与盟友免疫恐慌。灵光跟着你走（以你为中心、失能时失效），所以用 aura 而不是钉在地图上的固定区域：区域实体没法跟着人走，被动灵光也没有施放动作可以在地图上放区域。注意：引擎目前只把灵光授予的「检定修正」和「回合触发」发给范围内的生物，灵光授予的 conditionImmune（免疫恐慌）不会自动生效，请在施加恐慌前人工确认目标在不在灵光里。「陷入恐慌的盟友进入灵光时该状态暂时无效」引擎没有暂时压制状态的机制，同样请人工。灵光半径写死 10 尺；18 级「灵光增效」把它扩大到 30 尺的部分见那条特性，需人工。",
+   "text": "守护灵光内的你与盟友免疫恐慌（灵光半径随圣武士等级：18 级起 30 尺，已自动；灵光授予的免疫会生效）。陷入恐慌的盟友进入灵光时该状态暂时无效：灵光不能压制已有状态，请人工处理。",
    "auras": [
     {
      "id": "courage",
-     "radius": 10,
+     "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
      "affects": "allies",
      "includeSelf": true,
      "requires": "!self.has('失能')",
@@ -11152,7 +11624,7 @@
   "XPHB:术士:混沌之潮:3": {
    "name": "混沌之潮",
    "automation": "partial",
-   "text": "掷 d20 之前使用：下一次 D20 检定（攻击、属性检定或豁免）具有优势，直到你下一次掷 d20。使用法术位施展一道术士法术会自动恢复使用权，并提示在狂野魔法浪涌表上掷骰（浪涌效果由人工处理）。",
+   "text": "掷 d20 之前使用：下一次 D20 检定具有优势。使用法术位施展术士法术后恢复使用权，并自动在狂野魔法浪涌表上掷骰（部分行需人工处理）。",
    "actions": [
     {
      "id": "use",
@@ -11175,7 +11647,7 @@
    "triggers": [
     {
      "id": "restore",
-     "label": "混沌之潮：施法恢复（需狂野魔法浪涌掷骰）",
+     "label": "混沌之潮：施法恢复并掷浪涌表",
      "on": "spellCast",
      "role": "actor",
      "when": "self.resource('tides-of-chaos') == 0 && action.kind == 'spell' && action.spell.slot > 0 && includes(action.spell.lists, '术士')",
@@ -11186,8 +11658,9 @@
        "delta": 1
       },
       {
-       "kind": "note",
-       "text": "混沌之潮：已恢复使用权，请在狂野魔法浪涌表上掷骰（人工）"
+       "kind": "castFrom",
+       "from": "XPHB:术士:狂野魔法浪涌:3#surge",
+       "to": "self"
       }
      ]
     }
@@ -11223,7 +11696,718 @@
   "XPHB:术士:狂野魔法浪涌:3": {
    "name": "狂野魔法浪涌",
    "automation": "partial",
-   "text": "一回合一次，消耗法术位施展一道术士法术后可以立刻骰一次 1d20；骰出 20 则在狂野魔法浪涌表上掷骰（1d100）确定随机魔法效应。引擎自动识别消耗法术位的术士法术并掷 1d20 判定；浪涌表上的随机效应由人工查表处理。",
+   "text": "一回合一次，消耗法术位施展术士法术后可骰 1d20，骰出 20 则在狂野魔法浪涌表（1d100）上掷骰。已自动：掷骰与能自动结算的效果；位面传送、变形、随机生物等无法自动结算的行用日志提示，请手动处理。浪涌若是法术，不受超魔法影响。",
+   "actions": [
+    {
+     "id": "surge",
+     "name": "狂野魔法浪涌：掷浪涌表",
+     "activation": "free",
+     "root": [
+      {
+       "kind": "table",
+       "dice": "1d100",
+       "label": "狂野魔法浪涌",
+       "rows": [
+        {
+         "min": 1,
+         "max": 4,
+         "text": "下 1 分钟内每个自己回合开始时重骰本表（跳过本结果）",
+         "do": [
+          {
+           "kind": "note",
+           "text": "狂野魔法浪涌：下 1 分钟内，你每次回合开始时重骰本表，并跳过本结果（手动）"
+          }
+         ]
+        },
+        {
+         "min": 5,
+         "max": 8,
+         "text": "友善生物出现 1 分钟",
+         "do": [
+          {
+           "kind": "table",
+           "dice": "1d4",
+           "label": "友善生物",
+           "rows": [
+            {
+             "min": 1,
+             "text": "二元魔冢"
+            },
+            {
+             "min": 2,
+             "text": "呋噜"
+            },
+            {
+             "min": 3,
+             "text": "单元魔冢"
+            },
+            {
+             "min": 4,
+             "text": "独角兽"
+            }
+           ]
+          },
+          {
+           "kind": "note",
+           "text": "狂野魔法浪涌：该生物出现在 60 尺内随机空位，由 DM 控制，1 分钟后消失（手动）"
+          }
+         ]
+        },
+        {
+         "min": 9,
+         "max": 12,
+         "text": "1 分钟内每个自己回合开始时恢复 5 生命值",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "狂野浪涌：回春",
+           "inline": {
+            "name": "狂野浪涌：回春",
+            "duration": {
+             "minutes": 1
+            },
+            "triggers": [
+             {
+              "id": "regen",
+              "label": "狂野浪涌：回春",
+              "on": "turnStarted",
+              "role": "actor",
+              "do": [
+               {
+                "kind": "heal",
+                "to": "self",
+                "amount": 5
+               }
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "min": 13,
+         "max": 16,
+         "text": "下 1 分钟内施展第一个需要豁免的法术时，目标豁免劣势",
+         "do": [
+          {
+           "kind": "note",
+           "text": "狂野魔法浪涌：下 1 分钟内你施展的第一个需要豁免的法术，其目标的豁免具有劣势（手动）"
+          }
+         ]
+        },
+        {
+         "min": 17,
+         "max": 20,
+         "text": "获得一个持续 1 分钟的效应",
+         "do": [
+          {
+           "kind": "table",
+           "dice": "1d8",
+           "label": "浪涌小效应",
+           "rows": [
+            {
+             "min": 1,
+             "text": "空灵音乐环绕"
+            },
+            {
+             "min": 2,
+             "text": "体型增大一级"
+            },
+            {
+             "min": 3,
+             "text": "脸上长出羽毛络腮胡"
+            },
+            {
+             "min": 4,
+             "text": "说话必须大声喊叫"
+            },
+            {
+             "min": 5,
+             "text": "10 尺内飞舞虚幻蝴蝶"
+            },
+            {
+             "min": 6,
+             "text": "第三只眼：感知（察觉）检定优势",
+             "do": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "name": "狂野浪涌：第三只眼",
+               "inline": {
+                "name": "狂野浪涌：第三只眼",
+                "duration": {
+                 "minutes": 1
+                },
+                "rollMods": [
+                 {
+                  "on": {
+                   "kind": "check",
+                   "skill": "察觉"
+                  },
+                  "who": "bearer",
+                  "op": "adv",
+                  "label": "狂野浪涌：第三只眼"
+                 }
+                ]
+               }
+              }
+             ]
+            },
+            {
+             "min": 7,
+             "text": "说话吐粉色泡泡"
+            },
+            {
+             "min": 8,
+             "text": "皮肤透出蓝色，持续 24 小时（移除诅咒可结束）"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "min": 21,
+         "max": 24,
+         "text": "1 分钟内动作法术变为附赠动作",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "狂野浪涌：迅捷",
+           "inline": {
+            "name": "狂野浪涌：迅捷",
+            "duration": {
+             "minutes": 1
+            },
+            "actionMods": [
+             {
+              "on": {
+               "tag": "spell",
+               "activation": "action"
+              },
+              "activation": "bonus"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "min": 25,
+         "max": 28,
+         "text": "被传送到星光位面，到下回合结束",
+         "do": [
+          {
+           "kind": "note",
+           "text": "狂野魔法浪涌：你被传送到星光位面，直到你的下一回合结束，之后回到原来的空间（手动）"
+          }
+         ]
+        },
+        {
+         "min": 29,
+         "max": 32,
+         "text": "下一道造成伤害的法术伤害骰取最大值",
+         "do": [
+          {
+           "kind": "note",
+           "text": "狂野魔法浪涌：下 1 分钟内你施展的下一道造成伤害的法术，伤害不掷骰而取所有伤害骰的最大值（手动）"
+          }
+         ]
+        },
+        {
+         "min": 33,
+         "max": 36,
+         "text": "1 分钟内具有所有伤害类型的抗性",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "狂野浪涌：全抗性",
+           "inline": {
+            "name": "狂野浪涌：全抗性",
+            "duration": {
+             "minutes": 1
+            },
+            "statics": [
+             {
+              "kind": "resistAll"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "min": 37,
+         "max": 40,
+         "text": "变成盆栽到下个回合开始",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "狂野浪涌：盆栽",
+           "inline": {
+            "name": "狂野浪涌：盆栽",
+            "duration": {
+             "until": {
+              "at": "turnStart",
+              "of": "bearer",
+              "nth": 1
+             }
+            },
+            "implies": [
+             "XPHB:condition:失能"
+            ],
+            "statics": [
+             {
+              "kind": "vuln",
+              "values": [
+               "钝击",
+               "穿刺",
+               "挥砍",
+               "火焰",
+               "寒冷",
+               "闪电",
+               "雷鸣",
+               "强酸",
+               "毒素",
+               "黯蚀",
+               "光耀",
+               "心灵",
+               "力场"
+              ]
+             }
+            ],
+            "text": "失能，所有伤害类型易伤；生命值降到 0 则恢复原形（手动）"
+           }
+          }
+         ]
+        },
+        {
+         "min": 41,
+         "max": 44,
+         "text": "1 分钟内每回合附赠动作传送至多 20 尺",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "狂野浪涌：闪现",
+           "inline": {
+            "name": "狂野浪涌：闪现",
+            "duration": {
+             "minutes": 1
+            },
+            "grants": [
+             "teleport"
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "min": 45,
+         "max": 48,
+         "text": "你和至多 3 名生物隐形 1 分钟",
+         "do": [
+          {
+           "kind": "chooseTargets",
+           "prompt": "狂野浪涌：另外至多 3 名 30 尺内你选择的生物也获得隐形",
+           "from": "all",
+           "within": {
+            "ft": "30"
+           },
+           "exclude": [
+            "self"
+           ],
+           "count": "3",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "target",
+             "name": "狂野浪涌：隐形",
+             "inline": {
+              "name": "狂野浪涌：隐形",
+              "implies": [
+               "XPHB:condition:隐形"
+              ],
+              "duration": {
+               "minutes": 1,
+               "endsOn": [
+                {
+                 "event": "d20Rolled",
+                 "when": "event.roller == self.id && event.kind == 'attack'"
+                },
+                {
+                 "event": "spellCast",
+                 "when": "event.actor == self.id"
+                },
+                {
+                 "event": "damageApplied",
+                 "when": "event.source == self.id"
+                }
+               ]
+              }
+             }
+            }
+           ]
+          },
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "狂野浪涌：隐形",
+           "inline": {
+            "name": "狂野浪涌：隐形",
+            "implies": [
+             "XPHB:condition:隐形"
+            ],
+            "duration": {
+             "minutes": 1,
+             "endsOn": [
+              {
+               "event": "d20Rolled",
+               "when": "event.roller == self.id && event.kind == 'attack'"
+              },
+              {
+               "event": "spellCast",
+               "when": "event.actor == self.id"
+              },
+              {
+               "event": "damageApplied",
+               "when": "event.source == self.id"
+              }
+             ]
+            }
+           }
+          }
+         ]
+        },
+        {
+         "min": 49,
+         "max": 52,
+         "text": "1 分钟内灵体盾牌 AC +2，免疫魔法飞弹",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "狂野浪涌：灵体盾牌",
+           "inline": {
+            "name": "狂野浪涌：灵体盾牌",
+            "duration": {
+             "minutes": 1
+            },
+            "statics": [
+             {
+              "kind": "ac",
+              "bonus": 2
+             }
+            ],
+            "text": "同时免疫魔法飞弹（手动）"
+           }
+          }
+         ]
+        },
+        {
+         "min": 53,
+         "max": 56,
+         "text": "本回合额外一个动作",
+         "do": [
+          {
+           "kind": "economy",
+           "action": 1
+          }
+         ]
+        },
+        {
+         "min": 57,
+         "max": 60,
+         "text": "施展一道随机法术（不用专注，持续到最长时间）",
+         "do": [
+          {
+           "kind": "table",
+           "dice": "1d10",
+           "label": "随机法术",
+           "rows": [
+            {
+             "min": 1,
+             "text": "困惑术"
+            },
+            {
+             "min": 2,
+             "text": "火球术"
+            },
+            {
+             "min": 3,
+             "text": "云雾术"
+            },
+            {
+             "min": 4,
+             "text": "飞行术（60 尺内随机生物）"
+            },
+            {
+             "min": 5,
+             "text": "油腻术"
+            },
+            {
+             "min": 6,
+             "text": "浮空术（自己）"
+            },
+            {
+             "min": 7,
+             "text": "魔法飞弹（5 环）"
+            },
+            {
+             "min": 8,
+             "text": "镜影术"
+            },
+            {
+             "min": 9,
+             "text": "变形术（自己，失败变山羊）"
+            },
+            {
+             "min": 10,
+             "text": "识破隐形"
+            }
+           ]
+          },
+          {
+           "kind": "note",
+           "text": "狂野魔法浪涌：请手动施展上面掷出的法术（免法术位，无需专注）"
+          }
+         ]
+        },
+        {
+         "min": 61,
+         "max": 64,
+         "text": "1 分钟内触碰的非魔法可燃物起火",
+         "do": [
+          {
+           "kind": "note",
+           "text": "狂野魔法浪涌：下 1 分钟内你触碰的任何未被着装或携带的非魔法可燃物件都会燃起火焰，受到 1d4 火焰伤害（手动）"
+          }
+         ]
+        },
+        {
+         "min": 65,
+         "max": 68,
+         "text": "1 小时内死亡则立刻复活",
+         "do": [
+          {
+           "kind": "note",
+           "text": "狂野魔法浪涌：下 1 小时内你若死亡，立刻如同被转生术复活（手动）"
+          }
+         ]
+        },
+        {
+         "min": 69,
+         "max": 72,
+         "text": "恐慌到下一回合结束",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "XPHB:condition:恐慌",
+           "duration": {
+            "until": {
+             "at": "turnEnd",
+             "of": "bearer",
+             "nth": 1
+            }
+           }
+          }
+         ]
+        },
+        {
+         "min": 73,
+         "max": 76,
+         "text": "传送至多 60 尺",
+         "do": [
+          {
+           "kind": "move",
+           "mode": "teleport",
+           "ft": "60",
+           "to": "self"
+          }
+         ]
+        },
+        {
+         "min": 77,
+         "max": 80,
+         "text": "60 尺内随机生物中毒 1d4 小时",
+         "do": [
+          {
+           "kind": "note",
+           "text": "狂野魔法浪涌：60 尺内一名随机生物中毒，持续 1d4 小时（手动）"
+          }
+         ]
+        },
+        {
+         "min": 81,
+         "max": 84,
+         "text": "1 分钟内发出 30 尺明亮光照，5 尺内结束回合的生物目盲",
+         "do": [
+          {
+           "kind": "note",
+           "text": "狂野魔法浪涌：下 1 分钟内你发出半径 30 尺的明亮光照；在你 5 尺内结束回合的生物目盲到其下个回合结束（手动）"
+          }
+         ]
+        },
+        {
+         "min": 85,
+         "max": 88,
+         "text": "至多三名 30 尺内生物受 1d10 黯蚀，你回血",
+         "do": [
+          {
+           "kind": "chooseTargets",
+           "prompt": "狂野浪涌：至多 3 名 30 尺内可见的生物受到 1d10 黯蚀伤害",
+           "from": "all",
+           "within": {
+            "ft": "30"
+           },
+           "exclude": [
+            "self"
+           ],
+           "count": "3",
+           "do": [
+            {
+             "kind": "damage",
+             "dice": "1d10",
+             "type": "黯蚀"
+            }
+           ]
+          },
+          {
+           "kind": "heal",
+           "to": "self",
+           "amount": "action.damageTotal"
+          }
+         ]
+        },
+        {
+         "min": 89,
+         "max": 92,
+         "text": "至多三名 30 尺内生物受 4d10 闪电",
+         "do": [
+          {
+           "kind": "chooseTargets",
+           "prompt": "狂野魔法浪涌：至多 3 名 30 尺内可见的生物受到 4d10 闪电伤害",
+           "from": "all",
+           "within": {
+            "ft": "30"
+           },
+           "exclude": [
+            "self"
+           ],
+           "count": "3",
+           "do": [
+            {
+             "kind": "damage",
+             "dice": "4d10",
+             "type": "闪电"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "min": 93,
+         "max": 96,
+         "text": "1 分钟内你和 30 尺内所有生物对穿刺易伤",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "狂野浪涌：穿刺易伤",
+           "inline": {
+            "name": "狂野浪涌：穿刺易伤",
+            "duration": {
+             "minutes": 1
+            },
+            "statics": [
+             {
+              "kind": "vuln",
+              "values": [
+               "穿刺"
+              ]
+             }
+            ],
+            "text": "30 尺内其他生物也易伤穿刺（手动）"
+           }
+          }
+         ]
+        },
+        {
+         "min": 97,
+         "max": 100,
+         "text": "投 1d6 得到恢复类效应",
+         "do": [
+          {
+           "kind": "table",
+           "dice": "1d6",
+           "label": "浪涌恢复",
+           "rows": [
+            {
+             "min": 1,
+             "text": "你恢复 2d10 生命值",
+             "do": [
+              {
+               "kind": "heal",
+               "to": "self",
+               "amount": "2d10"
+              }
+             ]
+            },
+            {
+             "min": 2,
+             "text": "300 尺内一名盟友恢复 2d10 生命值（手动）"
+            },
+            {
+             "min": 3,
+             "text": "你恢复一个已消耗的最低环阶法术位（手动）"
+            },
+            {
+             "min": 4,
+             "text": "300 尺内一名盟友恢复一个最低环阶法术位（手动）"
+            },
+            {
+             "min": 5,
+             "text": "重获所有已消耗的术法点",
+             "do": [
+              {
+               "kind": "resource",
+               "id": "sorcery_points",
+               "delta": "99"
+              }
+             ]
+            },
+            {
+             "min": 6,
+             "text": "17-20 一行的所有效应同时作用（手动）"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "teleport",
+     "name": "狂野浪涌：闪现 20 尺",
+     "activation": "bonus",
+     "requires": "self.hasEffect('狂野浪涌：闪现')",
+     "root": [
+      {
+       "kind": "move",
+       "mode": "teleport",
+       "ft": "20",
+       "to": "self"
+      }
+     ]
+    }
+   ],
    "triggers": [
     {
      "id": "surge",
@@ -11236,18 +12420,25 @@
      "when": "action.kind == 'spell' && action.spell.slot > 0 && includes(action.spell.lists, '术士')",
      "do": [
       {
-       "kind": "if",
-       "when": "1d20 == 20",
-       "then": [
+       "kind": "table",
+       "dice": "1d20",
+       "label": "狂野魔法浪涌：骰 1d20（20 触发）",
+       "rows": [
         {
-         "kind": "note",
-         "text": "狂野魔法浪涌：骰出 20！在狂野魔法浪涌表上掷 1d100 确定随机魔法效应（若是法术，不受超魔法影响），手动处理"
-        }
-       ],
-       "else": [
+         "min": 1,
+         "max": 19,
+         "text": "没有骰出 20，无事发生"
+        },
         {
-         "kind": "note",
-         "text": "狂野魔法浪涌：没有骰出 20，无事发生"
+         "min": 20,
+         "text": "骰出 20：在狂野魔法浪涌表上掷骰",
+         "do": [
+          {
+           "kind": "castFrom",
+           "from": "XPHB:术士:狂野魔法浪涌:3#surge",
+           "to": "self"
+          }
+         ]
         }
        ]
       }
@@ -11261,8 +12452,31 @@
   },
   "XPHB:术士:灵能术法:6": {
    "name": "灵能术法",
-   "automation": "manual",
-   "text": "施展灵能法术特性中一环或更高环阶的法术时，可以改为消耗等同于法术环数的术法点，而非消耗法术位；以此施法时无视言语与姿势成分，以及没有给出价值、不会消耗的材料成分。各法术的施法动作只认法术位，这部分需要人手动处理。",
+   "automation": "partial",
+   "text": "施展灵能法术特性中一环或更高环阶的法术时，可以改为消耗等同于法术环阶的术法点而不消耗法术位。已自动：施法后选择用术法点时扣术法点并退还法术位（是不是灵能法术请自己确认）。免除言语 / 姿势 / 无价值材料成分引擎不管。",
+   "triggers": [
+    {
+     "id": "psionic",
+     "label": "灵能术法：用术法点代替法术位",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "after",
+     "optional": true,
+     "when": "action.kind == 'spell' && action.spell.slot >= 1 && self.resource('sorcery_points') >= action.spell.slot && ask('这是灵能法术特性里的法术吗？')",
+     "cost": [
+      {
+       "resource": "sorcery_points",
+       "n": "action.spell.slot"
+      }
+     ],
+     "do": [
+      {
+       "kind": "refund",
+       "what": "slot"
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -12187,7 +13401,7 @@
   "XPHB:双持客": {
    "name": "双持客",
    "automation": "partial",
-   "text": "【强化双持】你在自己的回合里执行了攻击动作、并用具有轻型词条的武器发动过一次攻击后，可以在同一回合里用一个附赠动作，再用另一把不具有两手持握（2H）词条的近战武器攻击一次；这次额外攻击的伤害不能加你的属性调整值（除非该调整值为负数）。已自动化：这是一个附赠动作的攻击动作——选目标、掷攻击检定、掷伤害都由引擎做（弹窗里按副手武器选伤害骰与伤害类型），伤害里没有属性调整值。要人处理：①引擎读不到「本回合用过轻型武器攻击」「副手是哪一把」，所以用之前会问一句，副手必须是另一把、单手近战，由你判断；②调整值为负数时请手动补上那点伤害。【快速拔刀】拔出或入鞘武器时可以同时处理两把——纯物件交互，不在战斗结算里，手动即可。",
+   "text": "【强化双持】你在自己的回合里执行了攻击动作、并用具有轻型词条的武器攻击过一次后，可以用一个附赠动作，再用另一把不具有两手持握（2H）词条的近战武器攻击一次；这次额外攻击的伤害不加属性调整值（除非为负数）。已自动化：附赠动作的攻击，要求本回合执行过攻击动作（引擎自己查），选目标、掷攻击检定、掷伤害都由引擎做，伤害里没有属性调整值。要人处理：①「用过的是轻型武器」「副手是另一把单手近战武器」引擎读不到，用之前会问一句；②调整值为负数时请手动补上那点伤害。【快速拔刀】拔出或入鞘时同时处理两把武器，纯物件交互，手动即可。",
    "actions": [
     {
      "id": "offhand",
@@ -12196,7 +13410,7 @@
      "tags": [
       "weapon"
      ],
-     "requires": "turn.isMine && ask('你本回合已经执行过攻击动作，并用具有轻型词条的武器攻击过一次了吗？')",
+     "requires": "turn.isMine && self.usedThisTurn('攻击') && ask('本回合你用具有轻型词条的武器攻击过一次了吗？')",
      "targeting": {
       "type": "creature",
       "count": 1,
@@ -12471,8 +13685,64 @@
   },
   "XPHB:徒手战斗": {
    "name": "徒手战斗",
-   "automation": "manual",
-   "text": "徒手打击命中时可改为造成 1d6（未持握武器与盾牌时为 1d8）+ 力量调整值钝击伤害；回合开始时可对一个被你擒抱的生物造成 1d4 钝击伤害。引擎不支持替换伤害与选择擒抱目标，需人工处理。",
+   "automation": "partial",
+   "text": "徒手打击命中时可改为造成 1d6 + 力量调整值的钝击伤害（没有持握任何武器和盾牌时为 1d8），而非原本的 1 + 力量调整值：写成命中时多加一份「1d6 - 1」（或 1d8 - 1），合起来正好是 1d6 + 力量调整值，重击时骰子照常翻倍。这一半只对没有武艺骰的人生效（武僧有自己的武艺骰，请直接用武艺）。每当你的回合开始时，可以对一个因你受擒的生物造成 1d4 钝击伤害（自动，按受擒状态的施加者认出）。「是否没有持握武器与盾牌」会问你。",
+   "triggers": [
+    {
+     "id": "strike",
+     "label": "徒手战斗：强化徒手打击",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "when": "attack.unarmed && self.levelOf('武僧') == 0",
+     "do": [
+      {
+       "kind": "if",
+       "when": "ask('你这次攻击时没有持握任何武器和盾牌吗？（是：伤害骰为 d8；否：d6）')",
+       "then": [
+        {
+         "kind": "addDamage",
+         "dice": "1d8 - 1",
+         "type": "钝击"
+        }
+       ],
+       "else": [
+        {
+         "kind": "addDamage",
+         "dice": "1d6 - 1",
+         "type": "钝击"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "grappled",
+     "label": "徒手战斗：回合开始对受擒的生物造成 1d4",
+     "on": "turnStarted",
+     "role": "actor",
+     "optional": true,
+     "when": "turn.isMine",
+     "do": [
+      {
+       "kind": "chooseTargets",
+       "prompt": "徒手战斗：对哪个被你擒抱的生物造成 1d4 钝击伤害？",
+       "from": "enemies",
+       "count": "1",
+       "min": "0",
+       "filter": "target.has('受擒') && target.effect('XPHB:condition:受擒').source == self.id",
+       "do": [
+        {
+         "kind": "damage",
+         "dice": "1d4",
+         "type": "钝击"
+        }
+       ]
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -12603,9 +13873,26 @@
   },
   "XPHB:无敌攻势之恩惠": {
    "name": "无敌攻势之恩惠",
-   "automation": "partial",
-   "text": "无阻打击（攻击检定掷出天然 20 时，额外造成等于所选属性值的伤害，类型与攻击相同且无视抗性）已自动化。摧坚破甲（造成的钝击、挥砍、穿刺伤害始终无视抗性）对常规攻击的被动无视抗性引擎尚不支持全局修正，需人工处理。",
+   "automation": "full",
+   "text": "摧坚破甲：掷先攻时（以及每个你的回合开始时，没有的话）自动给自己挂上一个常驻效应，你造成的钝击、挥砍、穿刺伤害无视目标的抗性。无阻打击：攻击检定的 d20 掷出 20 时，可以额外造成等于你以此专长提升的那项属性的属性值的伤害（会问你是哪项），类型与这次攻击相同。",
    "triggers": [
+    {
+     "id": "sunder",
+     "label": "无敌攻势之恩惠：摧坚破甲（无视钝击 / 挥砍 / 穿刺抗性）",
+     "on": [
+      "initiativeRolled",
+      "turnStarted"
+     ],
+     "role": "actor",
+     "when": "!self.hasEffect('无敌攻势之恩惠：摧坚破甲')",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "template": "无敌攻势之恩惠：摧坚破甲"
+      }
+     ]
+    },
     {
      "id": "unstoppable-crit",
      "label": "无敌攻势之恩惠：无阻打击",
@@ -12617,7 +13904,7 @@
      "do": [
       {
        "kind": "choose",
-       "prompt": "无阻打击：额外伤害取哪项属性的属性值？",
+       "prompt": "无阻打击：额外伤害取哪项属性的属性值？（你以此专长提升的那项）",
        "options": [
         {
          "label": "力量",
@@ -12625,8 +13912,7 @@
           {
            "kind": "addDamage",
            "dice": "score.str",
-           "type": "attack.damageType",
-           "ignoreResist": true
+           "type": "attack.damageType"
           }
          ]
         },
@@ -12636,8 +13922,47 @@
           {
            "kind": "addDamage",
            "dice": "score.dex",
-           "type": "attack.damageType",
-           "ignoreResist": true
+           "type": "attack.damageType"
+          }
+         ]
+        },
+        {
+         "label": "体质",
+         "do": [
+          {
+           "kind": "addDamage",
+           "dice": "score.con",
+           "type": "attack.damageType"
+          }
+         ]
+        },
+        {
+         "label": "智力",
+         "do": [
+          {
+           "kind": "addDamage",
+           "dice": "score.int",
+           "type": "attack.damageType"
+          }
+         ]
+        },
+        {
+         "label": "感知",
+         "do": [
+          {
+           "kind": "addDamage",
+           "dice": "score.wis",
+           "type": "attack.damageType"
+          }
+         ]
+        },
+        {
+         "label": "魅力",
+         "do": [
+          {
+           "kind": "addDamage",
+           "dice": "score.cha",
+           "type": "attack.damageType"
           }
          ]
         }
@@ -12646,6 +13971,22 @@
      ]
     }
    ],
+   "effects": {
+    "无敌攻势之恩惠：摧坚破甲": {
+     "name": "无敌攻势之恩惠：摧坚破甲",
+     "text": "你造成的钝击、挥砍与穿刺伤害始终无视抗性。",
+     "duration": {
+      "manual": true
+     },
+     "flags": {
+      "ignores": [
+       "resistance:钝击",
+       "resistance:挥砍",
+       "resistance:穿刺"
+      ]
+     }
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -12730,8 +14071,8 @@
   },
   "XPHB:武僧:拨挡攻击:3": {
    "name": "拨挡攻击",
-   "automation": "partial",
-   "text": "当你被一次伤害中包含钝击、穿刺或挥砍伤害的攻击检定命中时，你可以用反应把这次攻击对你造成的伤害减少 1d10 + 你的敏捷调整值 + 你的武僧等级。已自动化：反应减伤（只减钝击 / 穿刺 / 挥砍那部分；混了火焰之类的攻击，别的类型不减 —— 原文是减「总值」，这点请按 DM 判断要不要手动补）；减伤结算完会问你「伤害被减到 0 了吗」，答是且还有功力时提示你去用「拨挡攻击：重新定向」。要人处理的：①引擎拿不到「这次伤害来自哪个攻击」，只按「不是豁免带来的伤害 + 伤害类型」判断，所以坠落、陷阱那种非攻击的钝击伤害也会问你要不要用 —— 那不是攻击，答否即可；②重新定向要另选一个生物（近战 5 尺内 / 远程 60 尺内、不在掩护后、你可见），引擎在反应的结算里没法让你另选目标，所以另做了免费动作「拨挡攻击：重新定向」：它花 1 点功力、问一次原攻击的伤害类型，让目标做敏捷豁免（DC 8 + 敏捷调整值 + 熟练加值），失败受 2 个武艺骰 + 敏捷调整值的同类型伤害。用法：反应把伤害减到 0 之后点它。掩护与视线引擎不管，由你在选目标时判断；失能 / 没有反应时引擎会自己拦。",
+   "automation": "full",
+   "text": "当你被一次伤害中包含钝击、穿刺或挥砍伤害的攻击检定命中时，你可以用反应把这次攻击对你造成的伤害减少 1d10 + 你的敏捷调整值 + 你的武僧等级。已自动化：只对攻击造成的钝击 / 穿刺 / 挥砍伤害弹出（豁免法术、坠落、陷阱不会问）；减伤后若伤害被减到 0 且你还有功力，会问你是否花 1 点功力重新定向：近战选 5 尺内、远程选 60 尺内的一个生物（掩护与视线由你判断），它做敏捷豁免（DC 8 + 感知调整值 + 熟练加值），失败受 2 个武艺骰 + 你的敏捷调整值、与原攻击同类型的伤害。",
    "triggers": [
     {
      "id": "deflect",
@@ -12745,125 +14086,55 @@
        "economy": "reaction"
       }
      ],
-     "when": "damage.save == '' && (damage.type == '钝击' || damage.type == '穿刺' || damage.type == '挥砍')",
+     "when": "damage.isAttack && (damage.type == '钝击' || damage.type == '穿刺' || damage.type == '挥砍')",
      "modify": [
       {
        "op": "reduceDamage",
-       "value": "1d10 + self.mod.dex + self.levelOf('武僧')",
-       "types": [
-        "钝击",
-        "穿刺",
-        "挥砍"
-       ]
+       "value": "1d10 + self.mod.dex + self.levelOf('武僧')"
       }
      ],
      "do": [
       {
        "kind": "if",
-       "when": "self.resource('功力') >= 1 && ask('拨挡攻击：这次攻击的伤害被减到 0 了吗？（是的话可以花 1 点功力把部分伤害重新定向）')",
+       "when": "self.resource('功力') >= 1 && (damage.amount <= 0 || ask('拨挡攻击：这次攻击的伤害被减到 0 了吗？（是的话可以花 1 点功力把部分伤害重新定向）'))",
        "then": [
         {
-         "kind": "note",
-         "text": "拨挡攻击：要重新定向就点免费动作「拨挡攻击：重新定向」（它会扣 1 点功力，问一次原攻击的伤害类型，然后让目标做敏捷豁免、失败受 2 个武艺骰 + 敏捷调整值的同类型伤害）。近战攻击：选你周围 5 尺内你可见的一个生物；远程攻击：选 60 尺内一个不位于掩护后的你可见生物。"
-        }
-       ],
-       "else": [
-        {
-         "kind": "note",
-         "text": "拨挡攻击：伤害没有减到 0（或没有功力），本次只减伤，不重新定向。"
-        }
-       ]
-      }
-     ]
-    }
-   ],
-   "actions": [
-    {
-     "id": "redirect",
-     "name": "拨挡攻击：重新定向",
-     "activation": "free",
-     "text": "用反应把一次攻击的伤害减到 0 之后使用：花 1 点功力，让目标敏捷豁免，失败受 2 个武艺骰 + 你敏捷调整值的同类型伤害。",
-     "requires": "self.resource('功力') >= 1 && ask('拨挡攻击：刚刚用反应把一次攻击的伤害减到了 0，现在花 1 点功力重新定向吗？')",
-     "cost": [
-      {
-       "resource": "功力"
-      }
-     ],
-     "targeting": {
-      "type": "creature",
-      "count": 1,
-      "range": 60,
-      "filter": "target.id != self.id && canSee(self, target)"
-     },
-     "root": [
-      {
-       "kind": "choose",
-       "prompt": "拨挡攻击：原来那次攻击的伤害类型是？（近战攻击只能选 5 尺内的生物，远程攻击 60 尺内且不在掩护后）",
-       "var": "dmgtype",
-       "options": [
-        {
-         "label": "钝击",
-         "value": "钝击"
-        },
-        {
-         "label": "穿刺",
-         "value": "穿刺"
-        },
-        {
-         "label": "挥砍",
-         "value": "挥砍"
-        },
-        {
-         "label": "火焰",
-         "value": "火焰"
-        },
-        {
-         "label": "寒冷",
-         "value": "寒冷"
-        },
-        {
-         "label": "闪电",
-         "value": "闪电"
-        },
-        {
-         "label": "雷鸣",
-         "value": "雷鸣"
-        },
-        {
-         "label": "强酸",
-         "value": "强酸"
-        },
-        {
-         "label": "毒素",
-         "value": "毒素"
-        },
-        {
-         "label": "黯蚀",
-         "value": "黯蚀"
-        },
-        {
-         "label": "光耀",
-         "value": "光耀"
-        },
-        {
-         "label": "心灵",
-         "value": "心灵"
-        },
-        {
-         "label": "力场",
-         "value": "力场"
-        }
-       ]
-      },
-      {
-       "kind": "save",
-       "ability": "dex",
-       "dc": "8 + self.mod.wis + pb",
-       "onFail": [
-        {
-         "kind": "damage",
-         "dice": "classTable('武艺') + classTable('武艺') + self.mod.dex",
-         "type": "vars.dmgtype"
+         "kind": "if",
+         "when": "ask('拨挡攻击：花 1 点功力把部分伤害重新定向吗？')",
+         "then": [
+          {
+           "kind": "resource",
+           "id": "功力",
+           "delta": -1
+          },
+          {
+           "kind": "chooseTargets",
+           "prompt": "拨挡攻击：重新定向给谁？（近战 5 尺内；远程 60 尺内且不在掩护后；你要看得见）",
+           "from": "all",
+           "count": "1",
+           "min": "1",
+           "exclude": [
+            "self"
+           ],
+           "within": {
+            "ft": "cond(attack.melee, 5, 60)"
+           },
+           "do": [
+            {
+             "kind": "save",
+             "ability": "dex",
+             "dc": "8 + self.mod.wis + self.pb",
+             "onFail": [
+              {
+               "kind": "damage",
+               "dice": "classTable('武艺') + classTable('武艺') + self.mod.dex",
+               "type": "damage.type"
+              }
+             ]
+            }
+           ]
+          }
+         ]
         }
        ]
       }
@@ -13675,7 +14946,23 @@
   "XPHB:武僧:升阶专注:10": {
    "name": "升阶专注",
    "automation": "partial",
-   "text": "你的疾风连击、坚强防御、疾步如风获得增益。疾风连击的三次徒手打击已由基础条目 XPHB:武僧:疾风连击:2 按等级写入（次数 = 2 + min(1, floor(武僧等级 / 10))），此处不重复。剩下两条引擎没有挂接点（它不知道「你消耗功力使用了坚强防御 / 疾步如风」），需要人工处理：消耗功力使用坚强防御时，自己加上两个武艺骰的临时生命值；消耗功力使用疾步如风时，选一个 5 尺内体型大型或更小的自愿生物随你移动直至你回合结束，并让这次移动不引发借机攻击。",
+   "text": "疾风连击的三次徒手打击已由基础条目 XPHB:武僧:疾风连击:2 按等级写入（次数 = 2 + min(1, floor(武僧等级 / 10))），此处不重复。坚强防御：消耗功力用「坚强防御：回避与撤离」后，自动给自己相当于两个武艺骰的临时生命值。疾步如风：消耗功力时可以带一个 5 尺内大型或更小的自愿生物随你移动、不引发借机攻击——引擎不管同行的移动，请自己在地图上拖棋子。",
+   "triggers": [
+    {
+     "id": "patient",
+     "label": "升阶专注：坚强防御的临时生命值（两个武艺骰）",
+     "on": "actionDone",
+     "role": "actor",
+     "when": "action.name == '坚强防御：回避与撤离'",
+     "do": [
+      {
+       "kind": "tempHp",
+       "to": "self",
+       "amount": "classTable('武艺') + classTable('武艺')"
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -13734,8 +15021,8 @@
   },
   "XPHB:武僧:四象神通:17": {
    "name": "四象神通",
-   "text": "元素同调期间：伤害抗性（强酸/寒冷/火焰/闪电/雷鸣之一，每回合开始可改，自动）；破灭奔行（疾步如风时速度 +20 尺已算入静态；进入生物 5 尺范围时造成武艺骰伤害，每个生物每回合一次，进入距离的判断需人工）；真力注拳（每回合一次，徒手打击命中时额外造成一个武艺骰的同类型伤害，自动）。",
    "automation": "partial",
+   "text": "元素同调期间：伤害抗性（强酸 / 寒冷 / 火焰 / 闪电 / 雷鸣之一，每个你的回合开始时可改，自动）；破灭奔行（用疾步如风的那个回合速度 +20 尺已算入静态；移动结束后会列出这次路上到过 5 尺内的生物，挑要受伤的并选类型，造成武艺骰伤害。「一个生物每回合只受一次」引擎不按生物记，请自己留意；进入 5 尺的判断按路上到过的生物算）；真力注拳（每回合一次，徒手打击命中时额外造成一个武艺骰的伤害，类型与这次徒手打击相同，自动；若同时用元素注拳改了类型，请在日志里自己核对）。",
    "triggers": [
     {
      "id": "elemental-choice",
@@ -13747,163 +15034,57 @@
      "do": [
       {
        "kind": "choose",
-       "prompt": "本回合选择的元素抗性",
+       "prompt": "四象神通：选择这个回合起的元素抗性",
+       "var": "elem",
        "options": [
         {
          "label": "强酸",
-         "do": [
-          {
-           "kind": "applyEffect",
-           "to": "self",
-           "inline": {
-            "name": "四象神通：抗性",
-            "stackKey": "四象神通抗性",
-            "statics": [
-             {
-              "kind": "resist",
-              "values": [
-               "强酸"
-              ]
-             }
-            ],
-            "duration": {
-             "endsOn": [
-              {
-               "event": "effectEnded",
-               "when": "event.name == '元素同调'"
-              }
-             ]
-            }
-           }
-          }
-         ]
+         "value": "强酸"
         },
         {
          "label": "寒冷",
-         "do": [
-          {
-           "kind": "applyEffect",
-           "to": "self",
-           "inline": {
-            "name": "四象神通：抗性",
-            "stackKey": "四象神通抗性",
-            "statics": [
-             {
-              "kind": "resist",
-              "values": [
-               "寒冷"
-              ]
-             }
-            ],
-            "duration": {
-             "endsOn": [
-              {
-               "event": "effectEnded",
-               "when": "event.name == '元素同调'"
-              }
-             ]
-            }
-           }
-          }
-         ]
+         "value": "寒冷"
         },
         {
          "label": "火焰",
-         "do": [
-          {
-           "kind": "applyEffect",
-           "to": "self",
-           "inline": {
-            "name": "四象神通：抗性",
-            "stackKey": "四象神通抗性",
-            "statics": [
-             {
-              "kind": "resist",
-              "values": [
-               "火焰"
-              ]
-             }
-            ],
-            "duration": {
-             "endsOn": [
-              {
-               "event": "effectEnded",
-               "when": "event.name == '元素同调'"
-              }
-             ]
-            }
-           }
-          }
-         ]
+         "value": "火焰"
         },
         {
          "label": "闪电",
-         "do": [
-          {
-           "kind": "applyEffect",
-           "to": "self",
-           "inline": {
-            "name": "四象神通：抗性",
-            "stackKey": "四象神通抗性",
-            "statics": [
-             {
-              "kind": "resist",
-              "values": [
-               "闪电"
-              ]
-             }
-            ],
-            "duration": {
-             "endsOn": [
-              {
-               "event": "effectEnded",
-               "when": "event.name == '元素同调'"
-              }
-             ]
-            }
-           }
-          }
-         ]
+         "value": "闪电"
         },
         {
          "label": "雷鸣",
-         "do": [
+         "value": "雷鸣"
+        }
+       ]
+      },
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "state": {
+        "type": "vars.elem"
+       },
+       "inline": {
+        "name": "四象神通：抗性",
+        "stackKey": "四象神通抗性",
+        "statics": [
+         {
+          "kind": "resist",
+          "values": [
+           "effect.state.type"
+          ]
+         }
+        ],
+        "duration": {
+         "endsOn": [
           {
-           "kind": "applyEffect",
-           "to": "self",
-           "inline": {
-            "name": "四象神通：抗性",
-            "stackKey": "四象神通抗性",
-            "statics": [
-             {
-              "kind": "resist",
-              "values": [
-               "雷鸣"
-              ]
-             }
-            ],
-            "duration": {
-             "endsOn": [
-              {
-               "event": "effectEnded",
-               "when": "event.name == '元素同调'"
-              }
-             ]
-            }
-           }
-          }
-         ]
-        },
-        {
-         "label": "保持不变",
-         "do": [
-          {
-           "kind": "note",
-           "text": "本回合抗性类型不变"
+           "event": "effectEnded",
+           "when": "event.name == '元素同调'"
           }
          ]
         }
-       ]
+       }
       }
      ]
     },
@@ -13921,6 +15102,62 @@
        "kind": "addDamage",
        "dice": "classTable('武艺')",
        "type": "attack.damageType"
+      }
+     ]
+    },
+    {
+     "id": "flowing-dash",
+     "label": "四象神通：破灭奔行（移动经过的生物受武艺骰伤害）",
+     "on": "moved",
+     "role": "actor",
+     "window": "after",
+     "optional": true,
+     "when": "!event.forced && self.hasEffect('元素同调') && self.usedThisTurn('XPHB:武僧:疾步如风:2')",
+     "do": [
+      {
+       "kind": "chooseTargets",
+       "prompt": "破灭奔行：对哪些你进入 5 尺内的生物造成武艺骰伤害？（每个生物每回合一次）",
+       "from": "all",
+       "count": "10",
+       "min": "0",
+       "exclude": [
+        "self"
+       ],
+       "filter": "includes(event.near, target.id)",
+       "do": [
+        {
+         "kind": "choose",
+         "prompt": "破灭奔行：伤害类型",
+         "var": "elem",
+         "options": [
+          {
+           "label": "强酸",
+           "value": "强酸"
+          },
+          {
+           "label": "寒冷",
+           "value": "寒冷"
+          },
+          {
+           "label": "火焰",
+           "value": "火焰"
+          },
+          {
+           "label": "闪电",
+           "value": "闪电"
+          },
+          {
+           "label": "雷鸣",
+           "value": "雷鸣"
+          }
+         ]
+        },
+        {
+         "kind": "damage",
+         "dice": "classTable('武艺')",
+         "type": "vars.elem"
+        }
+       ]
       }
      ]
     }
@@ -14441,7 +15678,7 @@
   "XPHB:武僧:元素同调:3": {
    "name": "元素同调",
    "automation": "partial",
-   "text": "回合开始时可消耗 1 点功力让元素能量浸润己身，持续 10 分钟或直至失能。持续期间徒手打击触及提升 10 尺（需人工判定距离）。元素注拳：徒手打击命中时可通过 retype 节点自由转为强酸/寒冷/火焰/闪电/雷鸣伤害；造成上述元素伤害时自动迫使目标进行力量豁免，失败则选择推离或拉近 10 尺。",
+   "text": "回合开始时可消耗 1 点功力让元素能量浸润己身，持续 10 分钟或直至失能。元素注拳已自动：徒手打击命中时可把伤害类型改成强酸 / 寒冷 / 火焰 / 闪电 / 雷鸣，改成元素伤害时自动让目标做力量豁免（DC 8 + 熟练加值 + 感知调整值），失败则选择把目标推离或拉近 10 尺。要人处理：徒手打击触及 +10 尺，引擎不能改触及，请按规则自己判断距离。",
    "triggers": [
     {
      "id": "infuse",
@@ -14466,7 +15703,7 @@
    ],
    "effects": {
     "元素同调": {
-     "text": "持续 10 分钟或直至失能；徒手打击触及提升 10 尺；徒手命中可转为元素伤害并附加推拉豁免。",
+     "text": "持续 10 分钟或直至失能；徒手打击触及提升 10 尺（人工判断）；徒手命中可转为元素伤害并附加推拉豁免。",
      "tags": [
       "magical"
      ],
@@ -14531,7 +15768,7 @@
           {
            "kind": "save",
            "ability": "str",
-           "dc": "8 + self.pb + max(self.mod.dex, self.mod.wis)",
+           "dc": "8 + self.pb + self.mod.wis",
            "onFail": [
             {
              "kind": "choose",
@@ -14704,8 +15941,26 @@
   },
   "XPHB:凶蛮打手": {
    "name": "凶蛮打手",
-   "automation": "manual",
-   "text": "每回合一次，当你用武器命中目标时，可以掷两次这把武器的伤害骰，并自选其中一次应用在目标上。引擎没有「重掷伤害骰」这个操作（窗口里的 reroll 只认 d20），所以不自动化：命中后请自己再掷一遍这次攻击的武器伤害骰，在「事后裁定」里把这次伤害改成你选的那一组；每回合一次也请自己记。",
+   "automation": "full",
+   "text": "每回合一次，当你用武器命中目标时，可以把这次武器伤害骰整组再掷一次，取总数较高的那一组应用在目标上（等同于掷两次选一次）。",
+   "triggers": [
+    {
+     "id": "brute",
+     "label": "凶蛮打手：武器伤害骰掷两次取高",
+     "on": "damageIncoming",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "limit": "oncePerTurn",
+     "when": "damage.isAttack && attack.weapon",
+     "modify": [
+      {
+       "op": "rerollDamage",
+       "keep": "higher"
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -14713,13 +15968,41 @@
   },
   "XPHB:延效法术": {
    "name": "延效法术",
-   "automation": "manual",
+   "automation": "partial",
+   "text": "超魔法：施展持续时间 1 分钟或更长的法术时，花 1 术法点使持续时间翻倍（最多 24 小时）。已自动翻倍持续时间。若法术需要专注，维持专注的豁免有优势、以及每道法术只能用一种超魔法，请自己把握。",
+   "actions": [
+    {
+     "id": "use",
+     "name": "延效法术",
+     "activation": "free",
+     "tags": [
+      "metamagic"
+     ],
+     "trigger": {
+      "on": "spellCast",
+      "role": "actor",
+      "window": "before",
+      "when": "action.kind == 'spell' && action.spell.slot > 0 && ask('这道法术的持续时间是 1 分钟或更长吗？')"
+     },
+     "cost": [
+      {
+       "resource": "sorcery_points",
+       "n": 1
+      }
+     ],
+     "root": [
+      {
+       "kind": "modifyCast",
+       "durationMult": "2",
+       "note": "延效法术：持续时间翻倍（最长 24 小时）"
+      }
+     ]
+    }
+   ],
    "tags": [
-    "metamagic",
     "ai",
     "未审"
-   ],
-   "text": "超魔法：施展持续时间为 1 分钟或更长的法术时，消耗 1 术法点使其持续时间翻倍，最多 24 小时。若该法术需要专注，施法者维持专注的豁免具有优势。引擎不改写持续时间，由人处理。"
+   ]
   },
   "XPHB:演员": {
    "name": "演员",
@@ -14780,8 +16063,8 @@
   },
   "XPHB:野蛮人:报偿:10": {
    "name": "报偿",
-   "automation": "partial",
-   "text": "受到伤害后，如果伤害来源在你 5 尺内，可以用反应对它发动一次近战攻击（用武器或徒手打击）。已自动化：反应挂在受伤之后，目标自动确定为伤害你的那个生物（aim: 'actor'），不用自己选；徒手打击那一支连攻击检定和伤害（1 + 力量调整值，狂暴伤害加值照常生效）都由引擎结算。要人处理：用武器反击 —— 引擎没法从数据里调出武器行，请选「近战武器攻击（手动）」，再在武器行手动发起这次近战攻击（反应已经在这里付过了，别再付）。",
+   "automation": "full",
+   "text": "受到伤害后，如果伤害来源在你 5 尺内，可以用反应对它发动一次近战攻击（用武器或徒手打击）。已自动化：反应挂在受伤之后，目标自动确定为伤害你的那个生物，从你手上拿着的近战武器（和徒手打击）里选一个攻击它；狂暴伤害等加值照常生效。",
    "actions": [
     {
      "id": "use",
@@ -14794,52 +16077,26 @@
       "aim": "actor",
       "when": "damage.amount > 0 && attacker != null && attacker.id != self.id && within(self, attacker, 5)"
      },
-     "targeting": {
-      "type": "creature",
-      "count": 1,
-      "range": "reach"
-     },
      "tags": [
       "weapon"
      ],
      "root": [
       {
        "kind": "choose",
-       "prompt": "报偿：用什么反击？",
-       "options": [
-        {
-         "label": "徒手打击",
-         "do": [
-          {
-           "kind": "attack",
-           "bonus": "self.pb + self.mod.str",
-           "attack": {
-            "melee": true,
-            "unarmed": true,
-            "ability": "str",
-            "damageType": "钝击",
-            "item": "徒手打击"
-           },
-           "onHit": [
-            {
-             "kind": "damage",
-             "dice": "1 + self.mod.str",
-             "type": "钝击"
-            }
-           ]
-          }
-         ]
-        },
-        {
-         "label": "近战武器攻击（手动）",
-         "do": [
-          {
-           "kind": "note",
-           "text": "报偿：请用武器对伤害你的那个生物发动一次近战攻击（反应已在这里付过，在武器行手动发起，不要再付反应）"
-          }
-         ]
-        }
-       ]
+       "prompt": "报偿：用哪件武器反击？",
+       "var": "weapon",
+       "pool": {
+        "from": "attacks",
+        "melee": true,
+        "held": true,
+        "unarmed": true
+       }
+      },
+      {
+       "kind": "castFrom",
+       "fromVar": "weapon",
+       "to": "target",
+       "cost": []
       }
      ]
     }
@@ -14924,7 +16181,7 @@
   "XPHB:野蛮人:根击千钧:10": {
    "name": "根击千钧",
    "automation": "partial",
-   "text": "回合内武器触及增加 10 尺：引擎没有武器触及修正，需人手动处理。推离与失衡的额外激活已写，靠询问确认该武器是重型或多用武器。",
+   "text": "回合内重型或多用的近战武器触及 +10 尺：引擎没有武器触及修正，需人手动处理。命中时额外激活推离或失衡已写，按武器词条自动判断是否重型 / 多用。",
    "triggers": [
     {
      "id": "push",
@@ -14932,7 +16189,7 @@
      "on": "attackHit",
      "role": "actor",
      "optional": true,
-     "when": "turn.isMine && attack.weapon && attack.melee && attack.mastery != '推离' && target.size != '巨型' && target.size != '超巨型' && ask('根击千钧：这把武器是重型或多用武器吗？')",
+     "when": "turn.isMine && attack.weapon && attack.melee && (includes(attack.props, '重型') || includes(attack.props, '多用')) && attack.mastery != '推离' && target.size != '巨型' && target.size != '超巨型'",
      "do": [
       {
        "kind": "move",
@@ -14947,7 +16204,7 @@
      "on": "attackHit",
      "role": "actor",
      "optional": true,
-     "when": "turn.isMine && attack.weapon && attack.melee && attack.mastery != '失衡' && ask('根击千钧：这把武器是重型或多用武器吗？')",
+     "when": "turn.isMine && attack.weapon && attack.melee && (includes(attack.props, '重型') || includes(attack.props, '多用')) && attack.mastery != '失衡'",
      "do": [
       {
        "kind": "save",
@@ -15215,40 +16472,27 @@
   },
   "XPHB:野蛮人:莽驰:7": {
    "name": "莽驰",
-   "automation": "partial",
-   "text": "进入狂暴的附赠动作的一部分：可以移动至多一半速度。引擎无法把它挂在「进入狂暴」那个动作上，所以做成一个免费动作，只应在刚进入狂暴时使用（由人判断），每回合至多一次。",
-   "actions": [
+   "automation": "full",
+   "text": "作为进入狂暴的附赠动作的一部分，你可以移动至多等于速度一半的距离。已自动：进入狂暴（狂暴效应挂上）之后会问你要不要移动，选是就得到一笔速度一半的免费移动，不花你自己的移动力，到地图上拖棋子时先花这笔。",
+   "triggers": [
     {
-     "id": "use",
-     "name": "莽驰",
-     "activation": "free",
-     "text": "只能作为进入狂暴的那个附赠动作的一部分使用（由人判断）：移动至多一半速度。",
-     "requires": "turn.isMine && self.hasEffect('狂暴') && !self.hasEffect('莽驰')",
-     "root": [
+     "id": "rush",
+     "label": "莽驰：进入狂暴时移动",
+     "on": "effectApplied",
+     "role": "target",
+     "window": "after",
+     "optional": true,
+     "when": "event.name == '狂暴'",
+     "do": [
       {
-       "kind": "economy",
-       "move": "floor(self.speed / 2)"
-      },
-      {
-       "kind": "applyEffect",
-       "to": "self",
-       "template": "莽驰"
+       "kind": "move",
+       "mode": "walk",
+       "ft": "floor(self.speed / 2)",
+       "to": "self"
       }
      ]
     }
    ],
-   "effects": {
-    "莽驰": {
-     "text": "本回合已经用过莽驰。",
-     "duration": {
-      "until": {
-       "at": "turnEnd",
-       "of": "bearer",
-       "nth": 0
-      }
-     }
-    }
-   },
    "tags": [
     "ai",
     "未审"
@@ -15423,24 +16667,50 @@
   "XPHB:野蛮人:圣树活力:3": {
    "name": "圣树活力",
    "automation": "partial",
-   "text": "活力之涌（激活狂暴时获得等于野蛮人等级的临时生命值）：引擎没有激活狂暴的时机，需人手动加。赐命之源：已写为动作，需人在你的回合开始时使用（每回合一次靠人判断）。狂暴结束时剩余临时生命值消失：需人手动移除。",
-   "actions": [
+   "text": "【活力之涌】激活狂暴时获得等于野蛮人等级的临时生命值：已自动，进入狂暴时直接记上。【赐命之源】狂暴期间每个你的回合开始时，你可以让 10 尺内另一名生物获得临时生命值，数量是狂暴伤害加值颗 d6 的合计：已自动，回合开始时问你给谁。要人处理：狂暴结束时赐命之源给出的剩余临时生命值会消失，引擎分不出哪些临时生命值是它给的，请自己扣掉。",
+   "triggers": [
     {
-     "id": "use",
-     "name": "圣树活力：赐命之源",
-     "activation": "free",
-     "requires": "turn.isMine && self.hasEffect('狂暴')",
-     "targeting": {
-      "type": "creature",
-      "count": 1,
-      "range": 10,
-      "filter": "target.id != self.id"
-     },
-     "root": [
+     "id": "vitality-surge",
+     "label": "圣树活力：活力之涌",
+     "on": "effectApplied",
+     "role": "target",
+     "window": "after",
+     "when": "event.name == '狂暴'",
+     "do": [
       {
        "kind": "tempHp",
-       "amount": "(classTable('狂暴伤害'))d6",
-       "to": "target"
+       "amount": "self.levelOf('野蛮人')",
+       "to": "self"
+      }
+     ]
+    },
+    {
+     "id": "life-giving-force",
+     "label": "圣树活力：赐命之源",
+     "on": "turnStarted",
+     "role": "actor",
+     "optional": true,
+     "when": "turn.isMine && self.hasEffect('狂暴')",
+     "do": [
+      {
+       "kind": "chooseTargets",
+       "prompt": "赐命之源：让谁获得临时生命值？（你 10 尺内的另一名生物）",
+       "from": "all",
+       "count": "1",
+       "min": "1",
+       "exclude": [
+        "self"
+       ],
+       "within": {
+        "ft": "10"
+       },
+       "do": [
+        {
+         "kind": "tempHp",
+         "amount": "(classTable('狂暴伤害'))d6",
+         "to": "target"
+        }
+       ]
       }
      ]
     }
@@ -15453,7 +16723,90 @@
   "XPHB:野蛮人:世界树之奇旅:14": {
    "name": "世界树之奇旅",
    "automation": "partial",
-   "text": "狂暴期间以附赠动作传送至多 60 尺已写。激活狂暴时的免费传送：引擎没有激活狂暴的时机，需人手动处理。每次狂暴一次的 150 尺传送并带上至多 6 个自愿生物：引擎没有每次狂暴的次数限制，需人手动处理。",
+   "text": "激活狂暴时可以传送至多 60 尺，到你可见的未占据空间；狂暴期间也能以附赠动作传送。每次狂暴一次，可以把距离提升到 150 尺并带上你 10 尺内至多 6 个自愿生物（它们各自落在你目的地 10 尺内）。已自动：进入狂暴后会问你要不要传送；狂暴期间有附赠动作；150 尺那一档每次狂暴只能选一次（狂暴结束后恢复）。要人处理：目的地是否可见、是否未占据，以及同伴的落点，在地图上点选时自己把握。",
+   "triggers": [
+    {
+     "id": "enter",
+     "label": "世界树之奇旅：激活狂暴时传送",
+     "on": "effectApplied",
+     "role": "target",
+     "window": "after",
+     "optional": true,
+     "when": "event.name == '狂暴'",
+     "do": [
+      {
+       "kind": "choose",
+       "prompt": "世界树之奇旅：怎么传送？",
+       "var": "far",
+       "options": [
+        {
+         "label": "传送至多 60 尺",
+         "value": "near"
+        },
+        {
+         "label": "传送至多 150 尺，并带上至多 6 个自愿生物（每次狂暴一次）",
+         "value": "far",
+         "when": "!self.hasEffect('世界树之奇旅·远距已用')"
+        }
+       ]
+      },
+      {
+       "kind": "if",
+       "when": "vars.far == 'far'",
+       "then": [
+        {
+         "kind": "chooseTargets",
+         "prompt": "带上谁？（你 10 尺内至多 6 个自愿生物，各自落在你目的地 10 尺内；落点在地图上点）",
+         "from": "all",
+         "count": "6",
+         "min": "0",
+         "exclude": [
+          "self"
+         ],
+         "within": {
+          "ft": "10"
+         },
+         "do": [
+          {
+           "kind": "move",
+           "mode": "teleport",
+           "ft": 160
+          }
+         ]
+        },
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "inline": {
+          "name": "世界树之奇旅·远距已用",
+          "text": "这次狂暴里已用过 150 尺的传送。",
+          "duration": {
+           "endsOn": [
+            {
+             "event": "effectEnded",
+             "when": "event.name == '狂暴'"
+            }
+           ]
+          }
+         }
+        },
+        {
+         "kind": "move",
+         "mode": "teleport",
+         "ft": 150
+        }
+       ],
+       "else": [
+        {
+         "kind": "move",
+         "mode": "teleport",
+         "ft": 60
+        }
+       ]
+      }
+     ]
+    }
+   ],
    "actions": [
     {
      "id": "use",
@@ -15462,9 +16815,74 @@
      "requires": "self.hasEffect('狂暴')",
      "root": [
       {
-       "kind": "move",
-       "mode": "teleport",
-       "ft": 60
+       "kind": "choose",
+       "prompt": "世界树之奇旅：怎么传送？",
+       "var": "far",
+       "options": [
+        {
+         "label": "传送至多 60 尺",
+         "value": "near"
+        },
+        {
+         "label": "传送至多 150 尺，并带上至多 6 个自愿生物（每次狂暴一次）",
+         "value": "far",
+         "when": "!self.hasEffect('世界树之奇旅·远距已用')"
+        }
+       ]
+      },
+      {
+       "kind": "if",
+       "when": "vars.far == 'far'",
+       "then": [
+        {
+         "kind": "chooseTargets",
+         "prompt": "带上谁？（你 10 尺内至多 6 个自愿生物，各自落在你目的地 10 尺内；落点在地图上点）",
+         "from": "all",
+         "count": "6",
+         "min": "0",
+         "exclude": [
+          "self"
+         ],
+         "within": {
+          "ft": "10"
+         },
+         "do": [
+          {
+           "kind": "move",
+           "mode": "teleport",
+           "ft": 160
+          }
+         ]
+        },
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "inline": {
+          "name": "世界树之奇旅·远距已用",
+          "text": "这次狂暴里已用过 150 尺的传送。",
+          "duration": {
+           "endsOn": [
+            {
+             "event": "effectEnded",
+             "when": "event.name == '狂暴'"
+            }
+           ]
+          }
+         }
+        },
+        {
+         "kind": "move",
+         "mode": "teleport",
+         "ft": 150
+        }
+       ],
+       "else": [
+        {
+         "kind": "move",
+         "mode": "teleport",
+         "ft": 60
+        }
+       ]
       }
      ]
     }
@@ -15477,14 +16895,78 @@
   "XPHB:野蛮人:兽力威能:14": {
    "name": "兽力威能",
    "automation": "partial",
-   "text": "雄狮与角羊的狂暴期间效果已写，靠询问确认本次选的是哪一项；雄狮的例外（以另一名雄狮野蛮人为目标时不生效）未写，需人手动。猎鹰（未着护甲时飞行速度等于速度）：引擎没有飞行速度，需人手动处理。",
+   "text": "每当你激活狂暴时选一项。已自动：进入狂暴时弹出选择，选中的那项在这次狂暴里生效（狂暴结束自动失效）。雄狮：5 尺内不以你为目标的敌人攻击检定劣势；角羊：近战命中体型不超过大型的生物时可令其倒地。要人处理：猎鹰（未着护甲时飞行速度等于速度）引擎没有飞行；雄狮「也不以另一个选了雄狮的野蛮人为目标」的例外只排除了你自己，其他野蛮人请自行判断。",
+   "triggers": [
+    {
+     "id": "choose",
+     "label": "兽力威能：激活狂暴时选择",
+     "on": "effectApplied",
+     "role": "target",
+     "window": "after",
+     "when": "event.name == '狂暴'",
+     "do": [
+      {
+       "kind": "choose",
+       "prompt": "兽力威能：这次狂暴选哪一项？",
+       "options": [
+        {
+         "label": "猎鹰（未着护甲时飞行速度等于速度）",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "兽力威能：猎鹰"
+          }
+         ]
+        },
+        {
+         "label": "雄狮（5 尺内的敌人不攻击你时劣势）",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "兽力威能：雄狮"
+          }
+         ]
+        },
+        {
+         "label": "角羊（近战命中可令其倒地）",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "兽力威能：角羊"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "goat",
+     "label": "兽力威能：角羊（倒地）",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "after",
+     "optional": true,
+     "when": "attack.melee && target.size != '巨型' && target.size != '超巨型' && self.hasEffect('兽力威能：角羊')",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "template": "XPHB:condition:倒地"
+      }
+     ]
+    }
+   ],
    "auras": [
     {
      "id": "lion",
      "radius": 5,
      "affects": "enemies",
      "includeSelf": false,
-     "requires": "self.hasEffect('狂暴') && ask('兽力威能：本次狂暴选的是雄狮吗？')",
+     "requires": "self.hasEffect('兽力威能：雄狮')",
      "grant": {
       "rollMods": [
        {
@@ -15500,24 +16982,41 @@
      }
     }
    ],
-   "triggers": [
-    {
-     "id": "goat",
-     "label": "兽力威能：角羊（倒地）",
-     "on": "attackHit",
-     "role": "actor",
-     "window": "after",
-     "optional": true,
-     "when": "attack.melee && target.size != '巨型' && target.size != '超巨型' && self.hasEffect('狂暴') && ask('兽力威能：本次狂暴选的是角羊吗？')",
-     "do": [
-      {
-       "kind": "applyEffect",
-       "to": "target",
-       "template": "XPHB:condition:倒地"
-      }
-     ]
+   "effects": {
+    "兽力威能：猎鹰": {
+     "text": "这次狂暴选了猎鹰：未着护甲时飞行速度等于你的速度（引擎不管飞行，自行处理）。",
+     "duration": {
+      "endsOn": [
+       {
+        "event": "effectEnded",
+        "when": "event.name == '狂暴'"
+       }
+      ]
+     }
+    },
+    "兽力威能：雄狮": {
+     "text": "这次狂暴选了雄狮。",
+     "duration": {
+      "endsOn": [
+       {
+        "event": "effectEnded",
+        "when": "event.name == '狂暴'"
+       }
+      ]
+     }
+    },
+    "兽力威能：角羊": {
+     "text": "这次狂暴选了角羊。",
+     "duration": {
+      "endsOn": [
+       {
+        "event": "effectEnded",
+        "when": "event.name == '狂暴'"
+       }
+      ]
+     }
     }
-   ],
+   },
    "tags": [
     "ai",
     "未审"
@@ -15526,50 +17025,60 @@
   "XPHB:野蛮人:兽性狂暴:3": {
    "name": "兽性狂暴",
    "automation": "partial",
-   "text": "每当你激活狂暴时，从熊 / 鹰 / 狼里选一项。引擎不知道你这次选了哪一项，第一次用到时会问，每次受伤都会问一次（引擎的询问按每次结算记，不按回合记，答一样的即可）。【熊】狂暴期间，你具有除力场、心灵、黯蚀、光耀外所有伤害类型的抗性（钝击、穿刺、挥砍、火焰、寒冷、闪电、雷鸣、强酸、毒素）。引擎没有「某种状态下才生效的抗性」，只能用伤害窗口的减半来实现：单类型的伤害包算得对；钝击 / 穿刺 / 挥砍由狂暴本身的抗性负责，这里不重复减半；一个伤害包同时带着被抵抗和未被抵抗的类型（例如挥砍 + 火焰）时只按主类型判断，混合伤害请手动核对；如果你另有同类抗性（火焰抗性之类）会多减一次，也请手动补回。【狼】狂暴期间，你的盟友对位于你 5 尺内的敌人进行的攻击检定具有优势。已写成半径 5 尺的灵光：敌人站在你 5 尺内时，任何针对它的攻击检定都带优势（原文只给盟友，若第三方也向它攻击，多出来的优势请忽略）。你自己不算自己的盟友，所以你攻击同一个敌人不会获得这个优势。【鹰】狂暴期间，你能以一个附赠动作同时执行撤离与疾走动作：下面那个附赠动作条目会加出等于你速度的移动力、并施加撤离。「当你激活狂暴时，作为进入狂暴那个附赠动作的一部分」这一半引擎没有时机可挂（狂暴的开始在另一条数据里），需人手动：进入狂暴那一下同时撤离 / 疾走时，请直接用下面那条附赠动作条目（或手动移动并口头说明已撤离），别再把这次附赠动作算进下一轮。",
-   "auras": [
+   "text": "每当你激活狂暴时，从熊 / 鹰 / 狼里选一项：激活狂暴后用「兽性狂暴：选择形态」选一次（free 动作，只在狂暴期间可用），选定的形态会挂成一个随狂暴结束的效应。【熊】除力场、心灵、黯蚀、光耀外所有伤害类型（钝击、穿刺、挥砍、火焰、寒冷、闪电、雷鸣、强酸、毒素）的抗性。【狼】半径 5 尺的灵光：你 5 尺内的敌人被攻击时具有优势，你自己不算（原文是盟友的攻击，第三方攻击同一个敌人时多出来的优势请忽略）。【鹰】狂暴期间可以用一个附赠动作同时撤离与疾走（「兽性狂暴：鹰（撤离与疾走）」，选了鹰才可用）。「进入狂暴的那个附赠动作里顺带撤离与疾走」引擎没有时机可挂，那一下请直接用上面这个附赠动作条目。",
+   "actions": [
     {
-     "id": "wolf",
-     "radius": 5,
-     "affects": "enemies",
-     "includeSelf": false,
-     "requires": "self.hasEffect('狂暴') && ask('兽性狂暴：本次狂暴选的是狼吗？')",
-     "grant": {
-      "rollMods": [
-       {
-        "on": {
-         "kind": "attack"
-        },
-        "who": "against",
-        "when": "attacker.id != source.id",
-        "op": "adv",
-        "label": "兽性狂暴：狼（5 尺内的敌人）"
-       }
-      ]
-     }
-    }
-   ],
-   "triggers": [
-    {
-     "id": "bear",
-     "label": "兽性狂暴：熊（抗性）",
-     "on": "damageIncoming",
-     "role": "target",
-     "window": "before",
-     "when": "damage.type != '力场' && damage.type != '心灵' && damage.type != '黯蚀' && damage.type != '光耀' && damage.type != '钝击' && damage.type != '穿刺' && damage.type != '挥砍' && self.hasEffect('狂暴') && ask('兽性狂暴：本次狂暴选的是熊吗？')",
-     "modify": [
+     "id": "pick",
+     "name": "兽性狂暴：选择形态",
+     "activation": "free",
+     "requires": "self.hasEffect('狂暴') && !self.hasEffect('兽性狂暴：熊') && !self.hasEffect('兽性狂暴：鹰') && !self.hasEffect('兽性狂暴：狼')",
+     "targeting": {
+      "type": "self"
+     },
+     "root": [
       {
-       "op": "halveDamage"
+       "kind": "choose",
+       "prompt": "兽性狂暴：这次狂暴选哪一项？",
+       "options": [
+        {
+         "label": "熊",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "兽性狂暴：熊"
+          }
+         ]
+        },
+        {
+         "label": "鹰",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "兽性狂暴：鹰"
+          }
+         ]
+        },
+        {
+         "label": "狼",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "兽性狂暴：狼"
+          }
+         ]
+        }
+       ]
       }
      ]
-    }
-   ],
-   "actions": [
+    },
     {
      "id": "use",
      "name": "兽性狂暴：鹰（撤离与疾走）",
      "activation": "bonus",
-     "requires": "self.hasEffect('狂暴') && ask('兽性狂暴：本次狂暴选的是鹰吗？')",
+     "requires": "self.hasEffect('兽性狂暴：鹰')",
      "root": [
       {
        "kind": "economy",
@@ -15583,6 +17092,79 @@
      ]
     }
    ],
+   "effects": {
+    "兽性狂暴：熊": {
+     "name": "兽性狂暴：熊",
+     "text": "狂暴期间，除力场、心灵、黯蚀、光耀外所有伤害类型的抗性。",
+     "duration": {
+      "endsOn": [
+       {
+        "event": "effectEnded",
+        "when": "event.name == '狂暴'"
+       }
+      ]
+     },
+     "statics": [
+      {
+       "kind": "resist",
+       "values": [
+        "钝击",
+        "穿刺",
+        "挥砍",
+        "火焰",
+        "寒冷",
+        "闪电",
+        "雷鸣",
+        "强酸",
+        "毒素"
+       ]
+      }
+     ]
+    },
+    "兽性狂暴：鹰": {
+     "name": "兽性狂暴：鹰",
+     "text": "狂暴期间，可以用一个附赠动作同时撤离与疾走。",
+     "duration": {
+      "endsOn": [
+       {
+        "event": "effectEnded",
+        "when": "event.name == '狂暴'"
+       }
+      ]
+     }
+    },
+    "兽性狂暴：狼": {
+     "name": "兽性狂暴：狼",
+     "text": "狂暴期间，你的盟友对你 5 尺内的敌人的攻击检定具有优势。",
+     "duration": {
+      "endsOn": [
+       {
+        "event": "effectEnded",
+        "when": "event.name == '狂暴'"
+       }
+      ]
+     },
+     "aura": {
+      "id": "wolf",
+      "radius": 5,
+      "affects": "enemies",
+      "includeSelf": false,
+      "grant": {
+       "rollMods": [
+        {
+         "on": {
+          "kind": "attack"
+         },
+         "who": "against",
+         "when": "attacker.id != source.id",
+         "op": "adv",
+         "label": "兽性狂暴：狼（5 尺内的敌人）"
+        }
+       ]
+      }
+     }
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -15663,8 +17245,34 @@
   },
   "XPHB:野蛮人:无我狂暴:6": {
    "name": "无我狂暴",
-   "automation": "partial",
-   "text": "狂暴激活期间对魅惑与恐慌免疫已写。进入狂暴时已陷入的魅惑或恐慌立即结束：引擎没有进入狂暴的时机，需人手动移除。",
+   "automation": "full",
+   "text": "狂暴激活期间，你具有魅惑与恐慌状态的免疫。当你进入狂暴时，若你已陷入魅惑或恐慌，这些状态立即结束。已自动：狂暴期间免疫；进入狂暴的那一刻自动移除身上的魅惑和恐慌（连带它们的效应）。",
+   "triggers": [
+    {
+     "id": "break",
+     "label": "无我狂暴：进入狂暴时结束魅惑和恐慌",
+     "on": "effectApplied",
+     "role": "target",
+     "window": "after",
+     "when": "event.name == '狂暴'",
+     "do": [
+      {
+       "kind": "removeEffect",
+       "from": "self",
+       "match": {
+        "implies": "魅惑"
+       }
+      },
+      {
+       "kind": "removeEffect",
+       "from": "self",
+       "match": {
+        "implies": "恐慌"
+       }
+      }
+     ]
+    }
+   ],
    "auras": [
     {
      "id": "mindless",
@@ -16151,7 +17759,7 @@
   "XPHB:医疗师": {
    "name": "医疗师",
    "automation": "partial",
-   "text": "【战地医师】你带着医疗包时，用一个操作动作消耗它的一次使用次数，救治一个位于你 5 尺内的生物：该生物消耗一枚生命骰，由你掷它，恢复「所掷点数 + 你的熟练加值」。生命骰掷出的点数在弹出的框里填，治疗量自动加上熟练加值；医疗包的使用次数与目标消耗的那枚生命骰引擎不跟踪，请人工记账（中文本条写作「消耗生命值骰的一次使用次数」，英文原文是「消耗医疗包的一次使用次数」，这里按英文理解：花掉医疗包一次）。【治疗重掷】掷骰决定法术或战地医师所恢复的生命值时，掷出的 1 可以重掷，且必须用新结果：引擎掷出的治疗骰（治疗术这类法术）改不了，请自己重掷，再在详情抽屉里手动把治疗量改成新值（「事后裁定」只认 d20 结果与伤害，改不了治疗量）；战地医师这一项因为点数是手输的，重掷后再填即可。",
+   "text": "【战地医师】带着医疗包时，用操作动作花医疗包一次使用次数，救治 5 尺内一个生物：它花一颗生命骰，由你掷，恢复骰值 + 你的熟练加值（已自动花骰、掷骰、治疗）。【治疗重掷】法术的治疗骰掷出 1 会自动重掷；战地医师那颗生命骰的 1 引擎无法重掷，请自己处理。医疗包次数请人工记账。",
    "actions": [
     {
      "id": "use",
@@ -16165,20 +17773,33 @@
      },
      "root": [
       {
-       "kind": "number",
-       "prompt": "该生物消耗的一枚生命骰掷出了多少点？（掷出 1 并重掷过就填新结果）",
-       "var": "hitDie",
-       "min": 1,
-       "max": 12,
-       "default": 1
+       "kind": "hitDie",
+       "to": "target",
+       "var": "hd"
       },
       {
        "kind": "heal",
-       "amount": "vars.hitDie + self.pb",
+       "amount": "vars.hd + self.pb",
        "to": "target"
       }
      ],
-     "text": "消耗医疗包一次使用次数（人工记录），5 尺内一名生物消耗一枚生命骰，由你掷它，恢复所掷点数 + 你的熟练加值的生命值。"
+     "text": "消耗医疗包一次使用次数，5 尺内一名生物花一颗生命骰，由你掷，恢复骰值 + 你的熟练加值。"
+    }
+   ],
+   "triggers": [
+    {
+     "id": "rerollHeal",
+     "label": "医疗师：治疗重掷",
+     "on": "healIncoming",
+     "role": "actor",
+     "window": "before",
+     "when": "action.kind == 'spell'",
+     "modify": [
+      {
+       "op": "rerollDamage",
+       "below": "1"
+      }
+     ]
     }
    ],
    "tags": [
@@ -16411,7 +18032,7 @@
   "XPHB:吟游诗人:鼓舞之移:6": {
    "name": "鼓舞之移",
    "automation": "partial",
-   "text": "当一名你可见的敌人位于你 5 尺内结束它的回合时，你可以用反应并消耗一次诗人激励使用次数，移动至多等于你速度一半的距离；随后位于你 30 尺内的一名盟友（由你选择）可以用他的反应移动至多等于他速度一半的距离。这两段移动都不引发借机攻击。触发时机、反应与诗人激励代价引擎自动处理；两段移动都要人手动（引擎的移动流程只跑当前回合那个棋子），你这边挂上「鼓舞之移之步」效应当提醒，盟友那一段请人手动移动，并让该玩家自己扣反应。",
+   "text": "当一名你可见的敌人位于你 5 尺内结束它的回合时，你可以用反应并消耗一次诗人激励使用次数，移动至多等于你速度一半的距离（自动给你这一段免费移动，不引发借机攻击）；随后位于你 30 尺内你选择的一名盟友也可以用他的反应移动至多等于他速度一半（同样给他一段免费移动，不引发借机攻击）。盟友那一段不替他扣反应，请让该玩家自己扣；两段移动都要在地图上拖棋子。",
    "actions": [
     {
      "id": "use",
@@ -16429,24 +18050,40 @@
      ],
      "root": [
       {
-       "kind": "applyEffect",
+       "kind": "move",
+       "mode": "walk",
+       "ft": "floor(self.speed / 2)",
        "to": "self",
-       "template": "鼓舞之移之步"
+       "provoke": false
       },
       {
-       "kind": "note",
-       "text": "鼓舞之移：你移动至多速度的一半（不引发借机攻击）——请手动在战图上移动。"
-      },
-      {
-       "kind": "note",
-       "text": "鼓舞之移：你 30 尺内你选择的一名盟友可以用自己的反应移动至多其速度的一半（不引发借机攻击）——请手动移动这个棋子，并让该玩家自己扣掉反应。"
+       "kind": "chooseTargets",
+       "prompt": "鼓舞之移：你 30 尺内的哪名盟友也可以用反应移动？（请让他自己扣反应）",
+       "from": "allies",
+       "count": "1",
+       "min": "0",
+       "within": {
+        "ft": "30"
+       },
+       "exclude": [
+        "self"
+       ],
+       "do": [
+        {
+         "kind": "move",
+         "mode": "walk",
+         "ft": "floor(target.speed / 2)",
+         "to": "target",
+         "provoke": false
+        }
+       ]
       }
      ]
     }
    ],
    "effects": {
     "鼓舞之移之步": {
-     "text": "这次由鼓舞之移带来的移动不引发借机攻击；移动结束（moved）或你的下一回合开始时消失。",
+     "text": "这次由鼓舞之移带来的移动不引发借机攻击。",
      "flags": {
       "cannot": [
        "provoke"
@@ -16606,7 +18243,7 @@
   "XPHB:吟游诗人:灵感织衣:3": {
    "name": "灵感织衣",
    "automation": "partial",
-   "text": "以一个附赠动作消耗一次诗人激励并掷诗人激励骰，从你 60 尺内的其他生物中选择至多等于你魅力调整值（至少 1 名）的生物，每个被选中的生物获得等于两倍该诗人骰骰值的临时生命值，然后每名生物都可以用自己的反应立即移动至多等于自己速度的距离，这次移动不会引发借机攻击。选择目标、临时生命值与效应都会自动加上。原文是掷一次诗人骰、所有目标共用两倍该骰值；引擎按每名目标各掷一次（掷的是两颗骰，分布和两倍单颗骰略有不同），想严格按原规则就在掷完后按第一名的值口头统一、其余目标在详情抽屉里改。",
+   "text": "附赠动作花一次诗人激励，掷一次诗人激励骰：从 60 尺内其他生物中选至多魅力调整值名（至少 1），各获得两倍骰值的临时生命值（共用一次掷骰），然后各自可用反应免费移动至多自己速度的距离（不引发借机攻击，已自动走完）。要人处理：扣掉各自的反应。",
    "actions": [
     {
      "id": "use",
@@ -16625,18 +18262,38 @@
      },
      "root": [
       {
-       "kind": "tempHp",
-       "amount": "classTable('诗人骰') + classTable('诗人骰')",
-       "to": "each"
-      },
-      {
-       "kind": "applyEffect",
-       "to": "each",
-       "template": "灵感织衣之步"
-      },
-      {
-       "kind": "note",
-       "text": "灵感织衣：每名被选中的生物可以立即用自己的反应移动至多等于自己速度的距离（不引发借机攻击）——请手动在战图上移动，并让该玩家自己扣掉反应；临时生命值请按第一次掷出的诗人骰 ×2 口头统一。"
+       "kind": "table",
+       "dice": "classTable('诗人骰')",
+       "label": "灵感织衣",
+       "rows": [
+        {
+         "min": 1,
+         "max": 12,
+         "do": [
+          {
+           "kind": "chooseTargets",
+           "prompt": "灵感织衣：被选中的生物",
+           "from": "targets",
+           "count": "action.targetCount",
+           "min": "action.targetCount",
+           "do": [
+            {
+             "kind": "tempHp",
+             "amount": "2 * vars.roll",
+             "to": "target"
+            },
+            {
+             "kind": "move",
+             "mode": "walk",
+             "ft": "target.speed",
+             "to": "target",
+             "provoke": false
+            }
+           ]
+          }
+         ]
+        }
+       ]
       }
      ]
     }
@@ -16716,8 +18373,8 @@
   },
   "XPHB:吟游诗人:诗人痛击:3": {
    "name": "诗人痛击",
-   "automation": "partial",
-   "text": "用敏捷代替力量的徒手打击攻击检定已自动（敏捷高于力量时把差值加到攻击检定上，且须未着装护甲、未持盾，见炫目舞步）。以徒手打击造成伤害时改用「诗人激励骰 + 敏捷调整值」的钝击伤害、且不消耗诗人激励次数，需手动处理（引擎不能替换徒手打击自身的伤害）。",
+   "automation": "full",
+   "text": "用敏捷代替力量的徒手打击攻击检定已自动（敏捷高于力量时把差值加到攻击检定上，须未着装护甲、未持盾）。徒手打击造成伤害时，可改为造成「诗人激励骰 + 敏捷调整值」的钝击伤害，而非原本的 1 + 力量调整值：命中时多加一份「激励骰 + 敏捷调整值 - 1 - 力量调整值」，合起来正好是替换后的伤害。激励骰随吟游诗人等级（1 级 d6、5 级 d8、10 级 d10、15 级 d12）。此效果不消耗诗人激励次数。",
    "rollMods": [
     {
      "on": {
@@ -16728,6 +18385,24 @@
      "op": "add",
      "value": "self.mod.dex - self.mod.str",
      "label": "诗人痛击：徒手打击用敏捷代替力量"
+    }
+   ],
+   "triggers": [
+    {
+     "id": "strike",
+     "label": "诗人痛击：徒手打击伤害改为激励骰 + 敏捷",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "when": "attack.unarmed",
+     "do": [
+      {
+       "kind": "addDamage",
+       "dice": "cond(self.levelOf('吟游诗人') >= 15, 1d12, cond(self.levelOf('吟游诗人') >= 10, 1d10, cond(self.levelOf('吟游诗人') >= 5, 1d8, 1d6))) + self.mod.dex - 1 - self.mod.str",
+       "type": "钝击"
+      }
+     ]
     }
    ],
    "tags": [
@@ -17114,16 +18789,14 @@
   },
   "XPHB:吟游诗人:战斗魔法:14": {
    "name": "战斗魔法",
-   "automation": "partial",
-   "text": "在你施展一道施法时间为一动作的法术后，你能够以一个附赠动作，使用一把武器发动一次攻击。已自动化：当你施展一动作法术后自动获得「战斗魔法」状态，解锁此附赠动作武器攻击。选目标、掷攻击检定、掷伤害都由引擎做（弹窗里按你用的武器选伤害骰和伤害类型），伤害里含属性调整值。要人处理：武器是哪一把、够不够得着由你判断；用远程武器时这次攻击在引擎里仍按近战攻击标记，少数按「近战 / 远程」区分的加值可能记错，介意的话直接用那把武器自己的动作手动打。",
+   "automation": "full",
+   "text": "施展一道施法时间为动作的法术后，本回合可用附赠动作用一把武器发动一次攻击。选武器后攻击检定、伤害由引擎结算。",
    "actions": [
     {
      "id": "weapon",
      "name": "战斗魔法：附赠动作武器攻击",
      "activation": "bonus",
-     "tags": [
-      "weapon"
-     ],
+     "tags": [],
      "requires": "turn.isMine && self.hasEffect('战斗魔法')",
      "targeting": {
       "type": "creature",
@@ -17132,69 +18805,17 @@
      "root": [
       {
        "kind": "choose",
-       "prompt": "战斗魔法：这次用的是哪把武器的伤害骰？",
-       "var": "die",
-       "options": [
-        {
-         "label": "1d4（匕首、短棒、轻锤、投石索…）",
-         "value": "1d4"
-        },
-        {
-         "label": "1d6（短剑、手斧、钉头锤、长矛、短弓…）",
-         "value": "1d6"
-        },
-        {
-         "label": "1d8（长剑、战斧、细剑、长弓、轻弩…）",
-         "value": "1d8"
-        },
-        {
-         "label": "1d10（长戟、战锤、重弩…）",
-         "value": "1d10"
-        },
-        {
-         "label": "1d12（巨斧、巨剑…）",
-         "value": "1d12"
-        }
-       ]
-      },
-      {
-       "kind": "choose",
-       "prompt": "战斗魔法：这次攻击的伤害类型？",
-       "var": "dtype",
-       "options": [
-        {
-         "label": "挥砍",
-         "value": "挥砍"
-        },
-        {
-         "label": "穿刺",
-         "value": "穿刺"
-        },
-        {
-         "label": "钝击",
-         "value": "钝击"
-        }
-       ]
-      },
-      {
-       "kind": "attack",
-       "bonus": "self.pb + max(self.mod.str, self.mod.dex)",
-       "attack": {
-        "melee": true,
-        "weapon": true
+       "prompt": "战斗魔法：用哪一把武器攻击",
+       "pool": {
+        "from": "attacks"
        },
-       "onHit": [
-        {
-         "kind": "damage",
-         "dice": "vars.die",
-         "type": "vars.dtype"
-        },
-        {
-         "kind": "damage",
-         "dice": "max(self.mod.str, self.mod.dex)",
-         "type": "vars.dtype"
-        }
-       ]
+       "var": "w"
+      },
+      {
+       "kind": "castFrom",
+       "fromVar": "w",
+       "to": "target",
+       "cost": []
       },
       {
        "kind": "removeEffect",
@@ -17241,11 +18862,11 @@
   "XPHB:饮命者": {
    "name": "饮命者",
    "automation": "partial",
-   "text": "已自动化：每回合一次，用契约武器命中生物时可选额外造成 1d6 黯蚀 / 心灵 / 光耀伤害（伤害类型当场选，触发是可选的 —— 非契约武器的命中不要选它）。同一触发里还能选「消耗一颗生命值骰回血」：选骰面后引擎掷骰，把骰值和体质调整值分别加上去（分成两笔治疗，是因为引擎不能在骰子文本后面接一个变量调整值）。要人处理：那颗生命值骰自己记账（引擎没有生命值骰池，长休后回满）；体质调整值为负时，原文「最小 1 点生命值」要人看一眼。",
+   "text": "每回合一次，用契约武器命中时可额外造成 1d6 黯蚀 / 心灵 / 光耀伤害，并可花一颗生命骰回血（骰值 + 体质调整值，至少 1）。已自动：额外伤害、花生命骰与回血。要人确认：这次是不是契约武器（非契约武器的命中不要选它）。",
    "triggers": [
     {
      "id": "drain",
-     "label": "饮命者：额外伤害与生命值骰",
+     "label": "饮命者：额外伤害与生命骰",
      "on": "attackHit",
      "role": "actor",
      "window": "before",
@@ -17279,48 +18900,26 @@
       },
       {
        "kind": "choose",
-       "prompt": "饮命者：要投掷并消耗一颗生命值骰回血吗？（骰面随职业）",
-       "var": "die",
+       "prompt": "饮命者：要花一颗生命骰回血吗？",
        "options": [
         {
-         "label": "不消耗生命值骰",
-         "value": "0"
+         "label": "花一颗生命骰",
+         "when": "self.hitDiceLeft() > 0",
+         "do": [
+          {
+           "kind": "hitDie",
+           "to": "self",
+           "var": "hd"
+          },
+          {
+           "kind": "heal",
+           "to": "self",
+           "amount": "max(1, vars.hd + self.mod.con)"
+          }
+         ]
         },
         {
-         "label": "d6",
-         "value": "1d6"
-        },
-        {
-         "label": "d8",
-         "value": "1d8"
-        },
-        {
-         "label": "d10",
-         "value": "1d10"
-        },
-        {
-         "label": "d12",
-         "value": "1d12"
-        }
-       ]
-      },
-      {
-       "kind": "if",
-       "when": "vars.die != '0'",
-       "then": [
-        {
-         "kind": "heal",
-         "to": "self",
-         "amount": "vars.die"
-        },
-        {
-         "kind": "heal",
-         "to": "self",
-         "amount": "self.mod.con"
-        },
-        {
-         "kind": "note",
-         "text": "饮命者：这次消耗的生命值骰请自己记账（引擎没有生命值骰池，长休后回满）；体质调整值为负、掷骰结果加完低于 1 时按 1 点恢复"
+         "label": "不花"
         }
        ]
       }
@@ -17497,8 +19096,27 @@
   },
   "XPHB:游荡者:淬毒武器:13": {
    "name": "淬毒武器",
-   "automation": "manual",
-   "text": "使用诡诈打击的淬毒选项时，目标豁免失败会额外受到 2d6 毒素伤害，且无视毒素抗性。该伤害需接在「诡诈打击」的淬毒选项上，本条目无法挂上去，手动处理。",
+   "automation": "full",
+   "text": "使用诡诈打击的淬毒选项时，目标对抗中毒的体质豁免失败，会额外受到 2d6 毒素伤害，该伤害无视毒素抗性（自动：认武器攻击里目标因失败豁免要陷入中毒的那次豁免）。",
+   "triggers": [
+    {
+     "id": "venom",
+     "label": "淬毒武器：豁免失败额外 2d6 毒素",
+     "on": "saveFailed",
+     "role": "actor",
+     "window": "after",
+     "when": "action.kind == 'weapon' && includes(roll.against, '中毒')",
+     "do": [
+      {
+       "kind": "damage",
+       "dice": "2d6",
+       "type": "毒素",
+       "to": "target",
+       "ignoreResist": true
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -17789,15 +19407,15 @@
   },
   "XPHB:游荡者:可靠才能:7": {
    "name": "可靠才能",
-   "automation": "partial",
-   "text": "属性检定可以运用技能或工具熟练时，可以把 d20 掷出的 9 及以下视为 10。是否可以运用熟练、以及是否选择使用，由人在 ask 中确认。",
+   "automation": "full",
+   "text": "进行属性检定且可以运用技能熟练或工具熟练时，d20 掷出的 9 及以下视为 10（引擎按这项检定是否熟练自动判断）。",
    "rollMods": [
     {
      "on": {
       "kind": "check"
      },
      "who": "bearer",
-     "when": "ask('是否用可靠才能？（这次属性检定可以运用你的技能熟练或工具熟练）')",
+     "when": "roll.proficient",
      "op": "minD20",
      "value": 10,
      "label": "可靠才能：d20 的 9 及以下视为 10"
@@ -17921,17 +19539,17 @@
   },
   "XPHB:游荡者:灵振诀窍:3": {
    "name": "灵振诀窍",
-   "automation": "partial",
-   "text": "用熟练的技能或工具做属性检定失败时，可以掷一颗灵能骰加到结果上；只有加完变为成功才消耗这颗骰子。引擎无法判断检定是否用到熟练项，询问时请自行确认。灵能骰池按 2 × 熟练加值计，骰子大小随游荡者等级成长（5 级 d8、11 级 d10、17 级 d12）；短休恢复一颗的部分手动处理。",
+   "automation": "full",
+   "text": "用熟练的技能或工具做属性检定失败时，可以掷一颗灵能骰加到结果上；只有加完变为成功才消耗这颗骰子（加完仍失败会退还）。灵能骰池按 2 × 熟练加值计，骰子大小随游荡者等级成长（5 级 d8、11 级 d10、17 级 d12）；短休恢复一颗由人物卡的资源池处理。",
    "triggers": [
     {
      "id": "knack",
-     "label": "灵振诀窍：+灵能骰（仅限熟练的技能 / 工具）",
+     "label": "灵振诀窍：+灵能骰（熟练的技能 / 工具）",
      "on": "d20Rolled",
      "role": "actor",
      "window": "before",
      "optional": true,
-     "when": "roll.kind == 'check' && roll.failing",
+     "when": "roll.kind == 'check' && roll.proficient && roll.failing",
      "cost": [
       {
        "resource": "灵能力量"
@@ -18091,8 +19709,8 @@
   },
   "XPHB:游荡者:撕裂心智:17": {
    "name": "撕裂心智",
-   "automation": "partial",
-   "text": "用心灵之刃对生物造成偷袭伤害时，可迫使其进行感知豁免（DC 8 + 熟练 + 敏捷），失败则震慑 1 分钟；其回合结束时可重复豁免，成功即结束。「偷袭生效」按攻击条件近似（心灵之刃、灵巧或远程，且具有优势或 5 尺内有盟友），需人确认。每次长休一次；消耗三枚灵能骰（无需动作）可重置。",
+   "automation": "full",
+   "text": "用心灵之刃对生物造成偷袭伤害时，可迫使其进行感知豁免（DC 8 + 熟练 + 敏捷调整值），失败则震慑 1 分钟；其回合结束时可重复豁免，成功即结束。每次长休一次；消耗三枚灵能骰（无需动作）可重置。已自动：只在这次攻击真的加上了偷袭伤害时才提供。",
    "triggers": [
     {
      "id": "shred",
@@ -18101,7 +19719,7 @@
      "role": "actor",
      "window": "after",
      "optional": true,
-     "when": "attack.item == '心灵之刃' && (attack.finesse || attack.ranged) && (roll.adv || (allyWithin(target, 5, { exclude: [self], notCond: '失能' }) && !roll.disadv))",
+     "when": "attack.item == '心灵之刃' && includes(action.damage.parts, '偷袭')",
      "cost": [
       {
        "resource": "撕裂心智"
@@ -18289,7 +19907,7 @@
   "XPHB:游荡者:心灵之刃:3": {
    "name": "心灵之刃",
    "automation": "partial",
-   "text": "执行攻击动作时的心灵之刃攻击已写（近战，1d6 心灵伤害，攻击与伤害加值按灵巧近似，需人确认）。本回合用过心灵之刃后，附赠动作化出第二把刃（1d4 伤害）已写；「另一只手空闲」由人确认。借机攻击时化刃、远程心灵之刃由人手动处理。",
+   "text": "执行攻击动作时塑出心灵之刃攻击（近战 1d6，或投掷远程 60 尺，伤害 1d6 心灵，攻击与伤害按力量 / 敏捷取高）；本回合用过后可以附赠动作再化一把攻击（1d4）。「另一只手空闲」由人确认；借机攻击时化刃、远程的远射程（120 尺）劣势由人处理。",
    "actions": [
     {
      "id": "use",
@@ -18335,6 +19953,49 @@
      ]
     },
     {
+     "id": "useRanged",
+     "name": "心灵之刃（远程）",
+     "activation": "none",
+     "cost": [
+      {
+       "economy": "attack"
+      }
+     ],
+     "targeting": {
+      "type": "creature",
+      "count": 1,
+      "range": 60
+     },
+     "tags": [
+      "weapon"
+     ],
+     "root": [
+      {
+       "kind": "attack",
+       "bonus": "self.pb + max(self.mod.str, self.mod.dex)",
+       "attack": {
+        "ranged": true,
+        "weapon": true,
+        "ability": "dex",
+        "damageType": "心灵",
+        "item": "心灵之刃"
+       },
+       "onHit": [
+        {
+         "kind": "damage",
+         "dice": "1d6 + max(self.mod.str, self.mod.dex)",
+         "type": "心灵"
+        }
+       ]
+      },
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "template": "心灵之刃：本回合已化刃"
+      }
+     ]
+    },
+    {
      "id": "bonus",
      "name": "心灵之刃（附赠）",
      "activation": "bonus",
@@ -18353,6 +20014,40 @@
        "bonus": "self.pb + max(self.mod.str, self.mod.dex)",
        "attack": {
         "melee": true,
+        "weapon": true,
+        "ability": "dex",
+        "damageType": "心灵",
+        "item": "心灵之刃"
+       },
+       "onHit": [
+        {
+         "kind": "damage",
+         "dice": "1d4 + max(self.mod.str, self.mod.dex)",
+         "type": "心灵"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "bonusRanged",
+     "name": "心灵之刃（附赠，远程）",
+     "activation": "bonus",
+     "requires": "turn.isMine && self.hasEffect('心灵之刃：本回合已化刃') && ask('另一只手空闲吗？')",
+     "targeting": {
+      "type": "creature",
+      "count": 1,
+      "range": 60
+     },
+     "tags": [
+      "weapon"
+     ],
+     "root": [
+      {
+       "kind": "attack",
+       "bonus": "self.pb + max(self.mod.str, self.mod.dex)",
+       "attack": {
+        "ranged": true,
         "weapon": true,
         "ability": "dex",
         "damageType": "心灵",
@@ -18621,27 +20316,8 @@
   "XPHB:游侠:防守战术:7": {
    "name": "防守战术",
    "automation": "partial",
-   "text": "二选一（完成短休或长休时可以替换；引擎没有记录这个选择的地方，相关时机到了会问一次「选的是哪一个」，请如实回答）。【冲出重围】当你离开一个敌人的触及范围时（正是引擎问借机攻击的那个时机），引擎会让这次借机攻击具有劣势。【多重防御】当一个生物的攻击检定命中你之后，引擎会让它在本回合内对你进行的其它攻击检定具有劣势。",
-   "tags": [
-    "ai",
-    "未审"
-   ],
+   "text": "二选一（短休或长休后可替换；引擎不记录选择，相关时机会问一次，请如实回答）。【冲出重围】对你发动的借机攻击具有劣势（自动识别借机攻击）。【多重防御】生物的攻击检定命中你后，它本回合对你的其他攻击检定具有劣势。",
    "triggers": [
-    {
-     "id": "escape-the-horde",
-     "label": "防守战术：冲出重围（借机攻击劣势）",
-     "on": "leftReach",
-     "role": "actor",
-     "window": "after",
-     "when": "ask('防守战术选的是「冲出重围」吗？（短休或长休后可以在卡上替换）')",
-     "do": [
-      {
-       "kind": "applyEffect",
-       "to": "self",
-       "template": "防守战术：冲出重围"
-      }
-     ]
-    },
     {
      "id": "multiattack-defense",
      "label": "防守战术：多重防御（它本回合对你的其它攻击劣势）",
@@ -18706,7 +20382,22 @@
       }
      }
     }
-   }
+   },
+   "rollMods": [
+    {
+     "on": {
+      "kind": "attack"
+     },
+     "who": "against",
+     "when": "action.parent != null && action.parent.key == 'XPHB:action:借机攻击' && ask('防守战术选的是「冲出重围」吗？')",
+     "op": "disadv",
+     "label": "防守战术：冲出重围"
+    }
+   ],
+   "tags": [
+    "ai",
+    "未审"
+   ]
   },
   "XPHB:游侠:高阶猎杀技艺:11": {
    "name": "高阶猎杀技艺",
@@ -19260,7 +20951,7 @@
   "XPHB:游侠:猎杀技艺:3": {
    "name": "猎杀技艺",
    "automation": "partial",
-   "text": "二选一（短休或长休后可替换）。①巨像屠夫：每回合一次，用武器命中生命值不满的生物时额外造成 1d8 同类型伤害。②灭族者：每个你的回合一次，当你用武器攻击时（命中或失手），可对原目标 5 尺内另一生物用同一武器再攻击一次。",
+   "text": "二选一（短休或长休后可替换）。①巨像屠夫：每回合一次，用武器命中生命值不满的生物时额外造成 1d8 同类型伤害。②灭族者：每个你的回合一次，当你用武器攻击时（命中或失手），可对原目标 5 尺内、本回合还没攻击过的另一生物用同一武器再攻击一次（已自动排除本回合攻击过的生物）。要人处理：引擎读不到你选的是哪个选项，每次会问一下；额外攻击的目标是否在武器射程内由你判断。",
    "triggers": [
     {
      "id": "colossus",
@@ -19279,9 +20970,12 @@
      ]
     },
     {
-     "id": "horde-breaker-hit",
-     "label": "猎杀技艺：灭族者（命中后额外攻击）",
-     "on": "attackHit",
+     "id": "horde-breaker",
+     "label": "猎杀技艺：灭族者（额外攻击）",
+     "on": [
+      "attackHit",
+      "attackMissed"
+     ],
      "role": "actor",
      "window": "after",
      "limit": "oncePerTurn",
@@ -19290,31 +20984,12 @@
      "do": [
       {
        "kind": "repeatAction",
-       "prompt": "灭族者：选择原目标5尺内的另一生物发动另一次武器攻击",
+       "prompt": "灭族者：选择原目标 5 尺内、本回合没攻击过的另一生物，用同一武器再攻击一次",
        "within": {
         "ft": 5,
         "of": "target"
-       }
-      }
-     ]
-    },
-    {
-     "id": "horde-breaker-miss",
-     "label": "猎杀技艺：灭族者（未命中后额外攻击）",
-     "on": "attackMissed",
-     "role": "actor",
-     "window": "after",
-     "limit": "oncePerTurn",
-     "optional": true,
-     "when": "turn.isMine && attack.weapon && ask('猎杀技艺选的是灭族者吗？')",
-     "do": [
-      {
-       "kind": "repeatAction",
-       "prompt": "灭族者：选择原目标5尺内的另一生物发动另一次武器攻击",
-       "within": {
-        "ft": 5,
-        "of": "target"
-       }
+       },
+       "filter": "!self.attackedThisTurn(target)"
       }
      ]
     }
@@ -19400,18 +21075,18 @@
   },
   "XPHB:游侠:兽性狂怒:11": {
    "name": "兽性狂怒",
-   "automation": "partial",
-   "text": "（驯兽师）原初行侣野兽。①当你命令原初行侣执行野兽打击动作时，它能使用该动作两次 —— 这一条已经写在「原初伴侣」的召唤数据里（游侠 11 级起它每次用野兽打击动作攻击 2 次），意思一致，本条目不重复写（写重了会变成 4 次攻击）。②每个回合中，当它首次击中一个受到你的「猎人印记」影响的生物时，它可以额外造成等同于那道法术额外伤害的力场伤害；猎人印记的额外伤害恒为 1d6（升环只延长专注），所以这里就是 +1d6 力场。②已经自动：原初野兽命中时会问你要不要用（每回合最多一次）。前提是引擎按名字认出那只野兽（大地野兽 / 天空野兽 / 海洋野兽）——如果你从图鉴里加了别的野兽、或者改了它的名字，这条不会自己生效，请在日志里手动补一次 1d6 力场伤害。",
+   "automation": "full",
+   "text": "（驯兽师）原初行侣野兽。①命令原初行侣执行野兽打击时它能用两次 —— 已经写在「原初伴侣」的召唤数据里（游侠 11 级起每次野兽打击动作攻击 2 次），本条目不重复写（写重了会变成 4 次攻击）。②每个回合中，你的原初行侣首次击中受你的「猎人印记」影响的生物时，可以额外造成等同于那道法术额外伤害的力场伤害；猎人印记的额外伤害恒为 1d6，所以是 +1d6 力场。这条由你的触发器认出攻击者是你召唤的生物，命中时会问你要不要用（每回合最多一次）。",
    "triggers": [
     {
      "id": "fury",
-     "label": "兽性狂怒：原初野兽首次击中猎人印记目标（+1d6 力场）",
+     "label": "兽性狂怒：原初行侣首次击中猎人印记目标（+1d6 力场）",
      "on": "attackHit",
      "role": "any",
      "window": "before",
      "optional": true,
      "limit": "oncePerTurn",
-     "when": "self.hasEffect('猎人印记') && target.id == self.effect('XPHB:spell:猎人印记').state.mark && attacker.side == self.side && (attacker.name == '大地野兽' || attacker.name == '天空野兽' || attacker.name == '海洋野兽')",
+     "when": "self.hasEffect('猎人印记') && target.id == self.effect('XPHB:spell:猎人印记').state.mark && attacker.summoner == self.id",
      "do": [
       {
        "kind": "addDamage",
@@ -19490,8 +21165,8 @@
   },
   "XPHB:游侠:雾行漫游:15": {
    "name": "雾行漫游",
-   "automation": "partial",
-   "text": "每次施展迷踪步时可以携带 5 尺内一个你可见的自愿生物一同传送，它落在你目标位置 5 尺内的未占据空间。这一同行效果需要人手动处理；自动化部分只覆盖免费施展的迷踪步本身（消耗 mistyStepFree 次数、不耗法术位）。",
+   "automation": "full",
+   "text": "免费施展迷踪步（次数等于感知调整值，最少 1 次）；每当施展迷踪步时，可以带上一个你 5 尺内你可见的自愿生物一同传送，它落在你目的地 5 尺内的未占据空间。已自动：免费迷踪步的动作，以及你用法术位等方式正常施展迷踪步时，都会问你要不要带人（队友只列出你看得见的；落点在地图上自己点）。",
    "actions": [
     {
      "id": "free",
@@ -19513,8 +21188,61 @@
        "ft": 30
       },
       {
-       "kind": "note",
-       "text": "可携带 5 尺内一个你可见的自愿生物同行，落点在你目标位置 5 尺内（手动处理）"
+       "kind": "chooseTargets",
+       "prompt": "雾行漫游：带上一个你 5 尺内你可见的自愿生物一同传送？（它落在你目的地 5 尺内，落点在地图上点）",
+       "from": "allies",
+       "count": "1",
+       "min": "0",
+       "exclude": [
+        "self"
+       ],
+       "within": {
+        "ft": "5"
+       },
+       "do": [
+        {
+         "kind": "move",
+         "mode": "teleport",
+         "ft": 35,
+         "to": "target"
+        }
+       ],
+       "filter": "canSee(self, target)"
+      }
+     ]
+    }
+   ],
+   "triggers": [
+    {
+     "id": "bring",
+     "label": "雾行漫游：带人同行",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "when": "event.key == 'XPHB:spell:迷踪步'",
+     "do": [
+      {
+       "kind": "chooseTargets",
+       "prompt": "雾行漫游：带上一个你 5 尺内你可见的自愿生物一同传送？（它落在你目的地 5 尺内，落点在地图上点）",
+       "from": "allies",
+       "count": "1",
+       "min": "0",
+       "exclude": [
+        "self"
+       ],
+       "within": {
+        "ft": "5"
+       },
+       "do": [
+        {
+         "kind": "move",
+         "mode": "teleport",
+         "ft": 35,
+         "to": "target"
+        }
+       ],
+       "filter": "canSee(self, target)"
       }
      ]
     }
@@ -19527,15 +21255,14 @@
   "XPHB:游侠:妖思魅缕:7": {
    "name": "妖思魅缕",
    "automation": "partial",
-   "text": "对抗或终止魅惑 / 恐慌的豁免优势：引擎无法判断豁免的来源，仅对感知豁免询问；反应部分也只检查感知豁免，距离与视线由询问确认，两次询问都由人回答。反应的目标要选择「不同于通过豁免的那一位」的生物（手动留意）。",
+   "text": "你对抗或终止魅惑 / 恐慌的豁免具有优势（引擎按豁免所防的状态自动判断）。反应：你或你 120 尺内你可见的生物通过这类豁免时，你可以用反应迫使你 120 尺内你可见的另一个不同生物做感知豁免（DC 为你的法术豁免 DC），失败则由你选择陷入魅惑或恐慌 1 分钟，每回合结束重复豁免。「必须不同于通过豁免的那一位」「目标在你 120 尺内且你可见」请选目标时自己留意。",
    "rollMods": [
     {
      "on": {
-      "kind": "save",
-      "ability": "wis"
+      "kind": "save"
      },
      "who": "bearer",
-     "when": "ask('这次豁免是对抗或终止魅惑 / 恐慌状态的吗？')",
+     "when": "includes(roll.against, '魅惑') || includes(roll.against, '恐慌')",
      "op": "adv",
      "label": "妖思魅缕：对抗魅惑 / 恐慌"
     }
@@ -19546,16 +21273,16 @@
      "name": "妖思魅缕",
      "activation": "reaction",
      "trigger": {
-      "on": "d20Rolled",
+      "on": "saveSucceeded",
       "role": "any",
       "window": "after",
-      "when": "roll.kind == 'save' && roll.ability == 'wis' && !roll.failing && ask('刚通过的是对抗或终止魅惑 / 恐慌状态的豁免，且豁免者是你或你 120 尺内你可见的生物吗？')"
+      "when": "(includes(roll.against, '魅惑') || includes(roll.against, '恐慌')) && (target.id == self.id || (dist(self, target) <= 120 && canSee(self, target)))"
      },
      "targeting": {
       "type": "creature",
       "count": 1,
       "range": 120,
-      "filter": "target.id != self.id"
+      "filter": "target.id != self.id && canSee(self, target)"
      },
      "root": [
       {
@@ -19577,6 +21304,7 @@
               "minutes": 1,
               "saveEnds": {
                "ability": "wis",
+               "dc": "self.spell.dc",
                "at": "turnEnd"
               }
              }
@@ -19593,6 +21321,7 @@
               "minutes": 1,
               "saveEnds": {
                "ability": "wis",
+               "dc": "self.spell.dc",
                "at": "turnEnd"
               }
              }
@@ -19662,8 +21391,19 @@
   },
   "XPHB:游侠:永恒追猎:13": {
    "name": "永恒追猎",
-   "automation": "manual",
-   "text": "受到伤害不会打断你对猎人印记的专注。引擎没有「某个法术的专注免于受伤打断」的写法，受伤引起的专注检定需要人手动免除。",
+   "automation": "full",
+   "text": "受到伤害不会打断你对猎人印记的专注：为猎人印记做的专注检定自动成功。",
+   "rollMods": [
+    {
+     "on": {
+      "kind": "concentration"
+     },
+     "who": "bearer",
+     "when": "self.hasEffect('猎人印记')",
+     "op": "autoSucceed",
+     "label": "永恒追猎：猎人印记的专注不会被伤害打断"
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -19755,7 +21495,7 @@
   "XPHB:游侠:追猎如风:11": {
    "name": "追猎如风",
    "automation": "partial",
-   "text": "恐惧打击心灵伤害从 1d6 变为 2d8 不在本条写（属于恐惧伏击的恐惧打击，需在该条目按等级处理）。额外效应二选一、由人确认所选：群慌已写（目标做法术豁免 DC 的感知豁免，失败恐慌至你的下一回合开始），但目标 10 尺内其他生物的豁免需人手动处理；瞬息打击（对原目标 5 尺内另一生物再攻击）需人手动选择新目标并攻击。",
+   "text": "恐惧打击的心灵伤害改为 2d8 在恐惧伏击那一条里处理。命中时的额外效应二选一：群慌（目标及 10 尺内你选的生物做感知豁免，失败恐慌至你的下回合开始）与瞬息打击（用同一武器攻击原目标 5 尺内另一生物）均已自动，是否用了恐惧打击由你确认。",
    "triggers": [
     {
      "id": "dreadful-rider",
@@ -19763,46 +21503,72 @@
      "on": "attackHit",
      "role": "actor",
      "optional": true,
-     "when": "attack.weapon && ask('这次命中是否使用了恐惧伏击的恐惧打击？')",
+     "when": "attack.weapon && action.marks.dread != true && ask('这次命中是否使用了恐惧伏击的恐惧打击？')",
      "do": [
       {
        "kind": "choose",
        "prompt": "追猎如风：选择额外效应",
        "options": [
         {
-         "label": "群慌：目标进行感知豁免（DC 为你的法术豁免 DC），失败则恐慌至你的下一回合开始",
+         "label": "群慌：目标与 10 尺内你选的生物感知豁免，失败恐慌",
          "do": [
           {
-           "kind": "save",
-           "ability": "wis",
-           "dc": "self.spell.dc",
-           "onFail": [
+           "kind": "chooseTargets",
+           "prompt": "群慌：受影响的生物（原目标和它 10 尺内的生物）",
+           "from": "all",
+           "within": {
+            "ft": "10",
+            "of": "target"
+           },
+           "exclude": [
+            "self"
+           ],
+           "count": "20",
+           "do": [
             {
-             "kind": "applyEffect",
-             "to": "target",
-             "template": "XPHB:condition:恐慌",
-             "duration": {
-              "until": {
-               "at": "turnStart",
-               "of": "source",
-               "nth": 1
+             "kind": "save",
+             "ability": "wis",
+             "dc": "self.spell.dc",
+             "onFail": [
+              {
+               "kind": "applyEffect",
+               "to": "target",
+               "template": "XPHB:condition:恐慌",
+               "duration": {
+                "until": {
+                 "at": "turnStart",
+                 "of": "source",
+                 "nth": 1
+                }
+               }
               }
-             }
+             ]
             }
            ]
-          },
-          {
-           "kind": "note",
-           "text": "群慌：目标 10 尺内的其他每个生物也要进行同样的感知豁免（DC 为你的法术豁免 DC），失败则恐慌至你的下一回合开始，由人手动处理"
           }
          ]
         },
         {
-         "label": "瞬息打击：用同一武器对原目标 5 尺内的另一生物再攻击一次（手动）",
+         "label": "瞬息打击：用同一武器再攻击原目标 5 尺内的另一生物",
          "do": [
           {
-           "kind": "note",
-           "text": "瞬息打击：用同一把武器对原目标 5 尺内的另一生物再发动一次攻击，新目标必须在武器触及或射程内，由人手动处理"
+           "kind": "mark",
+           "name": "dread"
+          },
+          {
+           "kind": "repeatAction",
+           "prompt": "瞬息打击：新目标",
+           "from": "all",
+           "within": {
+            "ft": "5",
+            "of": "target"
+           },
+           "exclude": [
+            "self",
+            "target"
+           ],
+           "count": "1",
+           "min": "1"
           }
          ]
         }
@@ -19853,20 +21619,193 @@
   "XPHB:元素掌控": {
    "name": "元素掌控",
    "automation": "partial",
-   "text": "能量掌控：你施展的、所选伤害类型的法术无视该类型的抗性，引擎没有忽略抗性的效果，需人手动处理。伤害骰中的 1 视为 2 已写为法术伤害的最小骰值，靠 ask 确认该法术造成的是你选定的伤害类型。复选时每次选择的类型由人记录。",
-   "rollMods": [
+   "text": "能量掌控：用「元素掌控：选择能量类型」选一种伤害类型（强酸 / 寒冷 / 火焰 / 闪电 / 雷鸣），之后你施展的法术无视目标对该类型的抗性，且你为造成该类型伤害的法术投伤害时，伤害骰里的 1 视为 2。复选本专长时，对每个选取的类型各用一次（不同类型的效应互不覆盖）。这个选择不是自动带上的：每场战斗开始时请先用一次（选定的类型随战斗一直有效，直到手动移除）。法术攻击和豁免法术的伤害都认。",
+   "actions": [
     {
-     "on": {
-      "kind": "damage",
-      "attack": {
-       "spell": true
-      }
+     "id": "choose",
+     "name": "元素掌控：选择能量类型",
+     "activation": "free",
+     "targeting": {
+      "type": "self"
      },
-     "who": "bearer",
-     "when": "ask('这道法术造成的伤害是你在元素掌控中选定的伤害类型之一吗？')",
-     "op": "minDie",
-     "value": 2,
-     "label": "元素掌控：1 视为 2"
+     "root": [
+      {
+       "kind": "choose",
+       "prompt": "元素掌控：这次选取的能量类型",
+       "options": [
+        {
+         "label": "强酸",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "inline": {
+            "name": "元素掌控：强酸",
+            "stackKey": "元素掌控强酸",
+            "duration": {
+             "manual": true
+            },
+            "flags": {
+             "ignores": [
+              "resistance:强酸@spell"
+             ]
+            },
+            "rollMods": [
+             {
+              "on": {
+               "kind": "damage",
+               "spell": true
+              },
+              "who": "bearer",
+              "when": "action.damage.type == '强酸'",
+              "op": "minDie",
+              "value": 2,
+              "label": "元素掌控：强酸伤害骰的 1 视为 2"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "寒冷",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "inline": {
+            "name": "元素掌控：寒冷",
+            "stackKey": "元素掌控寒冷",
+            "duration": {
+             "manual": true
+            },
+            "flags": {
+             "ignores": [
+              "resistance:寒冷@spell"
+             ]
+            },
+            "rollMods": [
+             {
+              "on": {
+               "kind": "damage",
+               "spell": true
+              },
+              "who": "bearer",
+              "when": "action.damage.type == '寒冷'",
+              "op": "minDie",
+              "value": 2,
+              "label": "元素掌控：寒冷伤害骰的 1 视为 2"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "火焰",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "inline": {
+            "name": "元素掌控：火焰",
+            "stackKey": "元素掌控火焰",
+            "duration": {
+             "manual": true
+            },
+            "flags": {
+             "ignores": [
+              "resistance:火焰@spell"
+             ]
+            },
+            "rollMods": [
+             {
+              "on": {
+               "kind": "damage",
+               "spell": true
+              },
+              "who": "bearer",
+              "when": "action.damage.type == '火焰'",
+              "op": "minDie",
+              "value": 2,
+              "label": "元素掌控：火焰伤害骰的 1 视为 2"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "闪电",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "inline": {
+            "name": "元素掌控：闪电",
+            "stackKey": "元素掌控闪电",
+            "duration": {
+             "manual": true
+            },
+            "flags": {
+             "ignores": [
+              "resistance:闪电@spell"
+             ]
+            },
+            "rollMods": [
+             {
+              "on": {
+               "kind": "damage",
+               "spell": true
+              },
+              "who": "bearer",
+              "when": "action.damage.type == '闪电'",
+              "op": "minDie",
+              "value": 2,
+              "label": "元素掌控：闪电伤害骰的 1 视为 2"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "雷鸣",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "inline": {
+            "name": "元素掌控：雷鸣",
+            "stackKey": "元素掌控雷鸣",
+            "duration": {
+             "manual": true
+            },
+            "flags": {
+             "ignores": [
+              "resistance:雷鸣@spell"
+             ]
+            },
+            "rollMods": [
+             {
+              "on": {
+               "kind": "damage",
+               "spell": true
+              },
+              "who": "bearer",
+              "when": "action.damage.type == '雷鸣'",
+              "op": "minDie",
+              "value": 2,
+              "label": "元素掌控：雷鸣伤害骰的 1 视为 2"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
     }
    ],
    "tags": [
@@ -20015,13 +21954,13 @@
   "XPHB:战士:奥能冲锋:15": {
    "name": "奥能冲锋",
    "automation": "partial",
-   "text": "使用动作如潮时，可以传送至多 30 尺至一个你能看到的未占据空间，可以在动作如潮的额外动作之前或之后进行。引擎只在本回合已用过动作如潮之后提供传送；动作如潮之前的传送需人手动处理，目的地的视线与空位由人判断。",
+   "text": "使用动作如潮时，可以传送至多 30 尺至一个你能看到的未占据空间，可以在动作如潮的额外动作之前或之后进行。已自动：你这回合用了动作如潮（或还有动作如潮次数、打算使用）就提供传送，每回合一次。要人处理：引擎不核对「之前」的传送后你是不是真的用了动作如潮；目的地的视线与空位由你判断。",
    "actions": [
     {
      "id": "use",
      "name": "奥能冲锋：传送",
      "activation": "free",
-     "requires": "turn.isMine && self.hasEffect('动作如潮') && !self.hasEffect('奥能冲锋')",
+     "requires": "turn.isMine && !self.hasEffect('奥能冲锋') && (self.hasEffect('动作如潮') || self.usedThisTurn('动作如潮') || self.resource('动作如潮') > 0)",
      "root": [
       {
        "kind": "move",
@@ -20288,8 +22227,8 @@
   },
   "XPHB:战士:料敌机先:7": {
    "name": "料敌机先",
-   "automation": "partial",
-   "text": "附赠动作查看 30 尺内可见生物的抗性、免疫与易伤：引擎没有揭示信息的节点，查看并告知使用者需要人手动处理。每次长休可用一次；可消耗 1 粒卓越骰（无需动作）重置使用权。",
+   "automation": "full",
+   "text": "附赠动作，得知 30 尺内你可见的一名生物的抗性、免疫与易伤（日志里列出）。每次长休可用一次；可消耗 1 粒卓越骰（无需动作）重置使用权。",
    "actions": [
     {
      "id": "use",
@@ -20304,12 +22243,11 @@
       "type": "creature",
       "count": 1,
       "range": 30,
-      "filter": "canSee(target, self)"
+      "filter": "canSee(self, target)"
      },
      "root": [
       {
-       "kind": "note",
-       "text": "查看目标是否具有抗性、免疫或易伤，并告知使用者具体内容（手动）"
+       "kind": "reveal"
       }
      ]
     },
@@ -20689,8 +22627,8 @@
   },
   "XPHB:战士:意念守护:10": {
    "name": "意念守护",
-   "automation": "partial",
-   "text": "心灵伤害抗性已在人物卡静态层。回合开始时若处于魅惑或恐慌状态，可消耗一枚灵能骰（无需动作）结束这些状态。此处只移除直接施加的魅惑、恐慌状态；由法术等其它效应造成的，需人工结束。",
+   "automation": "full",
+   "text": "心灵伤害抗性在人物卡静态层。回合开始时若处于魅惑或恐慌状态，可花一枚灵能骰（无需动作）结束自己身上造成这些状态的全部效应。",
    "triggers": [
     {
      "id": "warding",
@@ -20710,14 +22648,14 @@
        "kind": "removeEffect",
        "from": "self",
        "match": {
-        "key": "XPHB:condition:魅惑"
+        "implies": "魅惑"
        }
       },
       {
        "kind": "removeEffect",
        "from": "self",
        "match": {
-        "key": "XPHB:condition:恐慌"
+        "implies": "恐慌"
        }
       }
      ]
@@ -20730,8 +22668,8 @@
   },
   "XPHB:战士:勇战英豪:10": {
    "name": "勇战英豪",
-   "automation": "partial",
-   "text": "战斗中，回合开始时若没有英雄激励，可以获得一个。英雄激励的持有状态引擎读不到，由人确认后手动记录获得。",
+   "automation": "full",
+   "text": "战斗中，回合开始时若没有英雄激励，可以获得一个。已自动：你的回合开始时，如果你没有英雄激励，会问你要不要获得，选是就记上一个英雄激励。",
    "triggers": [
     {
      "id": "inspire",
@@ -20739,11 +22677,12 @@
      "on": "turnStarted",
      "role": "actor",
      "optional": true,
-     "when": "ask('你现在没有英雄激励吗？')",
+     "when": "self.resource('英雄激励') < 1",
      "do": [
       {
-       "kind": "note",
-       "text": "勇战英豪：你获得英雄激励（请在人物卡上手动记录）"
+       "kind": "restore",
+       "resource": "英雄激励",
+       "to": "self"
       }
      ]
     }
@@ -20829,8 +22768,59 @@
   },
   "XPHB:战士:战术主宰:9": {
    "name": "战术主宰",
-   "automation": "manual",
-   "text": "用武器攻击且能使用该武器的精通时，可以把这次攻击的精通改为推离、削弱或缓速之一。引擎的精通只按武器自身的词条触发、不能替换，需要人手动处理。",
+   "automation": "partial",
+   "text": "用武器攻击且能使用该武器精通时，可以把这次攻击的精通改为推离、削弱或缓速。命中后选择即可自动结算所选精通；但武器原本的精通照样会触发，选择改换时请自己跳过原来的那个。",
+   "triggers": [
+    {
+     "id": "swap",
+     "label": "战术主宰：改用另一种精通",
+     "on": "attackHit",
+     "role": "actor",
+     "optional": true,
+     "when": "attack.weapon && attack.mastery != null",
+     "do": [
+      {
+       "kind": "choose",
+       "prompt": "战术主宰：这次改用哪种精通？",
+       "options": [
+        {
+         "label": "推离",
+         "when": "attack.mastery != '推离' && target.size != '巨型' && target.size != '超巨型'",
+         "do": [
+          {
+           "kind": "move",
+           "mode": "push",
+           "ft": 10
+          }
+         ]
+        },
+        {
+         "label": "削弱",
+         "when": "attack.mastery != '削弱'",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "template": "XPHB:mastery:削弱#削弱"
+          }
+         ]
+        },
+        {
+         "label": "缓速",
+         "when": "attack.mastery != '缓速' && damage.amount > 0",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "template": "XPHB:mastery:缓速#缓速"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -21000,14 +22990,14 @@
   "XPHB:长柄武器大师": {
    "name": "长柄武器大师",
    "automation": "partial",
-   "text": "【长柄打击】执行攻击动作、并用长棍、矛或同时具有重型词条与触及词条的武器攻击后，可以用附赠动作以该武器的另一端发动一次近战攻击：伤害骰改为 d4、伤害类型改为钝击（已写入；「刚才用的算不算合格武器」引擎看不到，请自行确认）。【反应打击】持握这类武器期间，生物进入你的触及范围时你可以用反应对它发动一次近战攻击——引擎没有「生物进入触及范围」这个时机，请直接用该武器的攻击行作为反应发起。",
+   "text": "【长柄打击】执行攻击动作、并用长棍、矛或同时具有重型词条与触及词条的武器攻击后，可以用附赠动作以该武器的另一端发动一次近战攻击：伤害骰改为 d4、伤害类型改为钝击。【反应打击】持握这类武器期间，生物进入你的触及范围时，你可以用反应用该武器对它发动一次近战攻击。已自动化：两项都会弹出（附赠动作要求本回合用过攻击动作；反应打击在生物进入触及范围时问你），并让你从手上拿着的近战武器里选一件。要人处理：引擎不核对你选的是不是长棍、矛或重型触及武器，也不核对长柄打击用的是不是刚攻击过的那一件，请自行确认。",
    "actions": [
     {
      "id": "use",
      "name": "长柄打击（附赠动作）",
      "activation": "bonus",
      "text": "攻击动作后用同一武器的另一端发动一次近战攻击：伤害骰改为 d4，伤害类型为钝击。",
-     "requires": "turn.isMine",
+     "requires": "turn.isMine && self.usedThisTurn('攻击')",
      "targeting": {
       "type": "creature",
       "count": 1,
@@ -21018,22 +23008,63 @@
      ],
      "root": [
       {
-       "kind": "attack",
-       "bonus": "self.pb + self.mod.str",
-       "attack": {
+       "kind": "choose",
+       "prompt": "长柄打击：用哪件武器的另一端？（长棍、矛，或重型 + 触及的武器）",
+       "var": "weapon",
+       "pool": {
+        "from": "attacks",
         "melee": true,
-        "weapon": true,
-        "ability": "str",
-        "damageType": "钝击",
-        "item": "长柄武器的另一端"
-       },
-       "onHit": [
-        {
-         "kind": "damage",
-         "dice": "1d4 + self.mod.str",
-         "type": "钝击"
-        }
-       ]
+        "held": true
+       }
+      },
+      {
+       "kind": "castFrom",
+       "fromVar": "weapon",
+       "to": "target",
+       "cost": [],
+       "with": {
+        "name": "长柄打击",
+        "weaponMods": [
+         {
+          "melee": true,
+          "die": "1d4",
+          "damageType": "钝击"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "id": "reactive",
+     "name": "长柄武器大师：反应打击",
+     "activation": "reaction",
+     "text": "持握长棍、矛或重型 + 触及的武器时，生物进入你的触及范围，你可以用反应用该武器对它发动一次近战攻击。",
+     "trigger": {
+      "on": "enteredReach",
+      "role": "target",
+      "window": "after",
+      "aim": "actor"
+     },
+     "tags": [
+      "weapon"
+     ],
+     "root": [
+      {
+       "kind": "choose",
+       "prompt": "反应打击：用哪件武器？（长棍、矛，或重型 + 触及的武器）",
+       "var": "weapon",
+       "pool": {
+        "from": "attacks",
+        "melee": true,
+        "held": true
+       }
+      },
+      {
+       "kind": "castFrom",
+       "fromVar": "weapon",
+       "to": "target",
+       "cost": []
       }
      ]
     }

@@ -1,0 +1,120 @@
+{
+ "name": "缩小药水",
+ "automation": "partial",
+ "text": "饮下后获得变巨/缩小术的“缩小”效应，持续1d4小时（无需专注，已自动掷）：力量检定与力量豁免具有劣势；使用缩小的武器或徒手打击命中时伤害减少1d4（伤害总数不高于4时不减，以免降到1以下，已自动处理）。体型缩小一级引擎不管，需手动标记。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "饮用缩小药水",
+   "activation": "bonus",
+   "cost": [
+    {
+     "resource": "物品:缩小药水"
+    }
+   ],
+   "root": [
+    {
+     "kind": "table",
+     "dice": "1d4",
+     "label": "缩小药水持续时间（小时）",
+     "rows": [
+      {
+       "min": 1,
+       "text": "持续 1 小时",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "template": "缩小",
+         "to": "self",
+         "duration": {
+          "hours": 1
+         }
+        }
+       ]
+      },
+      {
+       "min": 2,
+       "text": "持续 2 小时",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "template": "缩小",
+         "to": "self",
+         "duration": {
+          "hours": 2
+         }
+        }
+       ]
+      },
+      {
+       "min": 3,
+       "text": "持续 3 小时",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "template": "缩小",
+         "to": "self",
+         "duration": {
+          "hours": 3
+         }
+        }
+       ]
+      },
+      {
+       "min": 4,
+       "text": "持续 4 小时",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "template": "缩小",
+         "to": "self",
+         "duration": {
+          "hours": 4
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "缩小": {
+   "tags": [
+    "magical"
+   ],
+   "rollMods": [
+    {
+     "on": {
+      "kind": [
+       "check",
+       "save"
+      ],
+      "ability": "str"
+     },
+     "who": "bearer",
+     "op": "disadv",
+     "label": "缩小：力量检定与豁免劣势"
+    }
+   ],
+   "triggers": [
+    {
+     "id": "shrink-dmg",
+     "label": "缩小：缩小的武器伤害减少",
+     "on": "damageIncoming",
+     "role": "actor",
+     "window": "before",
+     "when": "damage.isAttack && (attack.weapon || attack.unarmed) && damage.amount > 4",
+     "modify": [
+      {
+       "op": "reduceDamage",
+       "value": "1d4"
+      }
+     ]
+    }
+   ],
+   "text": "体型缩小一级；力量检定和力量豁免具有劣势；使用缩小的武器或徒手打击命中时伤害减少1d4（不会降到1以下）。"
+  }
+ }
+}

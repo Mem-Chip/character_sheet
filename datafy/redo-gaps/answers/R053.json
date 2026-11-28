@@ -1,0 +1,112 @@
+{
+ "name": "四象神通",
+ "automation": "partial",
+ "text": "元素同调期间：伤害抗性（强酸 / 寒冷 / 火焰 / 闪电 / 雷鸣之一，每个你的回合开始时可改，自动）；破灭奔行（用疾步如风的那个回合速度 +20 尺已算入静态；移动结束后会列出这次路上到过 5 尺内的生物，挑要受伤的并选类型，造成武艺骰伤害。「一个生物每回合只受一次」引擎不按生物记，请自己留意；进入 5 尺的判断按路上到过的生物算）；真力注拳（每回合一次，徒手打击命中时额外造成一个武艺骰的伤害，类型与这次徒手打击相同，自动；若同时用元素注拳改了类型，请在日志里自己核对）。",
+ "triggers": [
+  {
+   "id": "elemental-choice",
+   "label": "四象神通：选择伤害抗性",
+   "on": "turnStarted",
+   "role": "actor",
+   "optional": true,
+   "when": "turn.isMine && self.hasEffect('元素同调')",
+   "do": [
+    {
+     "kind": "choose",
+     "prompt": "四象神通：选择这个回合起的元素抗性",
+     "var": "elem",
+     "options": [
+      { "label": "强酸", "value": "强酸" },
+      { "label": "寒冷", "value": "寒冷" },
+      { "label": "火焰", "value": "火焰" },
+      { "label": "闪电", "value": "闪电" },
+      { "label": "雷鸣", "value": "雷鸣" }
+     ]
+    },
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "state": {
+      "type": "vars.elem"
+     },
+     "inline": {
+      "name": "四象神通：抗性",
+      "stackKey": "四象神通抗性",
+      "statics": [
+       {
+        "kind": "resist",
+        "values": [
+         "effect.state.type"
+        ]
+       }
+      ],
+      "duration": {
+       "endsOn": [
+        {
+         "event": "effectEnded",
+         "when": "event.name == '元素同调'"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "true-force",
+   "label": "四象神通：真力注拳（每回合一次）",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "limit": "oncePerTurn",
+   "when": "attack.unarmed && self.hasEffect('元素同调')",
+   "do": [
+    {
+     "kind": "addDamage",
+     "dice": "classTable('武艺')",
+     "type": "attack.damageType"
+    }
+   ]
+  },
+  {
+   "id": "flowing-dash",
+   "label": "四象神通：破灭奔行（移动经过的生物受武艺骰伤害）",
+   "on": "moved",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "!event.forced && self.hasEffect('元素同调') && self.usedThisTurn('XPHB:武僧:疾步如风:2')",
+   "do": [
+    {
+     "kind": "chooseTargets",
+     "prompt": "破灭奔行：对哪些你进入 5 尺内的生物造成武艺骰伤害？（每个生物每回合一次）",
+     "from": "all",
+     "count": "10",
+     "min": "0",
+     "exclude": ["self"],
+     "filter": "includes(event.near, target.id)",
+     "do": [
+      {
+       "kind": "choose",
+       "prompt": "破灭奔行：伤害类型",
+       "var": "elem",
+       "options": [
+        { "label": "强酸", "value": "强酸" },
+        { "label": "寒冷", "value": "寒冷" },
+        { "label": "火焰", "value": "火焰" },
+        { "label": "闪电", "value": "闪电" },
+        { "label": "雷鸣", "value": "雷鸣" }
+       ]
+      },
+      {
+       "kind": "damage",
+       "dice": "classTable('武艺')",
+       "type": "vars.elem"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

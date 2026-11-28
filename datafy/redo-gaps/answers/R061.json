@@ -1,0 +1,38 @@
+{
+ "name": "坟冢之力",
+ "automation": "partial",
+ "text": "在持有自身法术书期间：【朽坏之威】你的法师法术的伤害无视对暗蚀伤害的抗性：施展法师法术列表里的法术时自动给你挂上「无视暗蚀抗性」，这次施法结算完就消失；法师职业特性造成的暗蚀伤害引擎不管，请手动处理。【思坟之韧】使用奥术回想时力竭等级降低 1 级：奥术回想不是引擎里的动作，请手动处理。",
+ "triggers": [
+  {
+   "id": "grave-might",
+   "label": "坟冢之力：朽坏之威",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "before",
+   "when": "action.kind == 'spell' && includes(action.spell.lists, '法师')",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "name": "朽坏之威",
+     "inline": {
+      "text": "这次法师法术的伤害无视对暗蚀伤害的抗性。",
+      "duration": {
+       "rounds": 1,
+       "endsOn": [
+        {
+         "event": "actionDone"
+        }
+       ]
+      },
+      "flags": {
+       "ignores": [
+        "resistance:黯蚀"
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

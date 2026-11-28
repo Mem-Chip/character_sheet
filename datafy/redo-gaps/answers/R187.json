@@ -1,0 +1,70 @@
+{
+ "name": "念力突刺",
+ "automation": "partial",
+ "text": "用灵能打击造成伤害后，可让目标做力量豁免（DC = 8 + 熟练 + 智力调整值）；失败则令其倒地，或水平推开 / 拉近 10 尺（引擎沿连线移动棋子）。「任意方向」中沿连线以外的方向请手动拖棋子。是否用了灵能打击由伤害来源自动判断。",
+ "triggers": [
+  {
+   "id": "thrust",
+   "label": "念力突刺",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "attack.weapon && damage.amount > 0 && includes(action.damage.parts, '灵能打击')",
+   "do": [
+    {
+     "kind": "save",
+     "ability": "str",
+     "dc": "8 + pb + self.mod.int",
+     "onFail": [
+      {
+       "kind": "choose",
+       "prompt": "念力突刺：选择效应",
+       "options": [
+        {
+         "label": "令目标倒地",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "template": "XPHB:condition:倒地"
+          }
+         ]
+        },
+        {
+         "label": "水平推开 10 尺",
+         "do": [
+          {
+           "kind": "move",
+           "mode": "push",
+           "ft": 10
+          }
+         ]
+        },
+        {
+         "label": "水平拉近 10 尺",
+         "do": [
+          {
+           "kind": "move",
+           "mode": "pull",
+           "ft": 10
+          }
+         ]
+        },
+        {
+         "label": "其他方向水平移动 10 尺（手动拖棋子）",
+         "do": [
+          {
+           "kind": "note",
+           "text": "念力突刺：把目标朝你选的方向水平移动至多 10 尺，请手动拖棋子。"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

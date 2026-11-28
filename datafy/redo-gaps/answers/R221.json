@@ -1,0 +1,85 @@
+{
+ "name": "龙之威怖",
+ "automation": "partial",
+ "text": "消耗一次吐息武器次数发起咆哮：30 尺内由你选择的每个生物进行感知豁免（DC 8 + 熟练加值 + 魅力调整值），失败陷入对你的恐慌 1 分钟；恐慌者受到任何伤害时可重复这次豁免，成功则提前结束（自动）。无法听到或看到你的生物自动通过豁免：引擎不判断听觉，选目标时请自己排除。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "龙之威怖",
+   "activation": "action",
+   "cost": [
+    {
+     "resource": "吐息武器"
+    }
+   ],
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "chooseTargets",
+     "prompt": "龙之威怖：选择 30 尺内要受影响的生物（听不到也看不到你的不选）",
+     "from": "all",
+     "count": "20",
+     "within": {
+      "ft": "30"
+     },
+     "exclude": [
+      "self"
+     ],
+     "do": [
+      {
+       "kind": "save",
+       "ability": "wis",
+       "dc": "8 + self.pb + self.mod.cha",
+       "onFail": [
+        {
+         "kind": "applyEffect",
+         "template": "龙之威怖",
+         "to": "target",
+         "duration": {
+          "minutes": 1
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "龙之威怖": {
+   "text": "陷入对来源的恐慌状态，持续 1 分钟。受到任何伤害时可重复感知豁免，成功则提前结束。",
+   "implies": [
+    "XPHB:condition:恐慌"
+   ],
+   "triggers": [
+    {
+     "id": "dragon-fear-resave",
+     "label": "龙之威怖：受伤害重复豁免",
+     "on": "damageTaken",
+     "role": "target",
+     "window": "after",
+     "when": "damage.amount > 0",
+     "do": [
+      {
+       "kind": "save",
+       "ability": "wis",
+       "dc": "8 + source.pb + source.mod.cha",
+       "onSuccess": [
+        {
+         "kind": "removeEffect",
+         "match": {
+          "name": "龙之威怖"
+         },
+         "from": "target"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

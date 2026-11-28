@@ -1,0 +1,114 @@
+{
+ "name": "轰雷剑",
+ "automation": "full",
+ "text": "挥舞作为法术成分的武器，对 5 尺内一个生物发动近战武器攻击（选一把近战武器，自动结算）。命中后目标受武器正常伤害，5 级起额外 1d8 雷鸣（11 级 2d8，17 级 3d8），并被爆破能量包覆到你下回合开始。它在此之前自愿移动 5 尺或以上，立即受 1d8 雷鸣（5 级 2d8，11 级 3d8，17 级 4d8），能量随即消散。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "轰雷剑",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 5
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "轰雷剑：用哪把近战武器？",
+     "pool": {
+      "from": "attacks",
+      "melee": true
+     },
+     "var": "tw",
+     "options": []
+    },
+    {
+     "kind": "castFrom",
+     "fromVar": "tw",
+     "to": "target",
+     "cost": [],
+     "with": {
+      "name": "轰雷剑",
+      "triggers": [
+       {
+        "id": "tt-extra",
+        "label": "轰雷剑：额外雷鸣伤害",
+        "on": "attackHit",
+        "role": "actor",
+        "window": "before",
+        "when": "self.level >= 5",
+        "do": [
+         {
+          "kind": "addDamage",
+          "dice": "floor((self.level + 1) / 6)d8",
+          "type": "雷鸣"
+         }
+        ]
+       },
+       {
+        "id": "tt-mark",
+        "label": "轰雷剑：包覆爆破能量",
+        "on": "attackHit",
+        "role": "actor",
+        "window": "after",
+        "do": [
+         {
+          "kind": "applyEffect",
+          "to": "target",
+          "template": "轰雷剑"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "轰雷剑": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "duration": {
+    "until": {
+     "at": "turnStart",
+     "of": "source",
+     "nth": 1
+    }
+   },
+   "text": "自愿移动 5 尺或更多时受雷鸣伤害并结束。",
+   "triggers": [
+    {
+     "id": "tt-move",
+     "label": "轰雷剑：移动引爆",
+     "on": "moved",
+     "role": "target",
+     "window": "after",
+     "when": "!event.forced && event.ft >= 5",
+     "do": [
+      {
+       "kind": "damage",
+       "dice": "(1 + floor((source.level + 1) / 6))d8",
+       "type": "雷鸣",
+       "to": "self"
+      },
+      {
+       "kind": "removeEffect",
+       "from": "self",
+       "match": {
+        "name": "轰雷剑"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

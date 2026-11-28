@@ -1,0 +1,38 @@
+{
+ "name": "天界韧性",
+ "automation": "partial",
+ "text": "完成短休或长休后获得魔契师等级 + 魅力调整值的临时生命值，并可选至多 5 个你可见的生物各获得魔契师等级一半 + 魅力调整值的临时生命值（已自动）。使用秘法回流时的那一次请人工处理。",
+ "triggers": [
+  {
+   "id": "celestial-resilience",
+   "label": "天界韧性：临时生命值",
+   "on": "restCompleted",
+   "role": "actor",
+   "window": "after",
+   "do": [
+    {
+     "kind": "tempHp",
+     "amount": "self.levelOf('魔契师') + self.mod.cha",
+     "to": "self"
+    },
+    {
+     "kind": "chooseTargets",
+     "prompt": "天界韧性：至多 5 个你可见的生物也获得临时生命值",
+     "from": "all",
+     "exclude": [
+      "self"
+     ],
+     "count": "5",
+     "filter": "canSee(self, target)",
+     "do": [
+      {
+       "kind": "tempHp",
+       "amount": "floor(self.levelOf('魔契师') / 2) + self.mod.cha",
+       "to": "target"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

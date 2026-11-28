@@ -1,0 +1,51 @@
+{
+ "name": "灵体防御",
+ "automation": "partial",
+ "text": "因一次攻击受到伤害时，可以用反应获得这次攻击伤害里所含伤害类型的抗性，直到当前回合结束：先给自己挂上按这次攻击伤害类型算的抗性，这一次伤害随即按抗性结算（只算第一种伤害类型），之后本回合内同类型的伤害也有抗性。攻击带有多种伤害类型时，引擎只给第一种类型挂抗性，其余类型的抗性请手动处理。",
+ "triggers": [
+  {
+   "id": "spectral-defense",
+   "label": "灵体防御：获得抗性",
+   "on": "damageIncoming",
+   "role": "target",
+   "window": "before",
+   "optional": true,
+   "when": "damage.isAttack",
+   "cost": [
+    {
+     "economy": "reaction"
+    }
+   ],
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "灵体防御",
+     "state": {
+      "type": "damage.type"
+     }
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "灵体防御": {
+   "text": "获得触发攻击所含伤害类型的抗性，持续至当前回合结束。",
+   "duration": {
+    "endsOn": [
+     {
+      "event": "turnEnded"
+     }
+    ]
+   },
+   "statics": [
+    {
+     "kind": "resist",
+     "values": [
+      "effect.state.type"
+     ]
+    }
+   ]
+  }
+ }
+}

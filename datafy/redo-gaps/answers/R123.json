@@ -1,0 +1,665 @@
+{
+ "name": "借鉴才学",
+ "automation": "partial",
+ "text": "选一项没有熟练的技能，1 小时内拥有它的熟练项：该技能的检定自动加上熟练加值（选了本来就熟练的技能不会重复加）。再次施放会提前结束此法术。被动感官（被动察觉等）不会随之变化，请人工处理。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "借鉴才学",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 2
+     }
+    }
+   ],
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "if",
+     "when": "self.hasEffect('借鉴才学')",
+     "then": [
+      {
+       "kind": "removeEffect",
+       "from": "self",
+       "match": {
+        "name": "借鉴才学"
+       }
+      },
+      {
+       "kind": "note",
+       "text": "借鉴才学：再次施放，法术提前结束。"
+      }
+     ],
+     "else": [
+      {
+       "kind": "choose",
+       "prompt": "借鉴才学：选一项没有熟练的技能",
+       "options": [
+        {
+         "label": "运动",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有运动的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "运动"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：运动熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "体操",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有体操的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "体操"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：体操熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "巧手",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有巧手的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "巧手"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：巧手熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "隐匿",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有隐匿的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "隐匿"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：隐匿熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "奥秘",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有奥秘的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "奥秘"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：奥秘熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "历史",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有历史的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "历史"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：历史熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "调查",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有调查的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "调查"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：调查熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "自然",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有自然的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "自然"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：自然熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "宗教",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有宗教的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "宗教"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：宗教熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "驯兽",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有驯兽的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "驯兽"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：驯兽熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "洞悉",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有洞悉的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "洞悉"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：洞悉熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "医药",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有医药的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "医药"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：医药熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "察觉",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有察觉的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "察觉"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：察觉熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "求生",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有求生的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "求生"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：求生熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "欺瞒",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有欺瞒的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "欺瞒"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：欺瞒熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "威吓",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有威吓的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "威吓"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：威吓熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "表演",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有表演的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "表演"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：表演熟练"
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "label": "游说",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "name": "借鉴才学",
+           "duration": {
+            "hours": 1
+           },
+           "inline": {
+            "name": "借鉴才学",
+            "tags": [
+             "spell",
+             "magical"
+            ],
+            "text": "拥有游说的熟练项。",
+            "rollMods": [
+             {
+              "on": {
+               "kind": "check",
+               "skill": "游说"
+              },
+              "who": "bearer",
+              "when": "!roll.proficient",
+              "op": "add",
+              "value": "pb",
+              "label": "借鉴才学：游说熟练"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,87 @@
+{
+ "name": "奥能动力甲",
+ "automation": "partial",
+ "text": "手套是熟练的魔法近战武器：1d8 力场伤害（力量调整值），投掷射程 20/60 尺，投出后立即飞回。已提供「手套打击」和「掷出手套」两个攻击动作；未持握物品才能用手套、20 尺外劣势等由人判断。步行速度 +5 尺、替代缺失肢体、不可脱下属于静态 / 叙事，不在这里处理。",
+ "actions": [
+  {
+   "id": "strike",
+   "name": "奥能动力甲：手套打击",
+   "activation": "none",
+   "cost": [
+    {
+     "economy": "attack"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": "reach"
+   },
+   "tags": [
+    "weapon"
+   ],
+   "root": [
+    {
+     "kind": "attack",
+     "bonus": "self.pb + self.mod.str",
+     "attack": {
+      "melee": true,
+      "ranged": false,
+      "weapon": true,
+      "magic": true,
+      "ability": "str",
+      "damageType": "力场",
+      "item": "奥能手套"
+     },
+     "onHit": [
+      {
+       "kind": "damage",
+       "dice": "1d8 + self.mod.str",
+       "type": "力场"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "throw",
+   "name": "奥能动力甲：掷出手套",
+   "activation": "none",
+   "cost": [
+    {
+     "economy": "attack"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 60
+   },
+   "tags": [
+    "weapon"
+   ],
+   "root": [
+    {
+     "kind": "attack",
+     "bonus": "self.pb + self.mod.str",
+     "attack": {
+      "melee": false,
+      "ranged": true,
+      "weapon": true,
+      "magic": true,
+      "ability": "str",
+      "damageType": "力场",
+      "item": "奥能手套"
+     },
+     "onHit": [
+      {
+       "kind": "damage",
+       "dice": "1d8 + self.mod.str",
+       "type": "力场"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

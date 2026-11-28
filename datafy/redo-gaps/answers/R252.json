@@ -1,0 +1,147 @@
+{
+ "resources": [
+  { "id": "物品次数:王者权杖:汲取生命", "name": "王者权杖：汲取生命", "formula": 1, "recovery": "long" },
+  { "id": "物品次数:王者权杖:麻痹", "name": "王者权杖：麻痹", "formula": 1, "recovery": "long" },
+  { "id": "物品次数:王者权杖:惊骇", "name": "王者权杖：惊骇", "formula": 1, "recovery": "long" }
+ ],
+ "name": "王者权杖",
+ "automation": "partial",
+ "text": "作为魔法硬头锤具有攻击和伤害检定 +3（人物卡已处理）。附赠动作可按压六个按钮切换形态：按钮1火焰刀刃（命中额外2d6火焰伤害，已自动处理）、按钮2战斧、按钮3长矛、按钮4爬杆、按钮5攻城锤（破坏障碍的力量（运动）检定+10）、按钮6指示磁北与深度高度（这些形态的细节需手动处理）。用权杖近战命中可汲取生命（DC 17体质豁免，失败额外受4d6黯蚀伤害，你恢复一半）或麻痹目标（DC 17体质豁免，麻痹1分钟，回合末可重新豁免）；以魔法动作令30尺内你可见的生物DC 17感知豁免，失败恐慌1分钟。三种词条直至次日黎明各限一次。",
+ "triggers": [
+  {
+   "id": "drain-life",
+   "label": "王者权杖：汲取生命",
+   "on": "attackHit",
+   "role": "actor",
+   "optional": true,
+   "when": "attack.melee && attack.weapon && includes(attack.item, '王者权杖')",
+   "cost": [
+    { "resource": "物品次数:王者权杖:汲取生命" }
+   ],
+   "do": [
+    {
+     "kind": "save",
+     "ability": "con",
+     "dc": 17,
+     "onFail": [
+      { "kind": "mark", "name": "drain" },
+      { "kind": "damage", "dice": "4d6", "type": "黯蚀" }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "drain-heal",
+   "label": "王者权杖：汲取生命（恢复）",
+   "on": "damageTaken",
+   "role": "actor",
+   "when": "action.marks.drain == true && damage.type == '黯蚀'",
+   "do": [
+    { "kind": "heal", "amount": "floor(damage.amount / 2)", "to": "self" }
+   ]
+  },
+  {
+   "id": "paralyze",
+   "label": "王者权杖：麻痹",
+   "on": "attackHit",
+   "role": "actor",
+   "optional": true,
+   "when": "attack.melee && attack.weapon && includes(attack.item, '王者权杖')",
+   "cost": [
+    { "resource": "物品次数:王者权杖:麻痹" }
+   ],
+   "do": [
+    {
+     "kind": "save",
+     "ability": "con",
+     "dc": 17,
+     "onFail": [
+      { "kind": "applyEffect", "template": "王者权杖：麻痹", "to": "target" }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "flame-blade",
+   "label": "王者权杖：火焰刀刃",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "when": "attack.weapon && self.hasEffect('王者权杖：火焰刀刃') && includes(attack.item, '王者权杖')",
+   "do": [
+    { "kind": "addDamage", "dice": "2d6", "type": "火焰" }
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "id": "terrify",
+   "name": "王者权杖：惊骇",
+   "activation": "action",
+   "cost": [
+    { "resource": "物品次数:王者权杖:惊骇" }
+   ],
+   "targeting": { "type": "creature", "count": 20, "range": 30, "filter": "canSee(self, target)" },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "wis",
+     "dc": 17,
+     "onFail": [
+      { "kind": "applyEffect", "template": "王者权杖：恐慌", "to": "target" }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "transform",
+   "name": "王者权杖：按压按钮",
+   "activation": "bonus",
+   "root": [
+    {
+     "kind": "if",
+     "when": "self.hasEffect('王者权杖：火焰刀刃')",
+     "then": [
+      { "kind": "removeEffect", "from": "self", "match": { "name": "王者权杖：火焰刀刃" } },
+      { "kind": "note", "text": "王者权杖：火焰刀刃收起，权杖变回通常形态。" }
+     ],
+     "else": [
+      {
+       "kind": "choose",
+       "prompt": "王者权杖：按压哪个按钮？",
+       "options": [
+        {
+         "label": "按钮1：火焰刀刃（魔法长剑或短剑，命中额外2d6火焰，40尺明亮光照+40尺微光）",
+         "do": [
+          { "kind": "applyEffect", "template": "王者权杖：火焰刀刃", "to": "self" }
+         ]
+        },
+        { "label": "按钮2：战斧（攻击与伤害+3）", "do": [{ "kind": "note", "text": "权杖变为魔法战斧，攻击与伤害+3。" }] },
+        { "label": "按钮3：长矛（攻击与伤害+3，杖柄伸长至6尺）", "do": [{ "kind": "note", "text": "权杖变为魔法长矛，攻击与伤害+3。" }] },
+        { "label": "按钮4：爬杆（至多50尺，承重4000磅）", "do": [{ "kind": "note", "text": "权杖变为至多50尺长的爬杆梯子，超重或失去固定点会变回权杖。" }] },
+        { "label": "按钮5：攻城锤（破坏障碍的力量（运动）检定+10）", "do": [{ "kind": "note", "text": "权杖变为手持攻城锤，破坏门、路障等障碍时力量（运动）检定+10。" }] },
+        { "label": "按钮6：通常形态，指示磁北与深度 / 高度", "do": [{ "kind": "note", "text": "权杖变回或维持通常形态，指出地磁北极，并让你知道自己在地下的大致深度或地上的高度。" }] }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "王者权杖：火焰刀刃": {
+   "tags": ["magical"],
+   "text": "火焰刀刃伸出：权杖当作魔法长剑或短剑，命中额外2d6火焰伤害；40尺明亮光照与额外40尺微光光照。再次按压按钮1（或另一按钮）变回。"
+  },
+  "王者权杖：麻痹": {
+   "duration": { "minutes": 1, "saveEnds": { "ability": "con", "dc": 17, "at": "turnEnd" } },
+   "implies": ["XPHB:condition:麻痹"],
+   "text": "陷入麻痹状态，持续至多1分钟。每回合结束时可重新进行DC 17体质豁免，成功结束效应。"
+  },
+  "王者权杖：恐慌": {
+   "duration": { "minutes": 1, "saveEnds": { "ability": "wis", "dc": 17, "at": "turnEnd" } },
+   "implies": ["XPHB:condition:恐慌"],
+   "text": "陷入恐慌状态，持续至多1分钟。每回合结束时可重新进行DC 17感知豁免，成功结束效应。"
+  }
+ }
+}

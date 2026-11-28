@@ -1,0 +1,75 @@
+{
+ "name": "劲敌硬币",
+ "automation": "full",
+ "text": "以魔法动作抛掷硬币并消耗充能（每日黎明恢复）：掷1d2，偶数（2）为正面，奇数（1）为背面。正面：以60尺内你可见的目标，目标进行DC 13感知豁免，失败受2d4心灵伤害并且在其下一回合结束前进行的下一次攻击检定具有劣势，成功受半伤；背面：你受到1d4心灵伤害。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "抛掷劲敌硬币",
+   "activation": "action",
+   "cost": [
+    { "resource": "物品充能:劲敌硬币" }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 60,
+    "filter": "canSee(self, target)"
+   },
+   "root": [
+    {
+     "kind": "table",
+     "dice": "1d2",
+     "label": "劲敌硬币",
+     "rows": [
+      {
+       "min": 1,
+       "text": "背面（奇数）：你受到 1d4 心灵伤害",
+       "do": [
+        { "kind": "damage", "dice": "1d4", "type": "心灵", "to": "self" }
+       ]
+      },
+      {
+       "min": 2,
+       "text": "正面（偶数）：目标进行 DC 13 感知豁免",
+       "do": [
+        {
+         "kind": "save",
+         "ability": "wis",
+         "dc": 13,
+         "onFail": [
+          { "kind": "damage", "id": "rc", "dice": "2d4", "type": "心灵" },
+          { "kind": "applyEffect", "template": "劲敌硬币：攻击劣势", "to": "target" }
+         ],
+         "onSuccess": [
+          { "kind": "damage", "ref": "rc", "scale": 0.5 }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "劲敌硬币：攻击劣势": {
+   "tags": ["magical"],
+   "duration": {
+    "until": { "at": "turnEnd", "of": "bearer", "nth": 1 },
+    "endsOn": [
+     { "event": "d20Rolled", "when": "event.roller == self.id && event.kind == 'attack'" }
+    ]
+   },
+   "rollMods": [
+    {
+     "on": { "kind": "attack" },
+     "who": "bearer",
+     "op": "disadv",
+     "label": "劲敌硬币：下一次攻击检定劣势"
+    }
+   ],
+   "text": "在你下一回合结束前进行的下一次攻击检定具有劣势。"
+  }
+ }
+}

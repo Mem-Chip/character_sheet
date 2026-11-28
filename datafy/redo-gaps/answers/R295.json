@@ -1,0 +1,121 @@
+{
+ "name": "风暴之盾",
+ "automation": "partial",
+ "text": "狂暴期间，风暴灵光（10 尺）内由你选择的生物获得与你风暴之魂相同的抗性（荒漠火焰、海洋闪电、冻原寒冷）。用「风暴之盾」选一次你的环境（光环自动随狂暴开关）；「由你选择的生物」按范围内全部盟友算，不想给的请自己留意。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "风暴之盾：选择环境",
+   "activation": "free",
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "你的风暴之魂是哪种环境？",
+     "options": [
+      {
+       "label": "荒漠（火焰）",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "template": "风暴之盾：荒漠"
+        }
+       ]
+      },
+      {
+       "label": "海洋（闪电）",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "template": "风暴之盾：海洋"
+        }
+       ]
+      },
+      {
+       "label": "冻原（寒冷）",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "template": "风暴之盾：冻原"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "风暴之盾：荒漠": {
+   "duration": {
+    "manual": true
+   },
+   "text": "风暴之盾：风暴灵光 10 尺内你选择的生物获得火焰抗性（狂暴期间）。",
+   "aura": {
+    "id": "storm-shield-d",
+    "radius": 10,
+    "affects": "allies",
+    "includeSelf": false,
+    "requires": "self.hasEffect('狂暴')",
+    "grant": {
+     "statics": [
+      {
+       "kind": "resist",
+       "values": [
+        "火焰"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "风暴之盾：海洋": {
+   "duration": {
+    "manual": true
+   },
+   "text": "风暴之盾：风暴灵光 10 尺内你选择的生物获得闪电抗性（狂暴期间）。",
+   "aura": {
+    "id": "storm-shield-s",
+    "radius": 10,
+    "affects": "allies",
+    "includeSelf": false,
+    "requires": "self.hasEffect('狂暴')",
+    "grant": {
+     "statics": [
+      {
+       "kind": "resist",
+       "values": [
+        "闪电"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "风暴之盾：冻原": {
+   "duration": {
+    "manual": true
+   },
+   "text": "风暴之盾：风暴灵光 10 尺内你选择的生物获得寒冷抗性（狂暴期间）。",
+   "aura": {
+    "id": "storm-shield-t",
+    "radius": 10,
+    "affects": "allies",
+    "includeSelf": false,
+    "requires": "self.hasEffect('狂暴')",
+    "grant": {
+     "statics": [
+      {
+       "kind": "resist",
+       "values": [
+        "寒冷"
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}

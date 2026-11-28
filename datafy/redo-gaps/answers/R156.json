@@ -1,0 +1,50 @@
+{
+ "name": "巫咒战士",
+ "automation": "partial",
+ "text": "中甲、盾牌、军用武器熟练由人物卡处理。长休后用「巫咒战士：魔契武器」选一把你熟练、不具双手属性的武器（或刃之魔契的契约武器）：用它攻击检定与伤害改用魅力调整值代替力量或敏捷，持续到下一次长休。引擎不检查武器是否熟练、是否有双手属性，请自己别选错；若魅力不比原属性高则不要启用。",
+ "actions": [
+  {
+   "id": "bind",
+   "name": "巫咒战士：魔契武器",
+   "activation": "free",
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "巫咒战士：魅力加持哪把武器？",
+     "pool": {
+      "from": "attacks"
+     },
+     "var": "hw",
+     "options": []
+    },
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "name": "巫咒战士",
+     "state": {
+      "weapon": "vars.hw"
+     },
+     "inline": {
+      "name": "巫咒战士",
+      "stackKey": "hexbladeBind",
+      "text": "被加持的武器：攻击检定与伤害用魅力调整值，到下一次长休。",
+      "duration": {
+       "endsOn": [
+        {
+         "event": "restCompleted",
+         "when": "event.kind == 'long'"
+        }
+       ]
+      },
+      "weaponMods": [
+       {
+        "weapon": "effect.state.weapon",
+        "ability": "cha"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

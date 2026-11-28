@@ -1,0 +1,29 @@
+{
+  "name": "巫咒盔甲",
+  "automation": "full",
+  "text": "被你咒剑诅咒的目标以一次攻击检定命中你时，你可以立刻用反应投一次 d6：骰出 4 或更高，这次攻击改为失手（不论其骰值是多少）。引擎会问你用不用反应，用了就自动掷 d6，4 以上直接把这次攻击改成未命中。",
+  "actions": [
+    {
+      "id": "use",
+      "name": "巫咒盔甲：投 d6 令命中改为失手",
+      "activation": "reaction",
+      "trigger": {
+        "on": "attackHit",
+        "role": "target",
+        "window": "before",
+        "when": "attacker.hasEffect('咒剑诅咒')"
+      },
+      "root": [
+        {
+          "kind": "table",
+          "dice": "1d6",
+          "label": "巫咒盔甲",
+          "rows": [
+            { "min": 1, "max": 3, "text": "骰出 3 或更低，攻击照常命中" },
+            { "min": 4, "max": 6, "text": "骰出 4 或更高，这次攻击改为失手", "do": [{ "kind": "modify", "modify": [{ "op": "cancel" }] }] }
+          ]
+        }
+      ]
+    }
+  ]
+}

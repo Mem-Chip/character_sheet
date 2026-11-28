@@ -1,0 +1,37 @@
+{
+ "name": "瞬息打击",
+ "automation": "partial",
+ "text": "若你在自己回合中执行了攻击动作，可以用附赠动作发起一次额外攻击（选一把武器，自动结算）。即使本回合已用过偷袭，这次攻击同样可以受益于偷袭，但不能在同一回合对同一目标偷袭两次——偷袭的次数限制引擎不会放行第二次，请自己手动补上偷袭伤害（classTable('偷袭')）并注意不是同一目标。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "瞬息打击",
+   "activation": "bonus",
+   "requires": "turn.isMine && self.usedThisTurn('攻击')",
+   "targeting": {
+    "type": "creature",
+    "count": 1
+   },
+   "tags": [
+    "weapon"
+   ],
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "瞬息打击：用哪把武器攻击？",
+     "pool": {
+      "from": "attacks"
+     },
+     "var": "sw",
+     "options": []
+    },
+    {
+     "kind": "castFrom",
+     "fromVar": "sw",
+     "to": "target",
+     "cost": []
+    }
+   ]
+  }
+ ]
+}

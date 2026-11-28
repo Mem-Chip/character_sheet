@@ -1,0 +1,53 @@
+{
+ "name": "哨卫灵光",
+ "automation": "full",
+ "text": "只要你未失能，你和灵光内你选择的盟友的先攻检定加你的熟练加值；灵光 10 尺，圣武士 18 级起 30 尺（自动）。",
+ "auras": [
+  {
+   "id": "sentinel",
+   "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
+   "affects": "allies",
+   "includeSelf": true,
+   "requires": "!self.has('失能')",
+   "stackKey": "哨卫灵光",
+   "grant": {
+    "rollMods": [
+     {
+      "on": {
+       "kind": "initiative"
+      },
+      "who": "bearer",
+      "op": "add",
+      "value": "source.pb",
+      "label": "哨卫灵光"
+     }
+    ]
+   }
+  }
+ ],
+ "effects": {
+  "哨卫灵光": {
+   "name": "哨卫灵光",
+   "statics": [],
+   "aura": {
+    "id": "哨卫灵光",
+    "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
+    "affects": "allies",
+    "includeSelf": true,
+    "grant": {
+     "rollMods": [
+      {
+       "on": {
+        "kind": "initiative"
+       },
+       "who": "bearer",
+       "op": "add",
+       "value": "source.pb",
+       "label": "哨卫灵光：先攻加值"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,77 @@
+{
+ "name": "灼光复仇",
+ "automation": "partial",
+ "text": "在你或 60 尺内盟友将要进行死亡豁免时使用（时机由你把握）：目标恢复生命值上限一半的生命值，可选择结束倒地；之后 30 尺内你选择的生物受到 2d8 + 魅力调整值光耀伤害并目盲到当前回合结束。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "灼光复仇",
+   "activation": "free",
+   "cost": [
+    {
+     "resource": "searing-vengeance"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 60,
+    "filter": "target.id == self.id || target.isAllyOf(self)"
+   },
+   "root": [
+    {
+     "kind": "heal",
+     "to": "target",
+     "amount": "floor(target.hpMax / 2)"
+    },
+    {
+     "kind": "if",
+     "when": "target.has('倒地') && ask('同时结束倒地状态吗？')",
+     "then": [
+      {
+       "kind": "removeEffect",
+       "from": "target",
+       "match": {
+        "name": "倒地"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "chooseTargets",
+     "prompt": "灼光复仇：被救者 30 尺内由你选择的生物",
+     "from": "all",
+     "within": {
+      "ft": "30",
+      "of": "target"
+     },
+     "exclude": [
+      "target"
+     ],
+     "count": "20",
+     "do": [
+      {
+       "kind": "damage",
+       "id": "sv",
+       "dice": "2d8 + self.mod.cha",
+       "type": "光耀"
+      },
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "template": "XPHB:condition:目盲",
+       "duration": {
+        "manual": true,
+        "endsOn": [
+         {
+          "event": "turnEnded"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

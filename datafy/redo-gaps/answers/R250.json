@@ -1,0 +1,43 @@
+{
+ "name": "生命转换",
+ "automation": "full",
+ "text": "你受到 (1 + slot.level)d8 黯蚀伤害（无视抗性与免疫，无法以任何方式减少），30 尺内一个你选择的可见生物恢复你所受伤害两倍的生命值。升环：每比 3 环高一环伤害多 1d8。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "生命转换",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 3
+     }
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 30
+   },
+   "root": [
+    {
+     "kind": "damage",
+     "dice": "(1 + slot.level)d8",
+     "type": "黯蚀",
+     "to": "self",
+     "ignoreResist": true,
+     "ignoreImmunity": true
+    },
+    {
+     "kind": "heal",
+     "amount": "2 * action.damageTotal",
+     "to": "target"
+    }
+   ]
+  }
+ ]
+}

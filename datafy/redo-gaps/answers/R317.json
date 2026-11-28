@@ -1,0 +1,60 @@
+{
+ "name": "刹时预知",
+ "automation": "full",
+ "text": "1 反应：你失败于一次 d20 检定时，把它改为 20；或一名生物以攻击检定命中你时，把那次攻击检定改为 1。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "刹时预知",
+   "activation": "reaction",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "trigger": {
+    "on": "d20Rolled",
+    "role": "any",
+    "window": "before",
+    "when": "(attacker.id == self.id && roll.failing) || (roll.kind == 'attack' && target.id == self.id && attacker.id != self.id && !roll.failing)"
+   },
+   "cost": [
+    {
+     "slot": {
+      "min": 8
+     }
+    }
+   ],
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "if",
+     "when": "attacker.id == self.id",
+     "then": [
+      {
+       "kind": "modify",
+       "modify": [
+        {
+         "op": "setD20",
+         "value": "20"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "kind": "modify",
+       "modify": [
+        {
+         "op": "setD20",
+         "value": "1"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

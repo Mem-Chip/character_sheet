@@ -1,0 +1,48 @@
+{
+ "name": "矮人坚毅",
+ "automation": "full",
+ "text": "在战斗中执行回避动作时，可以消耗一颗生命骰治愈自己：投掷该生命骰，恢复骰值 + 体质调整值点生命值（最低 1 点）。执行回避后会问你要不要用（自动花一颗生命骰并回血）；也可以直接点「矮人坚毅：回避自愈」。没有生命骰了就不能用。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "矮人坚毅：回避自愈",
+   "activation": "free",
+   "requires": "self.hitDiceLeft() > 0",
+   "root": [
+    {
+     "kind": "hitDie",
+     "to": "self",
+     "var": "hd"
+    },
+    {
+     "kind": "heal",
+     "amount": "max(1, vars.hd + self.mod.con)",
+     "to": "self"
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "dwarven-fortitude-dodge",
+   "label": "矮人坚毅：回避自愈",
+   "on": "actionDone",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "(action.name == '回避' || action.key == 'XPHB:action:回避') && self.hitDiceLeft() > 0",
+   "do": [
+    {
+     "kind": "hitDie",
+     "to": "self",
+     "var": "hd"
+    },
+    {
+     "kind": "heal",
+     "amount": "max(1, vars.hd + self.mod.con)",
+     "to": "self"
+    }
+   ]
+  }
+ ]
+}

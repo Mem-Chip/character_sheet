@@ -225,7 +225,7 @@
   "XDMG:item:矮人腰带": {
    "name": "矮人腰带",
    "automation": "partial",
-   "text": "获得矮人语；体质+2（至多20）。与矮人和灰矮人互动时的游说检定具有优势。若非矮人，获得60尺黑暗视觉、毒素抗性，且为避免/结束中毒状态所做的豁免检定具有优势（抗性与属性已由人物卡处理或手动调整）。",
+   "text": "获得矮人语；体质+2（至多20）。与矮人和灰矮人互动的魅力（游说）检定具有优势（对方是不是矮人要你确认）。不是矮人时额外获得60尺黑暗视觉、毒素抗性，以及避免 / 结束中毒状态的豁免优势（豁免优势对所有人生效：矮人和灰矮人本来就有，不叠加；属性与抗性已由人物卡处理）。",
    "rollMods": [
     {
      "on": {
@@ -242,7 +242,7 @@
       "kind": "save"
      },
      "who": "bearer",
-     "when": "ask('这次豁免是为了避免或结束中毒状态吗？')",
+     "when": "includes(roll.against, '中毒')",
      "op": "adv",
      "label": "矮人腰带：抗毒韧性"
     }
@@ -681,7 +681,7 @@
    ],
    "name": "白龙鳞甲",
    "automation": "partial",
-   "text": "+1 AC 与寒冷抗性已在人物卡处理。对抗龙类的战栗威仪与吐息武器豁免具有优势。每天可使用一次魔法动作感知30哩内最近的白龙方向和距离。",
+   "text": "+1 AC 与寒冷抗性已在人物卡处理。对抗龙类的威仪与吐息武器的豁免具有优势（已自动判定）。每天可使用一次魔法动作感知30哩内最近的白龙的方向和距离（需手动处理）。",
    "actions": [
     {
      "id": "use",
@@ -706,7 +706,7 @@
       "kind": "save"
      },
      "who": "bearer",
-     "when": "ask('这次豁免是对抗龙类的战栗威仪或吐息武器吗？')",
+     "when": "(includes(action.name, '吐息') || includes(action.name, '威仪')) && action.by.type == '龙类'",
      "op": "adv",
      "label": "白龙鳞甲：对抗龙类威仪/吐息"
     }
@@ -719,7 +719,7 @@
   "XDMG:item:百眼法袍": {
    "name": "百眼法袍",
    "automation": "partial",
-   "text": "着装此长袍期间，你在依赖视觉的感知（察觉）检定中具有优势；具有120尺黑暗视觉与真实视觉。\n【缺点】对法袍施展光亮术或5尺内施展昼明术会使你陷入目盲1分钟，每回合结束时可进行体质豁免尝试终止（光亮术DC 11，昼明术DC 15；需手动处理）。",
+   "text": "着装期间：依赖视觉的感知（察觉）检定具有优势（是否依赖视觉会问你）；120尺黑暗视觉与真实视觉（人物卡处理）。缺点：有人对法袍施展光亮术，或在其5尺内施展昼明术，你陷入目盲1分钟，每个自己回合结束可进行体质豁免（光亮术DC 11，昼明术DC 15），成功则结束。法术是否以法袍为目标 / 是否在法袍5尺内会问你确认。",
    "rollMods": [
     {
      "on": {
@@ -731,6 +731,64 @@
      "when": "ask('这次感知（察觉）检定依赖视觉吗？')",
      "op": "adv",
      "label": "百眼法袍：依赖视觉的察觉检定优势"
+    }
+   ],
+   "triggers": [
+    {
+     "id": "light-blind",
+     "label": "百眼法袍：光亮术致盲",
+     "on": "spellCast",
+     "role": "any",
+     "when": "event.key == 'XPHB:spell:光亮术' && ask('这道光亮术是以你的百眼法袍为目标吗？')",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "inline": {
+        "name": "百眼法袍：光亮术致盲",
+        "implies": [
+         "XPHB:condition:目盲"
+        ],
+        "duration": {
+         "minutes": 1,
+         "saveEnds": {
+          "ability": "con",
+          "dc": 11,
+          "at": "turnEnd"
+         }
+        },
+        "text": "对法袍施展光亮术：目盲1分钟，每个自己回合结束可进行DC 11体质豁免，成功结束。"
+       }
+      }
+     ]
+    },
+    {
+     "id": "daylight-blind",
+     "label": "百眼法袍：昼明术致盲",
+     "on": "spellCast",
+     "role": "any",
+     "when": "event.key == 'XPHB:spell:昼明术' && ask('这道昼明术是在你的百眼法袍5尺内施展的吗？')",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "inline": {
+        "name": "百眼法袍：昼明术致盲",
+        "implies": [
+         "XPHB:condition:目盲"
+        ],
+        "duration": {
+         "minutes": 1,
+         "saveEnds": {
+          "ability": "con",
+          "dc": 15,
+          "at": "turnEnd"
+         }
+        },
+        "text": "在法袍5尺内施展昼明术：目盲1分钟，每个自己回合结束可进行DC 15体质豁免，成功结束。"
+       }
+      }
+     ]
     }
    ],
    "tags": [
@@ -1636,7 +1694,7 @@
   "XDMG:item:触须权杖": {
    "name": "触须权杖",
    "automation": "partial",
-   "text": "以魔法动作指挥三条触须攻击15尺内可见生物（可分别选择不同目标或同一目标）。为每条触须进行近战攻击检定（加值+9），命中造成 1d6 心灵伤害。若三条触须命中同一目标，目标必须通过 DC 15 敏捷豁免否则陷入束缚。被束缚的目标在每回合开始受到 3d6 心灵伤害，每回合结束可重新豁免。束缚在失能、离开15尺或以附赠动作放开时终止。",
+   "text": "持握时以魔法动作指挥三条触须，各对15尺内你可见的一个生物发动近战攻击（+9），命中造成1d6心灵伤害，可以分别选不同目标。若三条触须击中同一目标，该目标须通过DC 15敏捷豁免，否则陷入束缚（三条是否命中同一目标要你自己确认，引擎只数总命中数，命中不少于3次时会问你是哪个目标）。束缚的目标每个回合开始受3d6心灵伤害，每个自己回合结束可重新豁免。束缚在你失能、目标离开你15尺、或你用附赠动作放开目标时结束（失能自动判定；离开 15 尺只在目标回合开始时检查，其余时候请自己判断；视线不管）。",
    "actions": [
     {
      "id": "use",
@@ -1665,8 +1723,30 @@
        ]
       },
       {
-       "kind": "note",
-       "text": "若三条触须均命中同一目标，该目标须进行 DC 15 敏捷豁免，失败陷入束缚。束缚期间每回合开始受 3d6 心灵伤害，回合结束可重新豁免抵抗。"
+       "kind": "if",
+       "when": "action.hitCount >= 3",
+       "then": [
+        {
+         "kind": "chooseTargets",
+         "prompt": "触须权杖：三条触须都命中了哪个目标？（没有三条都命中同一目标就不选）",
+         "from": "targets",
+         "count": "1",
+         "do": [
+          {
+           "kind": "save",
+           "ability": "dex",
+           "dc": 15,
+           "onFail": [
+            {
+             "kind": "applyEffect",
+             "template": "触须权杖：束缚",
+             "to": "target"
+            }
+           ]
+          }
+         ]
+        }
+       ]
       }
      ]
     },
@@ -1674,14 +1754,78 @@
      "id": "dismiss",
      "name": "触须权杖：放开目标",
      "activation": "bonus",
+     "targeting": {
+      "type": "creature",
+      "count": 1,
+      "range": 15
+     },
      "root": [
       {
-       "kind": "note",
-       "text": "以附赠动作放开被触须权杖束缚的目标，终止其束缚效应。"
+       "kind": "removeEffect",
+       "from": "target",
+       "match": {
+        "name": "触须权杖：束缚"
+       }
       }
      ]
     }
    ],
+   "effects": {
+    "触须权杖：束缚": {
+     "tags": [
+      "magical"
+     ],
+     "implies": [
+      "XPHB:condition:束缚"
+     ],
+     "duration": {
+      "manual": true,
+      "saveEnds": {
+       "ability": "dex",
+       "dc": 15,
+       "at": "turnEnd"
+      },
+      "endsOn": [
+       {
+        "event": "effectApplied",
+        "when": "event.bearer == source.id && includes(event.conditions, '失能')"
+       }
+      ]
+     },
+     "triggers": [
+      {
+       "id": "tentacle-squeeze",
+       "label": "触须权杖：束缚伤害",
+       "on": "turnStarted",
+       "role": "actor",
+       "do": [
+        {
+         "kind": "if",
+         "when": "dist(self, source) > 15",
+         "then": [
+          {
+           "kind": "removeEffect",
+           "from": "self",
+           "match": {
+            "name": "触须权杖：束缚"
+           }
+          }
+         ],
+         "else": [
+          {
+           "kind": "damage",
+           "dice": "3d6",
+           "type": "心灵",
+           "to": "self"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "text": "被触须权杖的触须束缚：每个回合开始受3d6心灵伤害；每个自己回合结束可重新进行DC 15敏捷豁免；持有者失能、你离开其15尺、或持有者以附赠动作放开时结束。"
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -2072,8 +2216,8 @@
     }
    ],
    "name": "淬毒匕首",
-   "automation": "partial",
-   "text": "以附赠动作为匕首覆毒（持续1分钟，命中生物后消失）。命中生物后目标须进行 DC 15 体质豁免，失败受 2d10 毒素伤害并陷入中毒 1 分钟。直至次日黎明前限用一次。+1 固定加值已在人物卡处理。",
+   "automation": "full",
+   "text": "+1 固定加值已在人物卡处理。以附赠动作为匕首覆毒，持续 1 分钟（次日黎明前只能用一次）。覆毒期间用这把武器命中生物后，毒液消失，被命中的生物做 DC 15 体质豁免，失败受 2d10 毒素伤害并中毒 1 分钟（命中时自动结算）。",
    "actions": [
     {
      "id": "use",
@@ -2084,18 +2228,34 @@
        "resource": "物品次数:淬毒匕首"
       }
      ],
+     "targeting": {
+      "type": "self"
+     },
      "root": [
       {
-       "kind": "note",
-       "text": "匕首覆上毒液，持续1分钟。用此武器命中生物后毒液消失，对目标结算 DC 15 体质豁免与毒素伤害。"
+       "kind": "applyEffect",
+       "to": "self",
+       "template": "淬毒匕首：毒液"
       }
      ]
-    },
+    }
+   ],
+   "triggers": [
     {
      "id": "poison",
-     "name": "淬毒匕首：毒素爆发",
-     "activation": "none",
-     "root": [
+     "label": "淬毒匕首：毒素爆发",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "after",
+     "when": "attack.weapon && includes(attack.item, '淬毒匕首') && self.hasEffect('淬毒匕首：毒液')",
+     "do": [
+      {
+       "kind": "removeEffect",
+       "from": "self",
+       "match": {
+        "name": "淬毒匕首：毒液"
+       }
+      },
       {
        "kind": "save",
        "ability": "con",
@@ -2108,6 +2268,7 @@
         },
         {
          "kind": "applyEffect",
+         "to": "target",
          "template": "XPHB:condition:中毒",
          "duration": {
           "minutes": 1
@@ -2118,6 +2279,17 @@
      ]
     }
    ],
+   "effects": {
+    "淬毒匕首：毒液": {
+     "duration": {
+      "minutes": 1
+     },
+     "tags": [
+      "magical"
+     ],
+     "text": "匕首上覆着毒液，持续 1 分钟；用它命中生物后消失。"
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -2125,15 +2297,15 @@
   },
   "XDMG:item:打击之锤": {
    "name": "打击之锤",
-   "automation": "partial",
-   "text": "+1 魔法武器（已在人物卡处理）。攻击构装生物时加值提升为 +3（攻击与伤害额外 +2）。攻击检定掷出 20 时目标额外受 7 点钝击伤害；若目标为构装生物则受 14 点钝击伤害，且若生命值降至 25 及以下直接被摧毁（摧毁需手动处理）。",
+   "automation": "full",
+   "text": "+1 魔法武器（已在人物卡处理）。攻击构装生物时加值提升为 +3（攻击检定与伤害各再 +2）。用这把武器的攻击检定掷出 20 时，目标额外受 7 点钝击伤害；目标是构装生物则为 14 点；构装生物因这包伤害降到 25 及以下生命值时被摧毁（引擎自动补一笔伤害把它的生命值归零）。",
    "rollMods": [
     {
      "on": {
       "kind": "attack"
      },
      "who": "bearer",
-     "when": "attack.weapon && target.type == '构装生物'",
+     "when": "attack.weapon && includes(attack.item, '打击之锤') && target.type == '构装生物'",
      "op": "add",
      "value": 2,
      "label": "打击之锤（构装生物）：攻击检定额外+2"
@@ -2143,7 +2315,7 @@
       "kind": "damage"
      },
      "who": "bearer",
-     "when": "attack.weapon && target.type == '构装生物'",
+     "when": "attack.weapon && includes(attack.item, '打击之锤') && target.type == '构装生物'",
      "op": "add",
      "value": 2,
      "label": "打击之锤（构装生物）：伤害掷骰额外+2"
@@ -2152,26 +2324,33 @@
    "triggers": [
     {
      "id": "smiting-crit",
-     "label": "打击之锤：暴击额外钝击伤害",
+     "label": "打击之锤",
      "on": "attackHit",
      "role": "actor",
      "window": "before",
-     "when": "attack.weapon && roll.natural == 20",
+     "when": "attack.weapon && includes(attack.item, '打击之锤') && roll.natural == 20",
      "do": [
       {
        "kind": "addDamage",
        "dice": "cond(target.type == '构装生物', 14, 7)",
        "type": "钝击"
-      },
+      }
+     ]
+    },
+    {
+     "id": "smiting-destroy",
+     "label": "打击之锤：摧毁构装生物",
+     "on": "damageTaken",
+     "role": "actor",
+     "window": "after",
+     "when": "target.type == '构装生物' && includes(damage.parts, '打击之锤') && target.hp > 0 && target.hp <= 25",
+     "do": [
       {
-       "kind": "if",
-       "when": "target.type == '构装生物'",
-       "then": [
-        {
-         "kind": "note",
-         "text": "打击之锤：构装生物受到该伤害后生命值若降至 25 及以下，则直接被摧毁。"
-        }
-       ]
+       "kind": "damage",
+       "dice": "target.hp",
+       "type": "钝击",
+       "ignoreResist": true,
+       "ignoreImmunity": true
       }
      ]
     }
@@ -2562,23 +2741,27 @@
   },
   "XDMG:item:发条护符": {
    "name": "发条护符",
-   "automation": "partial",
-   "text": "佩戴该护符期间，当你进行一次攻击检定时，你可以放弃掷骰并在d20的骰值上取10（每日黎明恢复1充能）。",
-   "actions": [
+   "automation": "full",
+   "text": "佩戴期间进行攻击检定时，你可以放弃掷骰，d20的骰值取10。该词条一经使用，直至次日黎明前无法再次使用（1充能，黎明恢复）。",
+   "triggers": [
     {
-     "id": "use",
-     "name": "发条护符：取10",
-     "activation": "free",
+     "id": "take-ten",
+     "label": "发条护符：取10",
+     "on": "d20Rolled",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "when": "roll.kind == 'attack' && roll.roller == self.id",
      "cost": [
       {
        "resource": "物品充能:发条护符",
        "n": 1
       }
      ],
-     "root": [
+     "modify": [
       {
-       "kind": "note",
-       "text": "本次攻击检定放弃掷骰，d20 骰值直接取 10"
+       "op": "setD20",
+       "value": "10"
       }
      ]
     }
@@ -3673,7 +3856,7 @@
    ],
    "name": "黑暗碎片护符",
    "automation": "partial",
-   "text": "可作为魔契师法术法器。此外，你可以使用一个动作尝试施展一道未知的魔契师戏法（施法时间须为1动作），需进行一次DC 10的智力（奥秘）检定；成功则施展该法术，失败则动作浪费。无论成功与否，完成长休前不能再次使用。",
+   "text": "可作为魔契师法术法器。作为魔法动作，你可以尝试施展一道你未知的魔契师戏法（施法时间须为动作）：先进行DC 10的智力（奥秘）检定，成功则施展该戏法，失败则法术失效、动作浪费。无论成败，完成长休前都不能再次使用。（范围或自身为目标的戏法，用动作前先选好一个目标；不需要目标的戏法也请随便点一个。）",
    "actions": [
     {
      "id": "use",
@@ -3684,7 +3867,23 @@
        "resource": "物品次数:黑暗碎片护符"
       }
      ],
+     "targeting": {
+      "type": "creature",
+      "count": 1,
+      "range": 120
+     },
      "root": [
+      {
+       "kind": "choose",
+       "prompt": "选择要尝试施展的魔契师戏法",
+       "var": "pick",
+       "pool": {
+        "from": "spells",
+        "list": "魔契师",
+        "maxLevel": "0",
+        "castTime": "action"
+       }
+      },
       {
        "kind": "check",
        "ability": "int",
@@ -3692,14 +3891,17 @@
        "dc": 10,
        "onSuccess": [
         {
-         "kind": "note",
-         "text": "检定成功：施展所选魔契师戏法"
+         "kind": "castFrom",
+         "fromVar": "pick",
+         "to": "target",
+         "cost": [],
+         "activation": "free"
         }
        ],
        "onFail": [
         {
          "kind": "note",
-         "text": "检定失败：施法失败，动作浪费"
+         "text": "黑暗碎片护符：检定失败，施法失败，动作浪费。"
         }
        ]
       }
@@ -4529,25 +4731,25 @@
   "XDMG:item:活力药水": {
    "name": "活力药水",
    "automation": "partial",
-   "text": "以附赠动作饮下药水，移除你具有的任何力竭等级并结束中毒状态。接下来的 24 小时内消耗生命值骰恢复生命值时直接取最大值（生命骰取最大值需短休时手动处理或由掷骰修正生效）。",
+   "text": "以附赠动作饮下：移除你的全部力竭等级，结束你的中毒状态（都自动）。接下来 24 小时内你消耗生命值骰恢复生命值时直接取最大值：生命骰是在休息里花的，引擎的战斗里没有花生命骰的治疗可以改，请自己按最大值算。",
    "actions": [
     {
      "id": "use",
-     "name": "饮用活力药水",
+     "name": "活力药水",
      "activation": "bonus",
+     "tags": [
+      "item",
+      "magical"
+     ],
      "cost": [
       {
        "resource": "物品:活力药水"
       }
      ],
+     "targeting": {
+      "type": "self"
+     },
      "root": [
-      {
-       "kind": "removeEffect",
-       "match": {
-        "key": "XPHB:condition:中毒"
-       },
-       "from": "self"
-      },
       {
        "kind": "removeEffect",
        "match": {
@@ -4556,9 +4758,16 @@
        "from": "self"
       },
       {
+       "kind": "removeEffect",
+       "match": {
+        "implies": "中毒"
+       },
+       "from": "self"
+      },
+      {
        "kind": "applyEffect",
-       "template": "活力药水",
-       "to": "self"
+       "to": "self",
+       "template": "活力药水"
       }
      ]
     }
@@ -4571,17 +4780,7 @@
      "tags": [
       "magical"
      ],
-     "text": "消耗生命值骰来恢复生命值时直接取用最大值。",
-     "rollMods": [
-      {
-       "on": {
-        "kind": "heal"
-       },
-       "who": "bearer",
-       "op": "maxDice",
-       "label": "活力药水：生命骰治疗最大值"
-      }
-     ]
+     "text": "接下来 24 小时内，消耗生命值骰来恢复生命值时直接取用最大值（请自己按最大值算）。"
     }
    },
    "tags": [
@@ -5570,8 +5769,8 @@
   },
   "XDMG:item:劲敌硬币": {
    "name": "劲敌硬币",
-   "automation": "partial",
-   "text": "以动作抛掷硬币并指定 60 尺内可见生物，掷 1d20。若为偶数（正面），目标进行 DC 13 感知豁免，失败受 2d4 心灵伤害且下次攻击检定具有劣势（下回合结束前），成功伤害减半；若为奇数（背面）自身受到 1d4 心灵伤害。每日黎明重获充能。",
+   "automation": "full",
+   "text": "以魔法动作抛掷硬币并消耗充能（每日黎明恢复）：掷1d2，偶数（2）为正面，奇数（1）为背面。正面：以60尺内你可见的目标，目标进行DC 13感知豁免，失败受2d4心灵伤害并且在其下一回合结束前进行的下一次攻击检定具有劣势，成功受半伤；背面：你受到1d4心灵伤害。",
    "actions": [
     {
      "id": "use",
@@ -5585,15 +5784,30 @@
      "targeting": {
       "type": "creature",
       "count": 1,
-      "range": 60
+      "range": 60,
+      "filter": "canSee(self, target)"
      },
      "root": [
       {
-       "kind": "choose",
-       "prompt": "抛掷硬币结果（偶数正面，奇数背面）",
-       "options": [
+       "kind": "table",
+       "dice": "1d2",
+       "label": "劲敌硬币",
+       "rows": [
         {
-         "label": "正面（偶数）：目标 DC 13 感知豁免",
+         "min": 1,
+         "text": "背面（奇数）：你受到 1d4 心灵伤害",
+         "do": [
+          {
+           "kind": "damage",
+           "dice": "1d4",
+           "type": "心灵",
+           "to": "self"
+          }
+         ]
+        },
+        {
+         "min": 2,
+         "text": "正面（偶数）：目标进行 DC 13 感知豁免",
          "do": [
           {
            "kind": "save",
@@ -5607,8 +5821,9 @@
              "type": "心灵"
             },
             {
-             "kind": "note",
-             "text": "目标在其下一回合结束前进行的下一次攻击检定具有劣势"
+             "kind": "applyEffect",
+             "template": "劲敌硬币：攻击劣势",
+             "to": "target"
             }
            ],
            "onSuccess": [
@@ -5620,23 +5835,43 @@
            ]
           }
          ]
-        },
-        {
-         "label": "背面（奇数）：自身受到 1d4 心灵伤害",
-         "do": [
-          {
-           "kind": "damage",
-           "dice": "1d4",
-           "type": "心灵",
-           "to": "self"
-          }
-         ]
         }
        ]
       }
      ]
     }
    ],
+   "effects": {
+    "劲敌硬币：攻击劣势": {
+     "tags": [
+      "magical"
+     ],
+     "duration": {
+      "until": {
+       "at": "turnEnd",
+       "of": "bearer",
+       "nth": 1
+      },
+      "endsOn": [
+       {
+        "event": "d20Rolled",
+        "when": "event.roller == self.id && event.kind == 'attack'"
+       }
+      ]
+     },
+     "rollMods": [
+      {
+       "on": {
+        "kind": "attack"
+       },
+       "who": "bearer",
+       "op": "disadv",
+       "label": "劲敌硬币：下一次攻击检定劣势"
+      }
+     ],
+     "text": "在你下一回合结束前进行的下一次攻击检定具有劣势。"
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -6029,14 +6264,14 @@
    ],
    "name": "凯斯之剑",
    "automation": "partial",
-   "text": "+3 巨剑。攻击检定 19-20 暴击；对不死生物命中额外造成 2d10 挥砍伤害。先攻检定 +1d10。每日可施展召雷术、圣言术、死亡一指各一次（DC 18，长休恢复）。出鞘 1 分钟未见血需 DC 15 魅力豁免。发动攻击时可将攻击加值转移给 AC（手动调整）。固定加值与暗蚀抗性已在人物卡处理。",
+   "text": "+3 巨剑。攻击检定 19-20 暴击；对不死生物命中额外造成 2d10 挥砍伤害。先攻检定 +1d10。每日可施展召雷术、圣言术、死亡一指各一次（DC 18，长休恢复）。出鞘 1 分钟未见血需 DC 15 魅力豁免。发动攻击时可将攻击加值转移给 AC（防御之刃，需手动调整）。固定加值与暗蚀抗性已在人物卡处理。",
    "rollMods": [
     {
      "on": {
       "kind": "attack"
      },
      "who": "bearer",
-     "when": "attack.weapon",
+     "when": "attack.weapon && includes(attack.item, '凯斯之剑')",
      "op": "critRange",
      "value": 19,
      "label": "凯斯之剑：19-20 暴击"
@@ -6058,7 +6293,7 @@
      "on": "attackHit",
      "role": "actor",
      "window": "before",
-     "when": "attack.weapon && target.type == '不死生物'",
+     "when": "attack.weapon && includes(attack.item, '凯斯之剑') && target.type == '不死生物'",
      "do": [
       {
        "kind": "addDamage",
@@ -6385,7 +6620,7 @@
   "XDMG:item:恐惧之锤": {
    "name": "恐惧之锤",
    "automation": "partial",
-   "text": "持握期间可以魔法动作消耗1充能释放恐惧波动，30尺内自选生物须通过DC 15感知豁免，否则陷入恐慌1分钟。恐慌期间须尽力远离持有者、无法发动借机攻击、只能疾走或摆脱阻碍移动（无路可逃时可回避）。其回合结束时可重复豁免结束效应。特定移动限制需手动处理。",
+   "text": "持握期间可以魔法动作消耗1充能释放恐惧波动，30尺内你所选择的每个生物须通过DC 15感知豁免，否则陷入恐慌1分钟。恐慌期间不能发动借机攻击（已自动处理）；其回合内必须尽可能向远离你的方向移动、只能疾走或尝试摆脱阻碍移动的效应、无处可逃时可以回避（引擎不管强制移动，需手动遵守）。该生物每个自己回合结束时可再次豁免，成功则效应提前结束。",
    "actions": [
     {
      "id": "use",
@@ -6398,29 +6633,20 @@
       }
      ],
      "targeting": {
-      "type": "area",
-      "range": "self",
-      "area": {
-       "shape": "sphere",
-       "radius": 30
-      }
+      "type": "creature",
+      "count": 20,
+      "range": 30
      },
      "root": [
       {
-       "kind": "forEach",
-       "in": "area",
-       "do": [
+       "kind": "save",
+       "ability": "wis",
+       "dc": 15,
+       "onFail": [
         {
-         "kind": "save",
-         "ability": "wis",
-         "dc": 15,
-         "onFail": [
-          {
-           "kind": "applyEffect",
-           "template": "恐惧之锤恐慌",
-           "to": "target"
-          }
-         ]
+         "kind": "applyEffect",
+         "template": "恐惧之锤恐慌",
+         "to": "target"
         }
        ]
       }
@@ -6430,9 +6656,17 @@
    "effects": {
     "恐惧之锤恐慌": {
      "name": "恐惧之锤：恐慌",
+     "tags": [
+      "magical"
+     ],
      "implies": [
       "XPHB:condition:恐慌"
      ],
+     "flags": {
+      "cannot": [
+       "opportunityAttack"
+      ]
+     },
      "duration": {
       "minutes": 1,
       "saveEnds": {
@@ -6441,7 +6675,7 @@
        "at": "turnEnd"
       }
      },
-     "text": "恐慌1分钟。回合内必须尽可能远离来源移动，不能发动借机攻击，只能执行疾走或摆脱阻止移动的效应（无路可走可回避）。回合结束可进行DC 15感知豁免。"
+     "text": "恐慌1分钟。回合内必须尽可能向远离恐惧之锤持有者的方向移动，不能发动借机攻击，只能执行疾走或尝试摆脱阻止移动的效应（无处可逃时可回避）。每个自己回合结束时可进行DC 15感知豁免，成功则结束。"
     }
    },
    "tags": [
@@ -6992,7 +7226,7 @@
    ],
    "name": "雷霆巨棒",
    "automation": "partial",
-   "text": "力量设为20（人物卡已处理）。\n命中生物额外造成 1d8 雷鸣伤害，命中未被携带的物件额外造成 3d8 雷鸣伤害。\n【雷霆霹雳】：以动作击打坚硬表面，制造30尺锥状区域，区域内生物须通过 DC 15 力量豁免否则倒地，未被携带的非魔法物件受 3d8 雷鸣伤害。\n【地震术】：以动作敲击地面引起50尺半径强烈地震（次日黎明前限一次）。建筑物受50钝击伤害；地面生物 DC 20 敏捷豁免否则倒地，维持专注的生物 DC 20 体质豁免否则被打断。可打开30尺深10尺宽裂缝，上方生物须 DC 20 敏捷豁免否则落入，建筑物坍塌。",
+   "text": "力量设为 20（人物卡已处理）。用这把武器命中生物额外造成 1d8 雷鸣伤害（命中未被穿着或携带的物件额外 3d8，请手动加）。\n【雷霆霹雳】魔法动作：30 尺锥形内的生物 DC 15 力量豁免，失败倒地；区域内未被穿着或携带的非魔法物件受 3d8 雷鸣伤害（物件请手动处理）。\n【地震术】魔法动作，次日黎明前限一次：50 尺半径内地面上的生物 DC 20 敏捷豁免，失败倒地；正在专注的生物再做 DC 20 体质豁免，失败专注被打断（自动）。建筑物受 50 点钝击伤害、30 尺深 10 尺宽的裂缝及坠落请手动处理。",
    "triggers": [
     {
      "id": "thunder-hit",
@@ -7000,7 +7234,7 @@
      "on": "attackHit",
      "role": "actor",
      "window": "before",
-     "when": "attack.weapon",
+     "when": "attack.weapon && includes(attack.item, '雷霆巨棒')",
      "do": [
       {
        "kind": "addDamage",
@@ -7015,6 +7249,9 @@
      "id": "thunderclap",
      "name": "雷霆巨棒：雷霆霹雳",
      "activation": "action",
+     "tags": [
+      "magical"
+     ],
      "targeting": {
       "type": "area",
       "range": "self",
@@ -7052,6 +7289,9 @@
      "id": "earthquake",
      "name": "雷霆巨棒：地震术",
      "activation": "action",
+     "tags": [
+      "magical"
+     ],
      "cost": [
       {
        "resource": "物品次数:雷霆巨棒"
@@ -7081,12 +7321,39 @@
            "to": "target"
           }
          ]
+        },
+        {
+         "kind": "if",
+         "when": "target.concentrating",
+         "then": [
+          {
+           "kind": "save",
+           "ability": "con",
+           "dc": 20,
+           "onFail": [
+            {
+             "kind": "applyEffect",
+             "to": "target",
+             "name": "地震术：专注被打断",
+             "inline": {
+              "flags": {
+               "breaksConcentration": true
+              },
+              "duration": {
+               "instant": true
+              },
+              "text": "专注被地震打断。"
+             }
+            }
+           ]
+          }
+         ]
         }
        ]
       },
       {
        "kind": "note",
-       "text": "区域内建筑物受到50钝击伤害；维持专注的生物须通过 DC 20 体质豁免否则专注被打断；可在地面打开30尺深10尺宽裂缝，裂缝上方生物须 DC 20 敏捷豁免否则坠落，建筑物坍塌落入。"
+       "text": "区域内建筑物受到 50 点钝击伤害；可在地面打开 30 尺深 10 尺宽的裂缝，裂缝开口处的生物 DC 20 敏捷豁免，失败坠落，建筑物坍塌落入（请手动处理）。"
       }
      ]
     }
@@ -9889,7 +10156,7 @@
   "XDMG:item:辟矢夺箭手套": {
    "name": "辟矢夺箭手套",
    "automation": "partial",
-   "text": "当你被远程或投掷武器命中且至少空着一只手时，可以用反应减少 1d10 + 敏捷调整值的伤害。若伤害减少到 0，可选择抓住抛掷物（手动处理）。",
+   "text": "被远程或投掷武器的攻击命中、且你至少空着一只手时，可以用反应减少 1d10 + 敏捷调整值的伤害（「空着一只手」请自己确认）。若伤害减到 0，你可以抓住击中你的抛掷物（抓取物品引擎不管，请手动处理）。",
    "triggers": [
     {
      "id": "deflect",
@@ -9898,6 +10165,7 @@
      "role": "target",
      "window": "before",
      "optional": true,
+     "when": "damage.isAttack && attack.weapon && attack.ranged",
      "cost": [
       {
        "economy": "reaction"
@@ -9907,12 +10175,6 @@
       {
        "op": "reduceDamage",
        "value": "1d10 + self.mod.dex"
-      }
-     ],
-     "do": [
-      {
-       "kind": "note",
-       "text": "辟矢夺箭：若伤害减少到 0 且你至少空着一只手，你可以抓住击中你的抛掷物。"
       }
      ]
     }
@@ -10289,21 +10551,56 @@
   "XDMG:item:锐锋之油": {
    "name": "锐锋之油",
    "automation": "partial",
-   "text": "消耗品。花费1分钟将油涂抹在一把非魔法挥砍/穿刺近战武器或20发弹药上，使其变为+3武器或+3弹药，持续1小时。武器属性加值需手动处理。",
+   "text": "消耗品。花 1 分钟把油涂在一把近战武器上（只对非魔法、造成挥砍或穿刺伤害的近战武器有效，请自己确认），之后它变成 +3 武器（攻击和伤害 +3，视为魔法武器；油渗入后没有时间限制，请手动摘掉）。涂在二十发弹药上的用法引擎不管，请手动处理。",
    "actions": [
     {
      "id": "use",
      "name": "涂抹锐锋之油",
-     "activation": "action",
+     "activation": {
+      "minutes": 1
+     },
      "cost": [
       {
        "resource": "物品:锐锋之油"
       }
      ],
+     "targeting": {
+      "type": "self"
+     },
      "root": [
       {
-       "kind": "note",
-       "text": "花费1分钟涂抹在一把非魔法挥砍/穿刺近战武器或20发弹药上，使其变为+3武器或+3弹药，持续1小时。"
+       "kind": "choose",
+       "prompt": "涂在哪把近战武器上？（必须是非魔法、造成挥砍或穿刺伤害的）",
+       "var": "w",
+       "pool": {
+        "from": "attacks",
+        "melee": true
+       },
+       "options": []
+      },
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "name": "锐锋之油",
+       "state": {
+        "weapon": "vars.w"
+       },
+       "inline": {
+        "duration": {
+         "manual": true
+        },
+        "tags": [
+         "magical"
+        ],
+        "weaponMods": [
+         {
+          "weapon": "effect.state.weapon",
+          "bonus": "3",
+          "magic": true
+         }
+        ],
+        "text": "涂了锐锋之油的武器变为 +3 武器（攻击检定和伤害 +3，视为魔法武器）。"
+       }
       }
      ]
     }
@@ -11505,7 +11802,7 @@
    ],
    "name": "速度之靴",
    "automation": "partial",
-   "text": "以附赠动作碰撞鞋跟激活，步行速度翻倍，敌人的借机攻击具有劣势。每回合结束时若处于倒地则停止运作。最多运作10分钟，每次至少扣除1分钟；不使用时每2分钟恢复1分钟使用时间（长休完全恢复）。",
+   "text": "着装期间可以附赠动作互击脚后跟：速度加倍，任何生物对你发动借机攻击时具有劣势（已自动处理）；再次互击脚后跟终止。使用该靴子词条累计10分钟后魔法效应失效，直到长休：每次激活扣1分钟的可用时间，效应自己最多持续10分钟；实际用了多久（多于1分钟的部分）引擎不计，请自己累计。",
    "actions": [
     {
      "id": "use",
@@ -11526,9 +11823,26 @@
        ],
        "else": [
         {
-         "kind": "applyEffect",
-         "template": "速度之靴",
-         "to": "self"
+         "kind": "if",
+         "when": "self.resource('物品资源:速度之靴:分钟') > 0",
+         "then": [
+          {
+           "kind": "resource",
+           "id": "物品资源:速度之靴:分钟",
+           "delta": -1
+          },
+          {
+           "kind": "applyEffect",
+           "template": "速度之靴",
+           "to": "self"
+          }
+         ],
+         "else": [
+          {
+           "kind": "note",
+           "text": "速度之靴：10 分钟的可用时间已经用完，魔法效应失效，直到长休。"
+          }
+         ]
         }
        ]
       }
@@ -11537,7 +11851,10 @@
    ],
    "effects": {
     "速度之靴": {
-     "text": "步行速度翻倍，任何生物对你发动的借机攻击遭受劣势。回合结束若倒地则停止运作。",
+     "text": "速度加倍，任何生物对你发动借机攻击时具有劣势。",
+     "duration": {
+      "minutes": 10
+     },
      "statics": [
       {
        "kind": "speed",
@@ -11550,27 +11867,9 @@
         "kind": "attack"
        },
        "who": "against",
-       "when": "ask('这次攻击是对速度之靴穿戴者发动的借机攻击吗？')",
+       "when": "action.parent.key == 'XPHB:action:借机攻击'",
        "op": "disadv",
        "label": "速度之靴：借机攻击劣势"
-      }
-     ],
-     "triggers": [
-      {
-       "id": "prone-stop",
-       "label": "倒地停止运作",
-       "on": "turnEnded",
-       "role": "actor",
-       "when": "self.has('倒地')",
-       "do": [
-        {
-         "kind": "removeEffect",
-         "match": {
-          "name": "速度之靴"
-         },
-         "from": "self"
-        }
-       ]
       }
      ]
     }
@@ -11583,7 +11882,7 @@
   "XDMG:item:缩小药水": {
    "name": "缩小药水",
    "automation": "partial",
-   "text": "饮下这瓶药水后获得法术变巨/缩小术中的“缩小”效应，持续 1d4 小时（无需专注）。体型缩小一级，力量检定与力量豁免具有劣势；使用缩小的武器或徒手打击命中时伤害减少 1d4（无法降至 1 以下，需手动调整）。",
+   "text": "饮下后获得变巨/缩小术的“缩小”效应，持续1d4小时（无需专注，已自动掷）：力量检定与力量豁免具有劣势；使用缩小的武器或徒手打击命中时伤害减少1d4（伤害总数不高于4时不减，以免降到1以下，已自动处理）。体型缩小一级引擎不管，需手动标记。",
    "actions": [
     {
      "id": "use",
@@ -11596,13 +11895,67 @@
      ],
      "root": [
       {
-       "kind": "applyEffect",
-       "template": "缩小",
-       "to": "self"
-      },
-      {
-       "kind": "note",
-       "text": "持续 1d4 小时（无需专注）。体型缩小一级；使用缩小的武器或徒手打击造成伤害时减少 1d4（不可降至 1 以下）。"
+       "kind": "table",
+       "dice": "1d4",
+       "label": "缩小药水持续时间（小时）",
+       "rows": [
+        {
+         "min": 1,
+         "text": "持续 1 小时",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "template": "缩小",
+           "to": "self",
+           "duration": {
+            "hours": 1
+           }
+          }
+         ]
+        },
+        {
+         "min": 2,
+         "text": "持续 2 小时",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "template": "缩小",
+           "to": "self",
+           "duration": {
+            "hours": 2
+           }
+          }
+         ]
+        },
+        {
+         "min": 3,
+         "text": "持续 3 小时",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "template": "缩小",
+           "to": "self",
+           "duration": {
+            "hours": 3
+           }
+          }
+         ]
+        },
+        {
+         "min": 4,
+         "text": "持续 4 小时",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "template": "缩小",
+           "to": "self",
+           "duration": {
+            "hours": 4
+           }
+          }
+         ]
+        }
+       ]
       }
      ]
     }
@@ -11626,7 +11979,23 @@
        "label": "缩小：力量检定与豁免劣势"
       }
      ],
-     "text": "体型缩小一级；力量检定和力量豁免具有劣势；使用缩小的武器或徒手打击命中时伤害减少 1d4（无法降至 1 以下，需手动处理）。"
+     "triggers": [
+      {
+       "id": "shrink-dmg",
+       "label": "缩小：缩小的武器伤害减少",
+       "on": "damageIncoming",
+       "role": "actor",
+       "window": "before",
+       "when": "damage.isAttack && (attack.weapon || attack.unarmed) && damage.amount > 4",
+       "modify": [
+        {
+         "op": "reduceDamage",
+         "value": "1d4"
+        }
+       ]
+      }
+     ],
+     "text": "体型缩小一级；力量检定和力量豁免具有劣势；使用缩小的武器或徒手打击命中时伤害减少1d4（不会降到1以下）。"
     }
    },
    "tags": [
@@ -11988,25 +12357,64 @@
   },
   "XDMG:item:瓦解之锤": {
    "name": "瓦解之锤",
-   "automation": "partial",
-   "text": "使用这把魔法武器命中邪魔或不死生物时，目标额外受2d6光耀伤害。若目标生命值因此降至25及以下，须进行DC 15感知豁免，失败则被摧毁，成功则陷入恐慌状态至你的下一回合结束。持握期间散发20尺明亮光照与20尺微光光照。豁免判定与恐慌需手动处理。",
+   "automation": "full",
+   "text": "用这把魔法武器命中邪魔或不死生物时，目标额外受2d6光耀伤害。若目标因此生命值降到25及以下（且未死），须通过DC 15感知豁免：失败则被摧毁，成功则陷入恐慌直至你的下一回合结束。持握期间散发20尺明亮光照与额外20尺微光光照（光照引擎不管）。",
    "triggers": [
     {
      "id": "disruption-hit",
+     "label": "瓦解之锤：光耀伤害",
      "on": "attackHit",
      "role": "actor",
-     "window": "after",
-     "when": "attack.weapon && (target.type == '邪魔' || target.type == '不死生物' || target.type == 'fiend' || target.type == 'undead')",
+     "window": "before",
+     "when": "attack.weapon && includes(attack.item, '瓦解之锤') && (target.type == '邪魔' || target.type == '不死生物')",
      "do": [
       {
-       "kind": "damage",
+       "kind": "addDamage",
        "dice": "2d6",
-       "type": "光耀",
-       "to": "target"
-      },
+       "type": "光耀"
+      }
+     ]
+    },
+    {
+     "id": "disruption-destroy",
+     "label": "瓦解之锤：摧毁",
+     "on": "damageTaken",
+     "role": "actor",
+     "when": "damage.isAttack && attack.weapon && includes(attack.item, '瓦解之锤') && (target.type == '邪魔' || target.type == '不死生物') && target.hp > 0 && target.hp <= 25",
+     "do": [
       {
-       "kind": "note",
-       "text": "瓦解之锤：若邪魔或不死生物生命值因此降至25或更低，须进行DC 15感知豁免，失败被摧毁，成功则陷入恐慌直到你的下个回合结束。"
+       "kind": "save",
+       "ability": "wis",
+       "dc": 15,
+       "onFail": [
+        {
+         "kind": "damage",
+         "dice": "9999",
+         "type": "光耀",
+         "ignoreResist": true,
+         "ignoreImmunity": true
+        }
+       ],
+       "onSuccess": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "inline": {
+          "name": "瓦解之锤：恐慌",
+          "implies": [
+           "XPHB:condition:恐慌"
+          ],
+          "duration": {
+           "until": {
+            "at": "turnEnd",
+            "of": "source",
+            "nth": 1
+           }
+          },
+          "text": "恐慌，直至瓦解之锤持有者的下一回合结束。"
+         }
+        }
+       ]
       }
      ]
     }
@@ -12027,7 +12435,7 @@
    ],
    "name": "万法无常帽",
    "automation": "partial",
-   "text": "持握此帽子期间可作为法师法器。可以尝试施展一道未知的 1 环或更高环阶法师法术（消耗对应法术位）。进行智力（奥秘）检定（DC 10+法术环阶），成功则正常施展该法术且直到短休或长休前不能再次使用；失败则施法失败并掷 1d100 决定狂乱效应。法术位扣除、检定与随机效应由人工处理。",
+   "text": "持握期间可作为法师法术法器。可以尝试施展一道你未知的法师法术：消耗该环阶的法术位，进行智力（奥秘）检定（DC 10 + 法术环阶）。成功则以正常施法时间施展，短休或长休前不能再用；失败则法术不施展（该词条的使用次数不消耗），在狂乱魔法表上掷1d100决定随机效应。引擎只自动处理：选法师法术（环阶等于所用法术位）、检定、震慑 / 中毒 / 石化与随机法术；蝴蝶、物件、生物、蝙蝠群、传送门、魔法物品要手动处理；法术材料成分不得多于1000GP需自己确认。",
    "actions": [
     {
      "id": "use",
@@ -12036,12 +12444,300 @@
      "cost": [
       {
        "resource": "物品次数:万法无常帽"
+      },
+      {
+       "slot": {
+        "min": 1
+       }
       }
      ],
      "root": [
       {
-       "kind": "note",
-       "text": "决定施展的法师法术并手动扣除对应环阶法术位。进行智力（奥秘）检定（DC 10+法术环阶）：成功则正常施展该法术；失败则在狂乱效应表掷 1d100 决定发生的随机效应。"
+       "kind": "choose",
+       "prompt": "选择要尝试的法师法术（环阶等于你所用的法术位）",
+       "var": "pick",
+       "pool": {
+        "from": "spells",
+        "list": "法师",
+        "minLevel": "slot.level",
+        "maxLevel": "slot.level"
+       }
+      },
+      {
+       "kind": "check",
+       "ability": "int",
+       "skill": "奥秘",
+       "dc": "10 + slot.level",
+       "onSuccess": [
+        {
+         "kind": "castFrom",
+         "fromVar": "pick",
+         "to": "target",
+         "cost": [],
+         "activation": "free"
+        }
+       ],
+       "onFail": [
+        {
+         "kind": "resource",
+         "id": "物品次数:万法无常帽",
+         "delta": 1
+        },
+        {
+         "kind": "table",
+         "dice": "1d100",
+         "label": "万法无常帽：狂乱魔法",
+         "rows": [
+          {
+           "min": 1,
+           "max": 50,
+           "text": "你施展一道随机法术（1d10）",
+           "do": [
+            {
+             "kind": "table",
+             "dice": "1d10",
+             "label": "万法无常帽：随机法术",
+             "rows": [
+              {
+               "min": 1,
+               "text": "施展变巨术",
+               "do": [
+                {
+                 "kind": "castFrom",
+                 "from": "XPHB:spell:变巨/缩小术#cast",
+                 "to": "target",
+                 "cost": [],
+                 "activation": "free"
+                }
+               ]
+              },
+              {
+               "min": 2,
+               "text": "施展缩小术",
+               "do": [
+                {
+                 "kind": "castFrom",
+                 "from": "XPHB:spell:变巨/缩小术#cast",
+                 "to": "target",
+                 "cost": [],
+                 "activation": "free"
+                }
+               ]
+              },
+              {
+               "min": 3,
+               "text": "施展妖火",
+               "do": [
+                {
+                 "kind": "castFrom",
+                 "from": "XPHB:spell:妖火#cast",
+                 "to": "target",
+                 "cost": [],
+                 "activation": "free"
+                }
+               ]
+              },
+              {
+               "min": 4,
+               "text": "施展火球术",
+               "do": [
+                {
+                 "kind": "castFrom",
+                 "from": "XPHB:spell:火球术#cast",
+                 "to": "target",
+                 "cost": [],
+                 "activation": "free"
+                }
+               ]
+              },
+              {
+               "min": 5,
+               "text": "施展造风术",
+               "do": [
+                {
+                 "kind": "castFrom",
+                 "from": "XPHB:spell:造风术#cast",
+                 "to": "target",
+                 "cost": [],
+                 "activation": "free"
+                }
+               ]
+              },
+              {
+               "min": 6,
+               "text": "施展隐形术",
+               "do": [
+                {
+                 "kind": "castFrom",
+                 "from": "XPHB:spell:隐形术#cast",
+                 "to": "self",
+                 "cost": [],
+                 "activation": "free"
+                }
+               ]
+              },
+              {
+               "min": 7,
+               "text": "施展闪电束",
+               "do": [
+                {
+                 "kind": "castFrom",
+                 "from": "XPHB:spell:闪电束#cast",
+                 "to": "target",
+                 "cost": [],
+                 "activation": "free"
+                }
+               ]
+              },
+              {
+               "min": 8,
+               "text": "施展魅影之力",
+               "do": [
+                {
+                 "kind": "castFrom",
+                 "from": "XPHB:spell:魅影之力#cast",
+                 "to": "target",
+                 "cost": [],
+                 "activation": "free"
+                }
+               ]
+              },
+              {
+               "min": 9,
+               "text": "施展变形术",
+               "do": [
+                {
+                 "kind": "castFrom",
+                 "from": "XPHB:spell:变形术#cast",
+                 "to": "target",
+                 "cost": [],
+                 "activation": "free"
+                }
+               ]
+              },
+              {
+               "min": 10,
+               "text": "施展臭云术",
+               "do": [
+                {
+                 "kind": "castFrom",
+                 "from": "XPHB:spell:臭云术#cast",
+                 "to": "target",
+                 "cost": [],
+                 "activation": "free"
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "min": 51,
+           "max": 55,
+           "text": "你相信刚刚发生了惊人的事而陷入震慑，直至你的下个回合结束",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "inline": {
+              "name": "万法无常帽：震慑",
+              "implies": [
+               "XPHB:condition:震慑"
+              ],
+              "duration": {
+               "until": {
+                "at": "turnEnd",
+                "of": "bearer",
+                "nth": 1
+               }
+              }
+             }
+            }
+           ]
+          },
+          {
+           "min": 56,
+           "max": 60,
+           "text": "30尺内一处10尺立方充满无害的蝴蝶，1分钟后消散（手动处理）"
+          },
+          {
+           "min": 61,
+           "max": 65,
+           "text": "你从帽子里拽出一个非魔法物件（1d4：强酸、炽火胶、撬棍、点燃的火把）"
+          },
+          {
+           "min": 66,
+           "max": 70,
+           "text": "你忍受魔法疾病的发作，陷入中毒1小时",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "inline": {
+              "name": "万法无常帽：中毒",
+              "implies": [
+               "XPHB:condition:中毒"
+              ],
+              "duration": {
+               "hours": 1
+              }
+             }
+            }
+           ]
+          },
+          {
+           "min": 71,
+           "max": 75,
+           "text": "你陷入石化，直至你的下个回合结束",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "inline": {
+              "name": "万法无常帽：石化",
+              "implies": [
+               "XPHB:condition:石化"
+              ],
+              "duration": {
+               "until": {
+                "at": "turnEnd",
+                "of": "bearer",
+                "nth": 1
+               }
+              }
+             }
+            }
+           ]
+          },
+          {
+           "min": 76,
+           "max": 80,
+           "text": "你从帽子里拽出一个非魔法物件（1d4：匕首、带爪钩的绳索、铁蒺藜、价值50GP的宝石）"
+          },
+          {
+           "min": 81,
+           "max": 85,
+           "text": "一名不受你控制的生物出现在你身旁1小时（1d4：骆驼、蟒蛇、大象、骡子，手动处理）"
+          },
+          {
+           "min": 86,
+           "max": 90,
+           "text": "一群敌对的蝙蝠群从帽子里飞出，占据你的空间并攻击你（手动处理）"
+          },
+          {
+           "min": 91,
+           "max": 95,
+           "text": "30尺内出现一扇10尺直径的双向传送门，保持到你下个回合结束，DM决定通往何方"
+          },
+          {
+           "min": 96,
+           "max": 100,
+           "text": "你从帽子里拽出一件魔法物品（1d6：1-3普通、4-5非普通、6珍稀），DM选择，未消耗则1小时后消失"
+          }
+         ]
+        }
+       ]
       }
      ]
     }
@@ -12054,7 +12750,7 @@
   "XDMG:item:万象无常牌": {
    "name": "万象无常牌",
    "automation": "partial",
-   "text": "一副由13张或22张卡牌组成的魔法牌组。在抽卡前必须声明抽取数量。每抽出一张卡牌立即生效，抽出后除愚者和小丑外会重新回到牌组中。卡牌具有极强大的改变命运或叙事效果，具体效应根据卡牌表格手动处理。",
+   "text": "一副13张或22张的魔法牌组。抽卡前必须声明抽几张，抽出后效应立即生效；抽出的牌会回到牌组，愚者和小丑除外（再骰到重掷）；两次抽卡间隔不得超过1小时。动作按牌组张数掷1d100决定抽到的牌，尤瑞艾莉诅咒、愚者、小丑的D20检定修正和太阳的临时生命值会自动处理；其余牌（属性变化、财产、物品、敌人、NPC、传送等）要手动结算，请对照原文牌表。愚者 / 小丑 / 谜题的「额外再抽」、抽不满声明张数时的自动飞出也需手动。",
    "actions": [
     {
      "id": "use",
@@ -12062,8 +12758,340 @@
      "activation": "action",
      "root": [
       {
-       "kind": "note",
-       "text": "声明要抽取的卡牌数量并投掷 1d100 决定抽出的卡牌，具体卡牌效果（平衡、彗星、城堡、尤瑞艾莉、命运、火焰、愚者、宝石、小丑、钥匙、骑士、月亮、谜题、浪客、废墟、智者、骷髅、星辰、太阳、禽爪、王座、虚空）请查阅万象无常牌规则并手动结算。"
+       "kind": "choose",
+       "prompt": "牌组有几张牌？",
+       "options": [
+        {
+         "label": "22张牌组",
+         "do": [
+          {
+           "kind": "table",
+           "dice": "1d100",
+           "label": "万象无常牌（22张）",
+           "rows": [
+            {
+             "min": 1,
+             "max": 5,
+             "text": "【平衡】一项属性值+2（至多22），另一项属性值-2（不能选不高于5的）；也可以不改"
+            },
+            {
+             "min": 6,
+             "max": 10,
+             "text": "【彗星】下次与敌对生物战斗时可选一名宿敌，你将其降到0生命值则死亡豁免优势1年"
+            },
+            {
+             "min": 11,
+             "max": 14,
+             "text": "【城堡】你被埋入异次元空间假死，不再抽取其他卡牌"
+            },
+            {
+             "min": 15,
+             "max": 18,
+             "text": "【尤瑞艾莉】诅咒：你的豁免检定-2，只有神明或命运卡牌能终止",
+             "do": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "inline": {
+                "name": "万象无常牌：尤瑞艾莉诅咒",
+                "rollMods": [
+                 {
+                  "on": {
+                   "kind": "save"
+                  },
+                  "who": "bearer",
+                  "op": "add",
+                  "value": -2,
+                  "label": "万象无常牌：尤瑞艾莉（豁免-2）"
+                 }
+                ],
+                "duration": {
+                 "manual": true
+                },
+                "text": "诅咒：豁免检定-2，只有神明或命运卡牌的魔法可以终止。"
+               }
+              }
+             ]
+            },
+            {
+             "min": 19,
+             "max": 23,
+             "text": "【命运】你可以避免或抹除一件已发生的事件，随时使用直至死亡"
+            },
+            {
+             "min": 24,
+             "max": 27,
+             "text": "【火焰】一名强大的魔鬼成为你的敌人，直至一方死亡"
+            },
+            {
+             "min": 28,
+             "max": 31,
+             "text": "【愚者】D20检定劣势72小时，另外抽一张卡牌（不计入声明数量）",
+             "do": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "inline": {
+                "name": "万象无常牌：愚者",
+                "rollMods": [
+                 {
+                  "on": {
+                   "kind": "d20"
+                  },
+                  "who": "bearer",
+                  "op": "disadv",
+                  "label": "万象无常牌：愚者（D20劣势）"
+                 }
+                ],
+                "duration": {
+                 "hours": 72
+                },
+                "text": "D20检定具有劣势，持续72小时。"
+               }
+              }
+             ]
+            },
+            {
+             "min": 32,
+             "max": 36,
+             "text": "【宝石】25枚各2000gp或50枚各1000gp的宝石出现在脚边"
+            },
+            {
+             "min": 37,
+             "max": 41,
+             "text": "【小丑】D20检定优势72小时，或在声明数量外再抽两张卡牌",
+             "do": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "inline": {
+                "name": "万象无常牌：小丑",
+                "rollMods": [
+                 {
+                  "on": {
+                   "kind": "d20"
+                  },
+                  "who": "bearer",
+                  "op": "adv",
+                  "label": "万象无常牌：小丑（D20优势）"
+                 }
+                ],
+                "duration": {
+                 "hours": 72
+                },
+                "text": "D20检定具有优势，持续72小时（你也可以改为在声明数量外再抽两张）。"
+               }
+              }
+             ]
+            },
+            {
+             "min": 42,
+             "max": 46,
+             "text": "【钥匙】一把DM选择的珍稀及以上、你熟练的魔法武器出现在你手中"
+            },
+            {
+             "min": 47,
+             "max": 51,
+             "text": "【骑士】一名骑士侍从出现在30尺内未占据的空间并效忠于你"
+            },
+            {
+             "min": 52,
+             "max": 56,
+             "text": "【月亮】你获得1d3次施展祈愿术的能力"
+            },
+            {
+             "min": 57,
+             "max": 60,
+             "text": "【谜题】智力或感知永久降低1d4+1（至多降到1），可在声明数量外再抽一张"
+            },
+            {
+             "min": 61,
+             "max": 64,
+             "text": "【浪客】一名DM选择的NPC对你变得敌对，你不知道是谁"
+            },
+            {
+             "min": 65,
+             "max": 68,
+             "text": "【废墟】你失去除魔法物品外的一切财产"
+            },
+            {
+             "min": 69,
+             "max": 73,
+             "text": "【智者】一年内可在冥想中提出一个问题并获得诚实的回答"
+            },
+            {
+             "min": 74,
+             "max": 77,
+             "text": "【骷髅】一名死亡化身出现并只攻击你；盟友伤害它则召唤出攻击该盟友的新化身"
+            },
+            {
+             "min": 78,
+             "max": 82,
+             "text": "【星辰】一项属性值+2（至多24）"
+            },
+            {
+             "min": 83,
+             "max": 87,
+             "text": "【太阳】一件DM选择的魔法物品出现在手中，且每日黎明获得10点临时生命值直至死亡",
+             "do": [
+              {
+               "kind": "tempHp",
+               "amount": 10,
+               "to": "self"
+              }
+             ]
+            },
+            {
+             "min": 88,
+             "max": 91,
+             "text": "【禽爪】你着装或携带的所有魔法物品被解离，神器消失"
+            },
+            {
+             "min": 92,
+             "max": 96,
+             "text": "【王座】历史、洞悉、威吓或游说中选一项获得熟练和专精，并获得一座被怪物占据的小城堡"
+            },
+            {
+             "min": 97,
+             "max": 100,
+             "text": "【虚空】你的灵魂被囚禁在DM指定地点的一个物件里，不再抽取其他卡牌"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "label": "13张牌组",
+         "do": [
+          {
+           "kind": "table",
+           "dice": "1d100",
+           "label": "万象无常牌（13张）",
+           "rows": [
+            {
+             "min": 1,
+             "max": 8,
+             "text": "【尤瑞艾莉】诅咒：你的豁免检定-2，只有神明或命运卡牌能终止",
+             "do": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "inline": {
+                "name": "万象无常牌：尤瑞艾莉诅咒",
+                "rollMods": [
+                 {
+                  "on": {
+                   "kind": "save"
+                  },
+                  "who": "bearer",
+                  "op": "add",
+                  "value": -2,
+                  "label": "万象无常牌：尤瑞艾莉（豁免-2）"
+                 }
+                ],
+                "duration": {
+                 "manual": true
+                },
+                "text": "诅咒：豁免检定-2，只有神明或命运卡牌的魔法可以终止。"
+               }
+              }
+             ]
+            },
+            {
+             "min": 9,
+             "max": 16,
+             "text": "【火焰】一名强大的魔鬼成为你的敌人，直至一方死亡"
+            },
+            {
+             "min": 17,
+             "max": 24,
+             "text": "【小丑】D20检定优势72小时，或在声明数量外再抽两张卡牌",
+             "do": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "inline": {
+                "name": "万象无常牌：小丑",
+                "rollMods": [
+                 {
+                  "on": {
+                   "kind": "d20"
+                  },
+                  "who": "bearer",
+                  "op": "adv",
+                  "label": "万象无常牌：小丑（D20优势）"
+                 }
+                ],
+                "duration": {
+                 "hours": 72
+                },
+                "text": "D20检定具有优势，持续72小时（你也可以改为在声明数量外再抽两张）。"
+               }
+              }
+             ]
+            },
+            {
+             "min": 25,
+             "max": 32,
+             "text": "【钥匙】一把DM选择的珍稀及以上、你熟练的魔法武器出现在你手中"
+            },
+            {
+             "min": 33,
+             "max": 40,
+             "text": "【骑士】一名骑士侍从出现在30尺内未占据的空间并效忠于你"
+            },
+            {
+             "min": 41,
+             "max": 48,
+             "text": "【月亮】你获得1d3次施展祈愿术的能力"
+            },
+            {
+             "min": 49,
+             "max": 56,
+             "text": "【浪客】一名DM选择的NPC对你变得敌对，你不知道是谁"
+            },
+            {
+             "min": 57,
+             "max": 64,
+             "text": "【废墟】你失去除魔法物品外的一切财产"
+            },
+            {
+             "min": 65,
+             "max": 72,
+             "text": "【骷髅】一名死亡化身出现并只攻击你；盟友伤害它则召唤出攻击该盟友的新化身"
+            },
+            {
+             "min": 73,
+             "max": 80,
+             "text": "【星辰】一项属性值+2（至多24）"
+            },
+            {
+             "min": 81,
+             "max": 88,
+             "text": "【太阳】一件DM选择的魔法物品出现在手中，且每日黎明获得10点临时生命值直至死亡",
+             "do": [
+              {
+               "kind": "tempHp",
+               "amount": 10,
+               "to": "self"
+              }
+             ]
+            },
+            {
+             "min": 89,
+             "max": 96,
+             "text": "【王座】历史、洞悉、威吓或游说中选一项获得熟练和专精，并获得一座被怪物占据的小城堡"
+            },
+            {
+             "min": 97,
+             "max": 100,
+             "text": "【虚空】你的灵魂被囚禁在DM指定地点的一个物件里，不再抽取其他卡牌"
+            }
+           ]
+          }
+         ]
+        }
+       ]
       }
      ]
     }
@@ -12096,7 +13124,7 @@
    ],
    "name": "王者权杖",
    "automation": "partial",
-   "text": "作为魔法硬头锤具有攻击和伤害检定 +3（人物卡已处理）。附赠动作可按压六个按钮切换形态：火焰刀刃（+2d6 火焰伤害）、战斧、长矛、爬杆、攻城锤、磁北与深度高度指示。近战命中可汲取生命（DC 17 体质豁免，受 4d6 黯蚀伤害并恢复一半伤害生命值）或麻痹目标（DC 17 体质豁免，麻痹 1 分钟）；以动作可令 30 尺内生物陷入恐慌（DC 17 感知豁免，持续 1 分钟）。三种特性直至次日黎明各限一次。",
+   "text": "作为魔法硬头锤具有攻击和伤害检定 +3（人物卡已处理）。附赠动作可按压六个按钮切换形态：按钮1火焰刀刃（命中额外2d6火焰伤害，已自动处理）、按钮2战斧、按钮3长矛、按钮4爬杆、按钮5攻城锤（破坏障碍的力量（运动）检定+10）、按钮6指示磁北与深度高度（这些形态的细节需手动处理）。用权杖近战命中可汲取生命（DC 17体质豁免，失败额外受4d6黯蚀伤害，你恢复一半）或麻痹目标（DC 17体质豁免，麻痹1分钟，回合末可重新豁免）；以魔法动作令30尺内你可见的生物DC 17感知豁免，失败恐慌1分钟。三种词条直至次日黎明各限一次。",
    "triggers": [
     {
      "id": "drain-life",
@@ -12104,7 +13132,7 @@
      "on": "attackHit",
      "role": "actor",
      "optional": true,
-     "when": "attack.melee && attack.weapon",
+     "when": "attack.melee && attack.weapon && includes(attack.item, '王者权杖')",
      "cost": [
       {
        "resource": "物品次数:王者权杖:汲取生命"
@@ -12117,16 +13145,29 @@
        "dc": 17,
        "onFail": [
         {
+         "kind": "mark",
+         "name": "drain"
+        },
+        {
          "kind": "damage",
          "dice": "4d6",
          "type": "黯蚀"
-        },
-        {
-         "kind": "heal",
-         "amount": "floor(damage.amount / 2)",
-         "to": "self"
         }
        ]
+      }
+     ]
+    },
+    {
+     "id": "drain-heal",
+     "label": "王者权杖：汲取生命（恢复）",
+     "on": "damageTaken",
+     "role": "actor",
+     "when": "action.marks.drain == true && damage.type == '黯蚀'",
+     "do": [
+      {
+       "kind": "heal",
+       "amount": "floor(damage.amount / 2)",
+       "to": "self"
       }
      ]
     },
@@ -12136,7 +13177,7 @@
      "on": "attackHit",
      "role": "actor",
      "optional": true,
-     "when": "attack.melee && attack.weapon",
+     "when": "attack.melee && attack.weapon && includes(attack.item, '王者权杖')",
      "cost": [
       {
        "resource": "物品次数:王者权杖:麻痹"
@@ -12156,6 +13197,21 @@
        ]
       }
      ]
+    },
+    {
+     "id": "flame-blade",
+     "label": "王者权杖：火焰刀刃",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "before",
+     "when": "attack.weapon && self.hasEffect('王者权杖：火焰刀刃') && includes(attack.item, '王者权杖')",
+     "do": [
+      {
+       "kind": "addDamage",
+       "dice": "2d6",
+       "type": "火焰"
+      }
+     ]
     }
    ],
    "actions": [
@@ -12170,7 +13226,9 @@
      ],
      "targeting": {
       "type": "creature",
-      "range": 30
+      "count": 20,
+      "range": 30,
+      "filter": "canSee(self, target)"
      },
      "root": [
       {
@@ -12193,13 +13251,95 @@
      "activation": "bonus",
      "root": [
       {
-       "kind": "note",
-       "text": "以附赠动作按压按钮切换形态：按钮1（火焰长剑/短剑，命中额外造成 2d6 火焰伤害，发光 40/40 尺）；按钮2（战斧 +3）；按钮3（长矛 +3）；按钮4（至多 50 尺长爬杆梯子）；按钮5（攻城锤，破坏障碍运动检定 +10）；按钮6（指示地磁北极与深度/高度）。再次按压变回通常形态。"
+       "kind": "if",
+       "when": "self.hasEffect('王者权杖：火焰刀刃')",
+       "then": [
+        {
+         "kind": "removeEffect",
+         "from": "self",
+         "match": {
+          "name": "王者权杖：火焰刀刃"
+         }
+        },
+        {
+         "kind": "note",
+         "text": "王者权杖：火焰刀刃收起，权杖变回通常形态。"
+        }
+       ],
+       "else": [
+        {
+         "kind": "choose",
+         "prompt": "王者权杖：按压哪个按钮？",
+         "options": [
+          {
+           "label": "按钮1：火焰刀刃（魔法长剑或短剑，命中额外2d6火焰，40尺明亮光照+40尺微光）",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "template": "王者权杖：火焰刀刃",
+             "to": "self"
+            }
+           ]
+          },
+          {
+           "label": "按钮2：战斧（攻击与伤害+3）",
+           "do": [
+            {
+             "kind": "note",
+             "text": "权杖变为魔法战斧，攻击与伤害+3。"
+            }
+           ]
+          },
+          {
+           "label": "按钮3：长矛（攻击与伤害+3，杖柄伸长至6尺）",
+           "do": [
+            {
+             "kind": "note",
+             "text": "权杖变为魔法长矛，攻击与伤害+3。"
+            }
+           ]
+          },
+          {
+           "label": "按钮4：爬杆（至多50尺，承重4000磅）",
+           "do": [
+            {
+             "kind": "note",
+             "text": "权杖变为至多50尺长的爬杆梯子，超重或失去固定点会变回权杖。"
+            }
+           ]
+          },
+          {
+           "label": "按钮5：攻城锤（破坏障碍的力量（运动）检定+10）",
+           "do": [
+            {
+             "kind": "note",
+             "text": "权杖变为手持攻城锤，破坏门、路障等障碍时力量（运动）检定+10。"
+            }
+           ]
+          },
+          {
+           "label": "按钮6：通常形态，指示磁北与深度 / 高度",
+           "do": [
+            {
+             "kind": "note",
+             "text": "权杖变回或维持通常形态，指出地磁北极，并让你知道自己在地下的大致深度或地上的高度。"
+            }
+           ]
+          }
+         ]
+        }
+       ]
       }
      ]
     }
    ],
    "effects": {
+    "王者权杖：火焰刀刃": {
+     "tags": [
+      "magical"
+     ],
+     "text": "火焰刀刃伸出：权杖当作魔法长剑或短剑，命中额外2d6火焰伤害；40尺明亮光照与额外40尺微光光照。再次按压按钮1（或另一按钮）变回。"
+    },
     "王者权杖：麻痹": {
      "duration": {
       "minutes": 1,
@@ -12212,7 +13352,7 @@
      "implies": [
       "XPHB:condition:麻痹"
      ],
-     "text": "陷入麻痹状态，持续至多 1 分钟。每回合结束时可重新进行 DC 17 体质豁免，成功结束效应。"
+     "text": "陷入麻痹状态，持续至多1分钟。每回合结束时可重新进行DC 17体质豁免，成功结束效应。"
     },
     "王者权杖：恐慌": {
      "duration": {
@@ -12226,7 +13366,7 @@
      "implies": [
       "XPHB:condition:恐慌"
      ],
-     "text": "陷入恐慌状态，持续至多 1 分钟。每回合结束时可重新进行 DC 17 感知豁免，成功结束效应。"
+     "text": "陷入恐慌状态，持续至多1分钟。每回合结束时可重新进行DC 17感知豁免，成功结束效应。"
     }
    },
    "tags": [
@@ -12545,7 +13685,7 @@
   "XDMG:item:维克那法眼": {
    "name": "维克那法眼",
    "automation": "partial",
-   "text": "同调需挖眼塞入，取下立即死亡。阵营变为中立邪恶。具有240尺真实视觉。以魔法动作获得30尺X光视野（持续1分钟）。消耗充能施法（豁免DC 18，每次施法有5%概率灵魂被维克那吞噬并沦为NPC）：疯狂冠冕（1充能）、鹰眼术（2充能）、解离术（4充能）、摄心目光（4充能）、支配怪物（5充能）。",
+   "text": "同调需挖眼塞入，取下立即死亡。阵营变为中立邪恶。具有240尺真实视觉。以魔法动作获得30尺X光视野（持续1分钟）。消耗充能施法（豁免DC 18；每次施法后自动掷1d100，1~5时灵魂被维克那吞噬，成为DM控制的NPC）：疯狂冠冕（1充能）、鹰眼术（2充能）、解离术（4充能）、摄心目光（4充能）、支配怪物（5充能）。",
    "actions": [
     {
      "id": "xray-vision",
@@ -12584,14 +13724,28 @@
        "dc": 18,
        "onFail": [
         {
-         "kind": "note",
-         "text": "目标陷入魅惑，并在其每回合开始时被操控对其近战范围内的另一生物发动一次近战攻击。"
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "维克那法眼：疯狂冠冕"
         }
        ]
       },
       {
-       "kind": "note",
-       "text": "施法后掷 d100，若结果为 1~5，维克那撕裂并吞噬你的灵魂，躯体被其控制成为 NPC。"
+       "kind": "table",
+       "dice": "1d100",
+       "label": "维克那法眼：灵魂吞噬",
+       "rows": [
+        {
+         "min": 1,
+         "max": 5,
+         "text": "维克那撕裂并吞噬你的灵魂，你的躯体被其控制，成为DM控制的NPC"
+        },
+        {
+         "min": 6,
+         "max": 100,
+         "text": "什么也没发生"
+        }
+       ]
       }
      ]
     },
@@ -12614,8 +13768,21 @@
        "text": "施展鹰眼术（创造隐形感官于1哩内一处已知或熟悉地点，持续至多10分钟）。"
       },
       {
-       "kind": "note",
-       "text": "施法后掷 d100，若结果为 1~5，维克那撕裂并吞噬你的灵魂，躯体被其控制成为 NPC。"
+       "kind": "table",
+       "dice": "1d100",
+       "label": "维克那法眼：灵魂吞噬",
+       "rows": [
+        {
+         "min": 1,
+         "max": 5,
+         "text": "维克那撕裂并吞噬你的灵魂，你的躯体被其控制，成为DM控制的NPC"
+        },
+        {
+         "min": 6,
+         "max": 100,
+         "text": "什么也没发生"
+        }
+       ]
       }
      ]
     },
@@ -12652,8 +13819,21 @@
        ]
       },
       {
-       "kind": "note",
-       "text": "施法后掷 d100，若结果为 1~5，维克那撕裂并吞噬你的灵魂，躯体被其控制成为 NPC。"
+       "kind": "table",
+       "dice": "1d100",
+       "label": "维克那法眼：灵魂吞噬",
+       "rows": [
+        {
+         "min": 1,
+         "max": 5,
+         "text": "维克那撕裂并吞噬你的灵魂，你的躯体被其控制，成为DM控制的NPC"
+        },
+        {
+         "min": 6,
+         "max": 100,
+         "text": "什么也没发生"
+        }
+       ]
       }
      ]
     },
@@ -12689,8 +13869,21 @@
        ]
       },
       {
-       "kind": "note",
-       "text": "施法后掷 d100，若结果为 1~5，维克那撕裂并吞噬你的灵魂，躯体被其控制成为 NPC。"
+       "kind": "table",
+       "dice": "1d100",
+       "label": "维克那法眼：灵魂吞噬",
+       "rows": [
+        {
+         "min": 1,
+         "max": 5,
+         "text": "维克那撕裂并吞噬你的灵魂，你的躯体被其控制，成为DM控制的NPC"
+        },
+        {
+         "min": 6,
+         "max": 100,
+         "text": "什么也没发生"
+        }
+       ]
       }
      ]
     },
@@ -12720,18 +13913,63 @@
        "dc": 18,
        "onFail": [
         {
-         "kind": "note",
-         "text": "目标陷入魅惑，施法者可通过心灵感应下达指令。受到伤害时可重掷豁免。"
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "维克那法眼：支配"
         }
        ]
       },
       {
-       "kind": "note",
-       "text": "施法后掷 d100，若结果为 1~5，维克那撕裂并吞噬你的灵魂，躯体被其控制成为 NPC。"
+       "kind": "table",
+       "dice": "1d100",
+       "label": "维克那法眼：灵魂吞噬",
+       "rows": [
+        {
+         "min": 1,
+         "max": 5,
+         "text": "维克那撕裂并吞噬你的灵魂，你的躯体被其控制，成为DM控制的NPC"
+        },
+        {
+         "min": 6,
+         "max": 100,
+         "text": "什么也没发生"
+        }
+       ]
       }
      ]
     }
    ],
+   "effects": {
+    "维克那法眼：疯狂冠冕": {
+     "tags": [
+      "magical"
+     ],
+     "implies": [
+      "XPHB:condition:魅惑"
+     ],
+     "duration": {
+      "minutes": 1,
+      "saveEnds": {
+       "ability": "wis",
+       "dc": 18,
+       "at": "turnEnd"
+      }
+     },
+     "text": "魅惑；在你的每个回合开始时，施法者可令你对近战范围内的一个生物发动近战攻击（手动处理）；每个自己回合结束可重新豁免。"
+    },
+    "维克那法眼：支配": {
+     "tags": [
+      "magical"
+     ],
+     "implies": [
+      "XPHB:condition:魅惑"
+     ],
+     "duration": {
+      "hours": 1
+     },
+     "text": "魅惑，施法者可以通过心灵感应下达指令；受到伤害时可重新进行豁免（手动处理）。"
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -12969,7 +14207,7 @@
    ],
    "name": "巫术帽",
    "automation": "partial",
-   "text": "可作为法师法术法器。此外，你可以使用一个动作尝试施展一道未知的法师戏法（施法时间须为1动作），需进行一次DC 10的智力（奥秘）检定；成功则施展该法术，失败则动作浪费。无论成功与否，完成长休前不能再次使用。",
+   "text": "可作为法师法术法器。作为魔法动作，你可以尝试施展一道你未知的法师戏法（施法时间须为动作）：先进行DC 10的智力（奥秘）检定，成功则施展该戏法，失败则法术失效、动作浪费。无论成败，完成长休前都不能再次使用。（范围或自身为目标的戏法，用动作前先选好一个目标；不需要目标的戏法也请随便点一个。）",
    "actions": [
     {
      "id": "use",
@@ -12980,7 +14218,23 @@
        "resource": "物品次数:巫术帽"
       }
      ],
+     "targeting": {
+      "type": "creature",
+      "count": 1,
+      "range": 120
+     },
      "root": [
+      {
+       "kind": "choose",
+       "prompt": "选择要尝试施展的法师戏法",
+       "var": "pick",
+       "pool": {
+        "from": "spells",
+        "list": "法师",
+        "maxLevel": "0",
+        "castTime": "action"
+       }
+      },
       {
        "kind": "check",
        "ability": "int",
@@ -12988,14 +14242,17 @@
        "dc": 10,
        "onSuccess": [
         {
-         "kind": "note",
-         "text": "检定成功：施展所选法师戏法"
+         "kind": "castFrom",
+         "fromVar": "pick",
+         "to": "target",
+         "cost": [],
+         "activation": "free"
         }
        ],
        "onFail": [
         {
          "kind": "note",
-         "text": "检定失败：施法失败，动作浪费"
+         "text": "巫术帽：检定失败，施法失败，动作浪费。"
         }
        ]
       }
@@ -13943,7 +15200,7 @@
    ],
    "name": "伊格薇尔伏恶魔志",
    "automation": "partial",
-   "text": "辨识恶魔的智力检定与深渊求生检定优势；对恶魔施放法术时伤害骰取最大值；施放针对恶魔的防护法阵或异界誓缚视为9环且恶魔豁免具劣势；次日黎明前可用魔法动作封印困在防护法阵中的恶魔（DC 20 魅力豁免劣势）；消耗充能施法（DC 20）：塔莎狂笑术（0充能）、防护法阵（1充能）、异界誓缚（2充能）、魔魂壶（3充能）、异界誓盟（3充能）、位面转移（仅无底深渊，3充能）、邪魔召唤术（3充能）。",
+   "text": "辨识恶魔的智力检定与深渊求生检定优势；对邪魔施放法术时伤害骰取最大值（自动；引擎只认「邪魔」这个类型，分不出恶魔和魔鬼，对魔鬼也会取最大，请自己留意）；施放针对恶魔的防护法阵或异界誓缚视为9环且恶魔豁免具劣势；次日黎明前可用魔法动作封印困在防护法阵中的恶魔（DC 20 魅力豁免劣势）；消耗充能施法（DC 20）：塔莎狂笑术（0充能）、防护法阵（1充能）、异界誓缚（2充能）、魔魂壶（3充能）、异界誓盟（3充能）、位面转移（仅无底深渊，3充能）、邪魔召唤术（3充能）。\n引擎不管：迷惑（魔鬼为目标的防护法阵 / 异界誓缚按 9 环施放、魔鬼豁免劣势）、封印豁免的劣势、被囚恶魔长休附身、异界誓盟 / 位面转移 / 魔魂壶 / 防护法阵 / 异界誓缚的法术本体（动作只扣充能并记备注，请手动结算）；深渊学识的优势每次检定会问你是不是相关检定。",
    "actions": [
     {
      "id": "tashas-hideous-laughter",
@@ -14102,7 +15359,7 @@
      "targeting": {
       "type": "creature",
       "count": 1,
-      "filter": "canSee(self, target)"
+      "filter": "canSee(self, target) && target.type == '邪魔'"
      },
      "root": [
       {
@@ -14145,6 +15402,7 @@
       "ability": "int"
      },
      "who": "bearer",
+     "when": "ask('这是辨识恶魔信息的智力检定，并且参考了恶魔志吗？')",
      "op": "adv",
      "label": "深渊学识：辨识恶魔智力检定优势"
     },
@@ -14152,9 +15410,10 @@
      "on": {
       "kind": "check",
       "ability": "wis",
-      "skill": "survival"
+      "skill": "求生"
      },
      "who": "bearer",
+     "when": "ask('这是与深渊相关的求生检定，并且参考了恶魔志吗？')",
      "op": "adv",
      "label": "深渊学识：深渊求生检定优势"
     },
@@ -14163,9 +15422,19 @@
       "kind": "damage"
      },
      "who": "bearer",
-     "when": "action.kind == 'spell' && (target.type == '邪魔' || target.type == 'fiend' || target.type == '恶魔')",
+     "when": "action.kind == 'spell' && target.type == '邪魔'",
      "op": "maxDice",
-     "label": "鞭笞邪魔：对恶魔施法伤害骰取最大值"
+     "label": "鞭笞邪魔：对邪魔施法伤害骰取最大值"
+    },
+    {
+     "on": {
+      "kind": "damage",
+      "spell": true
+     },
+     "who": "bearer",
+     "when": "action.kind == 'spell' && target.type == '邪魔'",
+     "op": "maxDice",
+     "label": "鞭笞邪魔：对邪魔的豁免法术伤害骰取最大值"
     }
    ],
    "tags": [
@@ -16086,12 +17355,15 @@
    ],
    "name": "银龙鳞甲",
    "automation": "partial",
-   "text": "+1 AC 与寒冷抗性已在人物卡处理。对抗龙类的战栗威仪与吐息武器豁免具有优势。每天可使用一次魔法动作感知30哩内最近的银龙方向和距离。",
+   "text": "+1 AC 与寒冷抗性已在人物卡处理。对抗龙类战栗威仪与吐息武器的豁免具有优势（按动作名里有「战栗威仪」或「吐息」自动判断）。每天一次魔法动作感知 30 哩内最近的银龙的方向和距离（感知只记备注，请手动处理）。",
    "actions": [
     {
      "id": "use",
      "name": "银龙鳞甲：感知银龙",
      "activation": "action",
+     "tags": [
+      "magical"
+     ],
      "cost": [
       {
        "resource": "物品次数:银龙鳞甲"
@@ -16100,7 +17372,7 @@
      "root": [
       {
        "kind": "note",
-       "text": "以一个魔法动作感知以你为中心30哩内最近的银龙的距离和方向。直到次日黎明前无法再次使用。"
+       "text": "以一个魔法动作感知以你为中心 30 哩内最近的银龙的距离和方向。直到次日黎明前无法再次使用。"
       }
      ]
     }
@@ -16111,7 +17383,7 @@
       "kind": "save"
      },
      "who": "bearer",
-     "when": "action.by != null && (action.by.type == '龙类' || action.by.type == 'dragon') && (action.name == '战栗威仪' || action.name == '吐息武器' || ask('这次豁免是对抗战栗威仪或吐息武器吗？'))",
+     "when": "action.by.type == '龙类' && (includes(action.name, '战栗威仪') || includes(action.name, '吐息'))",
      "op": "adv",
      "label": "银龙鳞甲：对抗龙类威仪/吐息"
     }
@@ -16292,8 +17564,8 @@
   },
   "XDMG:item:应答之剑": {
    "name": "应答之剑",
-   "automation": "partial",
-   "text": "攻击与伤害掷骰 +3（人物卡已处理）。\n持握此剑时，你可以使用反应对触及内对你造成伤害的生物发动一次近战攻击。此次攻击检定具有优势，且伤害忽略目标对该伤害的任何免疫或抗性。",
+   "automation": "full",
+   "text": "攻击与伤害掷骰 +3（人物卡已处理）。持握此剑时，你可以用反应，用手上的这把武器对触及内对你造成了伤害的生物发动一次近战攻击：攻击检定具有优势，伤害忽略目标对本次伤害的任何免疫或抗性。",
    "actions": [
     {
      "id": "riposte",
@@ -16302,7 +17574,9 @@
      "trigger": {
       "on": "damageTaken",
       "role": "target",
-      "window": "after"
+      "window": "after",
+      "aim": "actor",
+      "when": "attacker.id != self.id"
      },
      "targeting": {
       "type": "creature",
@@ -16311,8 +17585,38 @@
      },
      "root": [
       {
-       "kind": "note",
-       "text": "以反应用应答之剑对触及内对你造成伤害的生物发动一次近战攻击，该攻击检定具有优势，且伤害忽略目标的免疫与抗性。"
+       "kind": "choose",
+       "prompt": "应答之剑：用这把剑反击（原文只能用此武器）",
+       "var": "w",
+       "pool": {
+        "from": "attacks",
+        "melee": true,
+        "held": true
+       }
+      },
+      {
+       "kind": "castFrom",
+       "fromVar": "w",
+       "to": "target",
+       "cost": [],
+       "with": {
+        "rollMods": [
+         {
+          "on": {
+           "kind": "attack"
+          },
+          "who": "bearer",
+          "op": "adv",
+          "label": "应答之剑：反击具有优势"
+         }
+        ],
+        "flags": {
+         "ignores": [
+          "resistance",
+          "immunity"
+         ]
+        }
+       }
       }
      ]
     }
@@ -17187,7 +18491,7 @@
    ],
    "name": "征服",
    "automation": "partial",
-   "text": "+3 战锤。具有投掷（60/180尺），命中额外 1d8 力场伤害（构装、元素或巨人改为 4d8 力场），命中或失手后立即飞回手中。持握时揭示 30 尺内密门/隐藏门位置。次日黎明前可以魔法动作重击地面发出震荡波（60尺内自选生物 DC 20 体质豁免，失败陷入震慑 1 分钟）。次日黎明前可施展一次侦测善恶或物件定位术。固定加值已在人物卡处理。",
+   "text": "+3 战锤（固定加值已在人物卡处理）。【猛投】具有投掷（60/180 尺），远程攻击命中时额外 1d8 力场伤害（构装、元素、巨人改为 4d8）——自动加；命中或失手后飞回手中请自己记。【震荡波】魔法动作，次日黎明前限一次：60 尺内你选择的生物 DC 20 体质豁免，失败震慑 1 分钟，每个回合结束重复豁免（自动）。【超然警觉】持握时揭示 30 尺内密门（叙事）。侦测善恶、物件定位术两者合起来次日黎明前只能施展一次：动作只记一笔备注和次数，法术本身请手动施展。",
    "triggers": [
     {
      "id": "whelm-thrown",
@@ -17195,11 +18499,11 @@
      "on": "attackHit",
      "role": "actor",
      "window": "before",
-     "when": "attack.weapon && attack.ranged",
+     "when": "attack.weapon && attack.ranged && includes(attack.item, '征服')",
      "do": [
       {
        "kind": "if",
-       "when": "target.type == '构装生物' || target.type == '构装' || target.type == '元素生物' || target.type == '元素' || target.type == '巨人' || target.type == 'construct' || target.type == 'elemental' || target.type == 'giant'",
+       "when": "target.type == '构装生物' || target.type == '元素生物' || target.type == '巨人'",
        "then": [
         {
          "kind": "addDamage",
@@ -17223,23 +18527,29 @@
      "id": "shockwave",
      "name": "征服：震荡波",
      "activation": "action",
+     "tags": [
+      "magical"
+     ],
      "cost": [
       {
        "resource": "物品次数:征服:震荡波"
       }
      ],
      "targeting": {
-      "type": "area",
-      "range": "self",
-      "area": {
-       "shape": "emanation",
-       "radius": 60
-      }
+      "type": "self"
      },
      "root": [
       {
-       "kind": "forEach",
-       "in": "area",
+       "kind": "chooseTargets",
+       "prompt": "震荡波：选择 60 尺内你要影响的生物",
+       "from": "all",
+       "within": {
+        "ft": "60"
+       },
+       "exclude": [
+        "self"
+       ],
+       "count": "30",
        "do": [
         {
          "kind": "save",
@@ -17248,15 +18558,8 @@
          "onFail": [
           {
            "kind": "applyEffect",
-           "template": "震慑",
-           "duration": {
-            "minutes": 1,
-            "saveEnds": {
-             "ability": "con",
-             "dc": 20,
-             "at": "turnEnd"
-            }
-           }
+           "to": "target",
+           "template": "震慑"
           }
          ]
         }
@@ -17268,6 +18571,9 @@
      "id": "detect-evil-and-good",
      "name": "征服：侦测善恶",
      "activation": "action",
+     "tags": [
+      "magical"
+     ],
      "cost": [
       {
        "resource": "物品次数:征服:施法"
@@ -17279,7 +18585,7 @@
      "root": [
       {
        "kind": "note",
-       "text": "施展侦测善恶（持续专注至多 10 分钟）。施展后直至次日黎明无法再次从中施展法术。"
+       "text": "施展侦测善恶（专注至多 10 分钟）。直至次日黎明无法再从征服施展法术。"
       }
      ]
     },
@@ -17287,6 +18593,9 @@
      "id": "locate-object",
      "name": "征服：物件定位术",
      "activation": "action",
+     "tags": [
+      "magical"
+     ],
      "cost": [
       {
        "resource": "物品次数:征服:施法"
@@ -17298,7 +18607,7 @@
      "root": [
       {
        "kind": "note",
-       "text": "施展物件定位术（感应 1000 尺内某一熟悉或已知物件的方向，持续专注至多 10 分钟）。施展后直至次日黎明无法再次从中施展法术。"
+       "text": "施展物件定位术（专注至多 10 分钟）。直至次日黎明无法再从征服施展法术。"
       }
      ]
     }
@@ -17309,13 +18618,14 @@
       "XPHB:condition:震慑"
      ],
      "duration": {
+      "minutes": 1,
       "saveEnds": {
        "ability": "con",
        "dc": 20,
        "at": "turnEnd"
       }
      },
-     "text": "陷入震慑状态。回合结束时可重复体质豁免，成功则终止。"
+     "text": "陷入震慑状态，持续 1 分钟；每个回合结束可重复体质豁免，成功则终止。"
     }
    },
    "tags": [
@@ -18062,8 +19372,8 @@
   },
   "XPHB:item:抗毒剂": {
    "name": "抗毒剂",
-   "automation": "partial",
-   "text": "以一个附赠动作喝下一小瓶抗毒剂，使你在避免或结束中毒状态的豁免中具有优势，持续1小时（豁免优势由引擎弹窗询问）。",
+   "automation": "full",
+   "text": "以一个附赠动作喝下一小瓶抗毒剂，使你在避免或结束中毒状态的豁免中具有优势，持续1小时。",
    "actions": [
     {
      "id": "use",
@@ -18097,7 +19407,7 @@
         "kind": "save"
        },
        "who": "bearer",
-       "when": "ask('这个豁免是为了避免或结束中毒状态吗？')",
+       "when": "includes(roll.against, '中毒')",
        "op": "adv",
        "label": "抗毒剂：抵抗中毒"
       }
@@ -18208,67 +19518,74 @@
   "XPHB:item:燃油": {
    "name": "燃油",
    "automation": "partial",
-   "text": "你能将燃油泼在一个生物、物件或一处空间上，或作为燃料使用。①泼洒生物/物件：替换一次攻击掷向20尺内目标，目标须通过DC 8+敏捷调整值+熟练加值的敏捷豁免，否则被油覆盖1分钟；在油干燥前受到火焰伤害时，额外受到5点火焰伤害。②泼洒空间：以操作动作覆盖5尺方形区域，点燃后燃烧2轮，进入或在该区域结束回合的生物受到5点火焰伤害（每回合限一次）。③燃料：可供油灯或提灯燃烧6小时。场地燃烧与手动计时需玩家处理。",
+   "text": "①泼洒生物：把一次攻击换成丢油瓶（20 尺内可见的生物），目标 DC 8 + 敏捷调整值 + 熟练加值的敏捷豁免，失败被油覆盖 1 分钟；油干燥前受到火焰伤害时额外受 5 点火焰伤害（自动，引燃后油就没了）。泼向物件请手动处理。②泼洒空间：用「燃油：泼洒并点燃地面」，覆盖 5 尺方形，燃烧 2 轮，进入或在其中结束回合的生物受 5 点火焰伤害（每回合限一次；原文点燃是单独一步，这里默认泼了就点燃）。③燃料：油灯 / 提灯里烧 6 小时，计时请手动。",
    "actions": [
     {
      "id": "use",
      "name": "燃油",
+     "activation": "none",
+     "cost": [
+      {
+       "economy": "attack"
+      },
+      {
+       "resource": "物品:燃油"
+      }
+     ],
+     "targeting": {
+      "type": "creature",
+      "count": 1,
+      "range": 20
+     },
+     "root": [
+      {
+       "kind": "save",
+       "ability": "dex",
+       "dc": "8 + self.mod.dex + self.pb",
+       "onFail": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "覆油"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "spill",
+     "name": "燃油：泼洒并点燃地面",
      "activation": "action",
      "cost": [
       {
        "resource": "物品:燃油"
       }
      ],
+     "targeting": {
+      "type": "area",
+      "range": 5,
+      "area": {
+       "shape": "cube",
+       "size": 5
+      }
+     },
      "root": [
       {
-       "kind": "choose",
-       "prompt": "选择燃油使用方式",
-       "options": [
+       "kind": "zone",
+       "name": "燃烧的燃油",
+       "on": [
+        "create",
+        "enter",
+        "turnEnd"
+       ],
+       "affects": "all",
+       "oncePerTurn": true,
+       "rounds": 2,
+       "do": [
         {
-         "label": "泼洒生物或物件（20尺投掷）",
-         "do": [
-          {
-           "kind": "chooseTargets",
-           "prompt": "选择20尺内的目标生物或物件",
-           "count": 1,
-           "within": {
-            "ft": 20,
-            "of": "self"
-           },
-           "do": [
-            {
-             "kind": "save",
-             "ability": "dex",
-             "dc": "8 + self.mod.dex + self.pb",
-             "onFail": [
-              {
-               "kind": "applyEffect",
-               "to": "target",
-               "template": "覆油"
-              }
-             ]
-            }
-           ]
-          }
-         ]
-        },
-        {
-         "label": "泼洒地面（5尺方形区域）",
-         "do": [
-          {
-           "kind": "note",
-           "text": "将燃油泼在地面上覆盖5尺方形区域。点燃后持续燃烧2轮，任何进入该区域或在该区域结束回合的生物受到5点火焰伤害（同一生物每回合只受一次）。"
-          }
-         ]
-        },
-        {
-         "label": "作为燃料注入油灯/提灯",
-         "do": [
-          {
-           "kind": "note",
-           "text": "倒入油灯或提灯中作为燃料，点着后可累计持续燃烧6小时。"
-          }
-         ]
+         "kind": "damage",
+         "dice": "5",
+         "type": "火焰"
         }
        ]
       }
@@ -18286,20 +19603,21 @@
        "label": "覆油：火焰伤害引燃额外伤害",
        "on": "damageTaken",
        "role": "target",
-       "when": "damage.type == '火焰' || damage.type == 'fire'",
+       "window": "after",
+       "when": "damage.type == '火焰'",
        "do": [
-        {
-         "kind": "damage",
-         "to": "self",
-         "dice": "5",
-         "type": "火焰"
-        },
         {
          "kind": "removeEffect",
          "from": "self",
          "match": {
           "name": "覆油"
          }
+        },
+        {
+         "kind": "damage",
+         "to": "self",
+         "dice": "5",
+         "type": "火焰"
         }
        ]
       }

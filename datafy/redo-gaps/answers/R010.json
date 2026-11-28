@@ -1,0 +1,107 @@
+{
+ "name": "咒缚幽灵",
+ "automation": "partial",
+ "text": "杀死一个类人生物时（长休恢复 1 次），你可以让它的灵魂化作一个恶灵为你服务：恶灵出现时立刻获得等于你魔契师等级一半（向下取整）的临时生命值（自动加上），在战斗中独立先攻、服从你的口头命令，攻击检定加上你的魅力调整值（最低 +0）；为你服务到你完成下一次长休。恶灵的数据块是照怪物手册大致写的，飞行速度引擎只有单一速度，请自己对一下。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "咒缚幽灵：唤醒恶灵",
+   "activation": "free",
+   "trigger": {
+    "on": "reducedTo0",
+    "role": "actor",
+    "window": "after",
+    "when": "target.type == '类人生物'"
+   },
+   "cost": [
+    {
+     "resource": "accursed-specter"
+    }
+   ],
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "summon",
+     "name": "恶灵",
+     "size": "M",
+     "type": "undead",
+     "ac": 12,
+     "hp": 22,
+     "speed": 30,
+     "pb": 2,
+     "score": {
+      "str": 1,
+      "dex": 14,
+      "con": 11,
+      "int": 10,
+      "wis": 10,
+      "cha": 11
+     },
+     "attacksPerAction": 1,
+     "attacks": [
+      {
+       "id": "drain",
+       "name": "吸取生命",
+       "melee": true,
+       "bonus": "4 + max(0, self.mod.cha)",
+       "damage": "2d6",
+       "damageType": "黯蚀"
+      }
+     ],
+     "conditionImmune": [
+      "魅惑",
+      "力竭",
+      "受擒",
+      "麻痹",
+      "石化",
+      "中毒",
+      "倒地",
+      "束缚",
+      "昏迷"
+     ],
+     "resist": [
+      "强酸",
+      "钝击",
+      "寒冷",
+      "火焰",
+      "闪电",
+      "穿刺",
+      "挥砍",
+      "雷鸣"
+     ],
+     "immune": [
+      "黯蚀",
+      "毒素"
+     ],
+     "notes": [
+      {
+       "group": "特性",
+       "name": "服务期限",
+       "text": "为你服务至你完成下一次长休为止。"
+      }
+     ],
+     "link": false
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "specter-temp-hp",
+   "label": "咒缚幽灵：恶灵获得临时生命值",
+   "on": "summoned",
+   "role": "actor",
+   "window": "after",
+   "when": "event.name == '恶灵'",
+   "do": [
+    {
+     "kind": "tempHp",
+     "amount": "floor(self.levelOf('魔契师') / 2)",
+     "to": "target"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,41 @@
+{
+ "name": "猎杀技艺",
+ "automation": "partial",
+ "text": "二选一（短休或长休后可替换）。①巨像屠夫：每回合一次，用武器命中生命值不满的生物时额外造成 1d8 同类型伤害。②灭族者：每个你的回合一次，当你用武器攻击时（命中或失手），可对原目标 5 尺内、本回合还没攻击过的另一生物用同一武器再攻击一次（已自动排除本回合攻击过的生物）。要人处理：引擎读不到你选的是哪个选项，每次会问一下；额外攻击的目标是否在武器射程内由你判断。",
+ "triggers": [
+  {
+   "id": "colossus",
+   "label": "猎杀技艺：巨像屠夫（额外 1d8）",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "limit": "oncePerTurn",
+   "when": "attack.weapon && target.hp < target.hpMax && ask('猎杀技艺选的是巨像屠夫吗？')",
+   "do": [
+    {
+     "kind": "addDamage",
+     "dice": "1d8",
+     "type": "attack.damageType"
+    }
+   ]
+  },
+  {
+   "id": "horde-breaker",
+   "label": "猎杀技艺：灭族者（额外攻击）",
+   "on": ["attackHit", "attackMissed"],
+   "role": "actor",
+   "window": "after",
+   "limit": "oncePerTurn",
+   "optional": true,
+   "when": "turn.isMine && attack.weapon && ask('猎杀技艺选的是灭族者吗？')",
+   "do": [
+    {
+     "kind": "repeatAction",
+     "prompt": "灭族者：选择原目标 5 尺内、本回合没攻击过的另一生物，用同一武器再攻击一次",
+     "within": { "ft": 5, "of": "target" },
+     "filter": "!self.attackedThisTurn(target)"
+    }
+   ]
+  }
+ ]
+}

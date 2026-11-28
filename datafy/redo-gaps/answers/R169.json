@@ -1,0 +1,60 @@
+{
+ "name": "锋锐剑影",
+ "automation": "partial",
+ "text": "附赠动作消耗至多 3 点功力，灌注你选的一件剑圣武器：1 分钟内用它进行的攻击检定与伤害掷骰都获得等同于所耗功力的加值，只作用在被灌注的那件武器上（自动），再次使用时新的顶掉旧的。【要人处理】不能灌注已经提供攻击与伤害加值的魔法武器（+1 武器之类），引擎看不出来，请自己别选。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "锋锐剑影",
+   "activation": "bonus",
+   "requires": "self.resource('功力') >= 1",
+   "root": [
+    {
+     "kind": "number",
+     "prompt": "消耗多少点功力灌注剑圣武器？（1 到 min(3, 你的功力)）",
+     "var": "ki",
+     "min": 1,
+     "max": "min(3, self.resource('功力'))",
+     "default": "min(3, self.resource('功力'))"
+    },
+    {
+     "kind": "resource",
+     "id": "功力",
+     "delta": "-vars.ki"
+    },
+    {
+     "kind": "choose",
+     "prompt": "锋锐剑影：灌注哪件剑圣武器？",
+     "pool": {
+      "from": "attacks"
+     },
+     "var": "kw",
+     "options": []
+    },
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "name": "锋锐剑影",
+     "state": {
+      "n": "vars.ki",
+      "weapon": "vars.kw"
+     },
+     "inline": {
+      "name": "锋锐剑影",
+      "text": "被灌注的剑圣武器：攻击检定与伤害掷骰 +等于所耗功力点数，1 分钟",
+      "stackKey": "sharpenTheBlade",
+      "duration": {
+       "minutes": 1
+      },
+      "weaponMods": [
+       {
+        "weapon": "effect.state.weapon",
+        "bonus": "effect.state.n"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+{
+ "name": "无我狂暴",
+ "automation": "full",
+ "text": "狂暴激活期间，你具有魅惑与恐慌状态的免疫。当你进入狂暴时，若你已陷入魅惑或恐慌，这些状态立即结束。已自动：狂暴期间免疫；进入狂暴的那一刻自动移除身上的魅惑和恐慌（连带它们的效应）。",
+ "triggers": [
+  {
+   "id": "break",
+   "label": "无我狂暴：进入狂暴时结束魅惑和恐慌",
+   "on": "effectApplied",
+   "role": "target",
+   "window": "after",
+   "when": "event.name == '狂暴'",
+   "do": [
+    { "kind": "removeEffect", "from": "self", "match": { "implies": "魅惑" } },
+    { "kind": "removeEffect", "from": "self", "match": { "implies": "恐慌" } }
+   ]
+  }
+ ],
+ "auras": [
+  {
+   "id": "mindless",
+   "radius": 0,
+   "affects": "allies",
+   "includeSelf": true,
+   "requires": "self.hasEffect('狂暴')",
+   "grant": {
+    "statics": [
+     { "kind": "conditionImmune", "values": ["魅惑", "恐慌"] }
+    ]
+   }
+  }
+ ]
+}

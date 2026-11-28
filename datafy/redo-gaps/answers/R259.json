@@ -1,0 +1,69 @@
+{
+ "name": "巫咒大师",
+ "automation": "full",
+ "text": "被你咒剑诅咒的生物将要死亡时，只要你没失能，你可以把诅咒转移给你 30 尺内另一个你可见的生物；这样转移时你得不到那次死亡的生命值回复（诅咒已不在死者身上，自动）。",
+ "triggers": [
+  {
+   "id": "master-hex",
+   "label": "巫咒大师：转移诅咒",
+   "on": "reducedTo0",
+   "role": "any",
+   "window": "before",
+   "optional": true,
+   "when": "!self.has('失能') && target.hasEffect('咒剑诅咒') && target.effect('咒剑诅咒').source == self.id",
+   "do": [
+    {
+     "kind": "transferEffect",
+     "match": {
+      "name": "咒剑诅咒"
+     },
+     "from": "target",
+     "pick": {
+      "from": "all",
+      "within": {
+       "ft": "30"
+      },
+      "exclude": [
+       "target"
+      ],
+      "count": "1",
+      "filter": "canSee(self, target)",
+      "prompt": "巫咒大师：把诅咒转给谁"
+     }
+    }
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "id": "use",
+   "name": "巫咒大师：转移诅咒",
+   "activation": "none",
+   "requires": "!self.has('失能')",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 30,
+    "filter": "canSee(self, target) && target.id != self.id"
+   },
+   "root": [
+    {
+     "kind": "applyEffect",
+     "to": "target",
+     "inline": {
+      "name": "咒剑诅咒",
+      "duration": {
+       "minutes": 1,
+       "endsOn": [
+        {
+         "event": "died"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "text": "手动入口：诅咒的目标已经死了、没能自动转移时用。"
+  }
+ ]
+}

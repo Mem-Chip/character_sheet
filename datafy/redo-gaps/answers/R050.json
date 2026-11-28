@@ -1,0 +1,55 @@
+{
+ "name": "酒馆斗殴者",
+ "automation": "full",
+ "text": "强化徒手打击：徒手打击命中时可改为造成 1d4 + 力量调整值的钝击伤害，而非原本的 1 + 力量调整值（写成命中时多加一份「1d4 - 1」，合起来正好是 1d4 + 力量调整值；武僧用武艺骰，不适用这一半）。伤害重掷：徒手打击的伤害骰掷出 1 时可重掷并必须用新结果。推离：你的回合内用攻击动作中的一次徒手打击命中时，可把目标推离 5 尺，每回合一次。临时武器熟练为静态，人物卡已算。",
+ "triggers": [
+  {
+   "id": "enhance",
+   "label": "酒馆斗殴者：强化徒手打击（1d4 + 力量）",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "when": "attack.unarmed && self.levelOf('武僧') == 0",
+   "do": [
+    {
+     "kind": "addDamage",
+     "dice": "1d4 - 1",
+     "type": "钝击"
+    }
+   ]
+  },
+  {
+   "id": "push",
+   "label": "酒馆斗殴者：推离",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "limit": "oncePerTurn",
+   "when": "attack.unarmed && turn.isMine && self.usedThisTurn('攻击')",
+   "do": [
+    {
+     "kind": "move",
+     "mode": "push",
+     "ft": 5
+    }
+   ]
+  },
+  {
+   "id": "reroll-damage",
+   "label": "酒馆斗殴者：重掷徒手打击伤害骰中的 1",
+   "on": "damageIncoming",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "when": "damage.isAttack && attack.unarmed",
+   "modify": [
+    {
+     "op": "rerollDamage",
+     "below": 1
+    }
+   ]
+  }
+ ]
+}

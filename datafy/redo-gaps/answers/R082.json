@@ -1,0 +1,66 @@
+{
+ "name": "咒唤圣光",
+ "automation": "partial",
+ "text": "专注至多10分钟。在90尺内咒唤半径10尺、高40尺的光之立柱（明亮光照，光照引擎不管）。对柱内你可见的生物，每当柱子挪到它身上、它进入柱子、或在柱内结束回合时，你可以选择令它沐浴一种光芒：治愈之光恢复 (环阶-3)d12 + 施法属性调整值 生命值；灼热之光令其DC敏捷豁免，失败受 (环阶-1)d12 光耀伤害，成功半数。一名生物一回合只受一次。你在自己的回合移动时可以用「咒唤圣光：移动光柱」把光柱挪动至多30尺（距离上限请自己遵守）。是否看得见、柱高引擎不管。",
+ "actions": [
+  {
+   "id": "cast",
+   "name": "咒唤圣光",
+   "activation": "action",
+   "tags": ["spell", "magical"],
+   "cost": [{ "slot": { "min": 7 } }],
+   "concentration": { "minutes": 10 },
+   "targeting": { "type": "area", "range": 90, "area": { "shape": "cylinder", "radius": 10 } },
+   "root": [
+    {
+     "kind": "zone",
+     "name": "咒唤圣光",
+     "on": ["create", "enter", "turnEnd"],
+     "affects": "all",
+     "oncePerTurn": true,
+     "do": [
+      {
+       "kind": "choose",
+       "prompt": "咒唤圣光：让这个生物沐浴哪种光芒？",
+       "options": [
+        {
+         "label": "治愈之光",
+         "do": [
+          { "kind": "heal", "amount": "(-3 + slot.level)d12 + self.spell.mod", "to": "target" }
+         ]
+        },
+        {
+         "label": "灼热之光",
+         "do": [
+          {
+           "kind": "save",
+           "ability": "dex",
+           "dc": "self.spell.dc",
+           "onFail": [
+            { "kind": "damage", "id": "sear", "dice": "(-1 + slot.level)d12", "type": "光耀" }
+           ],
+           "onSuccess": [
+            { "kind": "damage", "ref": "sear", "scale": 0.5 }
+           ]
+          }
+         ]
+        },
+        { "label": "不照耀", "do": [] }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "move",
+   "name": "咒唤圣光：移动光柱",
+   "activation": "free",
+   "requires": "turn.isMine",
+   "tags": ["spell", "magical"],
+   "text": "在你的回合移动时，把光柱挪动至多30尺（距离上限引擎不查）。",
+   "targeting": { "type": "area", "range": 120, "area": { "shape": "cylinder", "radius": 10 } },
+   "root": [{ "kind": "moveZone" }]
+  }
+ ]
+}

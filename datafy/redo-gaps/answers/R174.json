@@ -1,0 +1,45 @@
+{
+ "resources": [
+  {
+   "id": "物品次数:银龙鳞甲",
+   "name": "银龙鳞甲",
+   "formula": 1,
+   "recovery": "long"
+  }
+ ],
+ "name": "银龙鳞甲",
+ "automation": "partial",
+ "text": "+1 AC 与寒冷抗性已在人物卡处理。对抗龙类战栗威仪与吐息武器的豁免具有优势（按动作名里有「战栗威仪」或「吐息」自动判断）。每天一次魔法动作感知 30 哩内最近的银龙的方向和距离（感知只记备注，请手动处理）。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "银龙鳞甲：感知银龙",
+   "activation": "action",
+   "tags": [
+    "magical"
+   ],
+   "cost": [
+    {
+     "resource": "物品次数:银龙鳞甲"
+    }
+   ],
+   "root": [
+    {
+     "kind": "note",
+     "text": "以一个魔法动作感知以你为中心 30 哩内最近的银龙的距离和方向。直到次日黎明前无法再次使用。"
+    }
+   ]
+  }
+ ],
+ "rollMods": [
+  {
+   "on": {
+    "kind": "save"
+   },
+   "who": "bearer",
+   "when": "action.by.type == '龙类' && (includes(action.name, '战栗威仪') || includes(action.name, '吐息'))",
+   "op": "adv",
+   "label": "银龙鳞甲：对抗龙类威仪/吐息"
+  }
+ ]
+}

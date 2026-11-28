@@ -1,0 +1,23 @@
+{
+ "name": "凶蛮打手",
+ "automation": "full",
+ "text": "每回合一次，当你用武器命中目标时，可以把这次武器伤害骰整组再掷一次，取总数较高的那一组应用在目标上（等同于掷两次选一次）。",
+ "triggers": [
+  {
+   "id": "brute",
+   "label": "凶蛮打手：武器伤害骰掷两次取高",
+   "on": "damageIncoming",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "limit": "oncePerTurn",
+   "when": "damage.isAttack && attack.weapon",
+   "modify": [
+    {
+     "op": "rerollDamage",
+     "keep": "higher"
+    }
+   ]
+  }
+ ]
+}

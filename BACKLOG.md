@@ -109,10 +109,9 @@
   在哪：`app/lib/ai.ts`（`partsJobForKey`、`checkParts`）、`src/factory/ai.ts`、`app/pages/CampaignHub.tsx`（战役页「资料」）。
 - **凭空出现的临时武器**（幽影刃、灵体武器那种：法术变出一把新武器，要多一行攻击）：武器附魔已经有了（效应的 `weaponMods`：魔化武器、橡棍术、元素武器），
   新增攻击行还没有。现在只能用 `grantAction` 授予一个写死的攻击动作。在哪：`src/combat/effects.ts`（`moddedWeapon` 旁边加一种「加一行」）。
-- **引擎缺口补完之后的数据重写**（交给 Sonnet）：[datafy/engine-gaps.md](datafy/engine-gaps.md) 的 D / H / A / C / L / G / E / O / K / M / I / P 引擎已经补上（第 1 节的「状态」列），
-  加上第 3 节「现在就能写」的 58 条、collect.md 里约 57 条「已是最佳实践」的复核，攒成一大波外包：写 → 自检 → 另一个代理对原文复核 → 合并。
-  说明书已经写了新写法（`src/factory/spec.ts`）。
-- **复杂代价**：一次同时花法术位和术法点（超魔）、两种代价二选一。在哪：`src/combat/types.ts`（Cost）、`src/combat/tx.ts`（能不能付、怎么付）。
+- **数据重写 redo-gaps 的收尾**（[datafy/redo-gaps/README.md](datafy/redo-gaps/README.md) 末尾「结果」）：缓着 2 条（`held/`：R226 键和数据对不上、R263 转移诅咒的目标筛选）；
+  写的代理记下的引擎缺口在 `datafy/redo-gaps/notes/`（进入灵光的时机、以魔宠为中心的灵光、恢复指定环阶法术位、减一级力竭、射程 +N 尺、召唤敌对生物、检测「用了诗人激励骰」…），下一轮补引擎时从这里挑。
+- **英雄激励重骰：战役遭遇里没实测**：日志点骰子重骰（`Session.rerollDie`、服务器 `rerollDie` 操作）本地遭遇点过；战役遭遇（玩家只能用自己角色的激励、实体骰填点数）要两个账号试一遍。
 - **物件当目标**（门、箱子，有 AC 和生命值）。在哪：`makeView`（`src/combat/view.ts`）、目标选择。
 - **困难地形还缺的**：底图本身（不是法术区域）的困难地形只能靠 DM 画一块「困难地形」区域。
 - **打断施法 / 让正在施展的法术失效**（法术反制这类，审查报告 6 条）：先确认 `modify.cancel`（带 `refundSlot`）够不够 ——

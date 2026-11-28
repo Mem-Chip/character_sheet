@@ -143,3 +143,14 @@ describe('掷表、换伤害骰面、灵光半径', () => {
 });
 
 void evs;
+
+describe('endsOn: effectEnded（随另一个效应结束）', () => {
+  it('狂暴结束时，形态效应跟着结束', () => {
+    const { s } = setup([fighter()]);
+    done(s.dispatch({ type: 'applyEffect', to: 'f', inline: { name: '狂暴' } }));
+    done(s.dispatch({ type: 'applyEffect', to: 'f', inline: { name: '熊之形态' }, duration: { endsOn: [{ event: 'effectEnded', when: "event.name == '狂暴' && event.bearer == self.id" }] } }));
+    const rage = Object.values(s.state.effects).find((e) => e.name === '狂暴')!;
+    done(s.dispatch({ type: 'removeEffect', id: rage.id }));
+    expect(Object.values(s.state.effects).map((e) => e.name)).toEqual([]);
+  });
+});

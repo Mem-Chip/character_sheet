@@ -1,0 +1,26 @@
+{
+ "name": "散兵战术",
+ "automation": "full",
+ "text": "一个敌人在你 5 尺内结束回合时，可以用反应移动至多你速度的一半，不引发借机攻击（用后给你一笔免费移动，在地图上拖棋子）。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "散兵战术",
+   "activation": "reaction",
+   "trigger": {
+    "on": "turnEnded",
+    "role": "enemy",
+    "when": "within(self, target, 5)"
+   },
+   "root": [
+    {
+     "kind": "move",
+     "mode": "walk",
+     "ft": "floor(self.speed / 2)",
+     "to": "self",
+     "provoke": false
+    }
+   ]
+  }
+ ]
+}

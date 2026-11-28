@@ -1,0 +1,75 @@
+{
+ "name": "集结如潮",
+ "automation": "partial",
+ "text": "使用动作如潮时，可选择 30 尺内至多魅力调整值（至少 1）个盟友，每个盟友立刻用一次反应：移动其速度一半且不引发借机攻击（引擎直接给他这段移动，距离和路线他自己在地图上拖），或用武器 / 徒手打击攻击一次（请他手动攻击；引擎不替别人发起攻击）。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "集结如潮",
+   "activation": "free",
+   "trigger": {
+    "on": "actionDone",
+    "role": "actor",
+    "when": "action.name == '动作如潮' || action.key == 'XPHB:战士:动作如潮:2#use'"
+   },
+   "text": "使用动作如潮时，选择 30 尺内至多魅力调整值（至少 1）个盟友，各可用反应发动一次攻击或半速移动免借机。",
+   "root": [
+    {
+     "kind": "chooseTargets",
+     "prompt": "集结如潮：选择 30 尺内至多魅力调整值个盟友",
+     "from": "allies",
+     "within": {
+      "ft": 30,
+      "of": "self"
+     },
+     "exclude": [
+      "self"
+     ],
+     "count": "max(1, self.mod.cha)",
+     "min": 0,
+     "do": [
+      {
+       "kind": "choose",
+       "prompt": "集结如潮：这名盟友用反应做什么？",
+       "options": [
+        {
+         "label": "移动：移动速度的一半，不引发借机攻击",
+         "do": [
+          {
+           "kind": "move",
+           "mode": "walk",
+           "ft": "floor(target.speed / 2)",
+           "to": "target",
+           "provoke": false
+          }
+         ]
+        },
+        {
+         "label": "攻击：用武器或徒手打击攻击一次",
+         "do": [
+          {
+           "kind": "note",
+           "text": "集结如潮：该盟友用反应用武器或徒手打击攻击一次（请在他的回合栏里手动攻击，反应由他自己扣）。"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "动作如潮": {
+   "text": "本回合已经用过动作如潮。额外的动作不能用来执行魔法动作。",
+   "duration": {
+    "until": {
+     "at": "turnEnd",
+     "of": "bearer",
+     "nth": 0
+    }
+   }
+  }
+ }
+}

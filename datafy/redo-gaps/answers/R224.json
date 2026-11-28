@@ -1,0 +1,88 @@
+{
+ "name": "触须权杖",
+ "automation": "partial",
+ "text": "持握时以魔法动作指挥三条触须，各对15尺内你可见的一个生物发动近战攻击（+9），命中造成1d6心灵伤害，可以分别选不同目标。若三条触须击中同一目标，该目标须通过DC 15敏捷豁免，否则陷入束缚（三条是否命中同一目标要你自己确认，引擎只数总命中数，命中不少于3次时会问你是哪个目标）。束缚的目标每个回合开始受3d6心灵伤害，每个自己回合结束可重新豁免。束缚在你失能、目标离开你15尺、或你用附赠动作放开目标时结束（失能自动判定；离开 15 尺只在目标回合开始时检查，其余时候请自己判断；视线不管）。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "触须权杖：触须攻击",
+   "activation": "action",
+   "targeting": { "type": "creature", "count": 3, "range": 15, "repeat": true },
+   "root": [
+    {
+     "kind": "attack",
+     "bonus": 9,
+     "attack": { "melee": true, "reach": true },
+     "onHit": [
+      { "kind": "damage", "dice": "1d6", "type": "心灵" }
+     ]
+    },
+    {
+     "kind": "if",
+     "when": "action.hitCount >= 3",
+     "then": [
+      {
+       "kind": "chooseTargets",
+       "prompt": "触须权杖：三条触须都命中了哪个目标？（没有三条都命中同一目标就不选）",
+       "from": "targets",
+       "count": "1",
+       "do": [
+        {
+         "kind": "save",
+         "ability": "dex",
+         "dc": 15,
+         "onFail": [
+          { "kind": "applyEffect", "template": "触须权杖：束缚", "to": "target" }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dismiss",
+   "name": "触须权杖：放开目标",
+   "activation": "bonus",
+   "targeting": { "type": "creature", "count": 1, "range": 15 },
+   "root": [
+    { "kind": "removeEffect", "from": "target", "match": { "name": "触须权杖：束缚" } }
+   ]
+  }
+ ],
+ "effects": {
+  "触须权杖：束缚": {
+   "tags": ["magical"],
+   "implies": ["XPHB:condition:束缚"],
+   "duration": {
+    "manual": true,
+    "saveEnds": { "ability": "dex", "dc": 15, "at": "turnEnd" },
+    "endsOn": [
+     { "event": "effectApplied", "when": "event.bearer == source.id && includes(event.conditions, '失能')" }
+    ]
+   },
+   "triggers": [
+    {
+     "id": "tentacle-squeeze",
+     "label": "触须权杖：束缚伤害",
+     "on": "turnStarted",
+     "role": "actor",
+     "do": [
+      {
+       "kind": "if",
+       "when": "dist(self, source) > 15",
+       "then": [
+        { "kind": "removeEffect", "from": "self", "match": { "name": "触须权杖：束缚" } }
+       ],
+       "else": [
+        { "kind": "damage", "dice": "3d6", "type": "心灵", "to": "self" }
+       ]
+      }
+     ]
+    }
+   ],
+   "text": "被触须权杖的触须束缚：每个回合开始受3d6心灵伤害；每个自己回合结束可重新进行DC 15敏捷豁免；持有者失能、你离开其15尺、或持有者以附赠动作放开时结束。"
+  }
+ }
+}

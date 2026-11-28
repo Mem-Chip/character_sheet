@@ -1,0 +1,24 @@
+{
+ "name": "莽驰",
+ "automation": "full",
+ "text": "作为进入狂暴的附赠动作的一部分，你可以移动至多等于速度一半的距离。已自动：进入狂暴（狂暴效应挂上）之后会问你要不要移动，选是就得到一笔速度一半的免费移动，不花你自己的移动力，到地图上拖棋子时先花这笔。",
+ "triggers": [
+  {
+   "id": "rush",
+   "label": "莽驰：进入狂暴时移动",
+   "on": "effectApplied",
+   "role": "target",
+   "window": "after",
+   "optional": true,
+   "when": "event.name == '狂暴'",
+   "do": [
+    {
+     "kind": "move",
+     "mode": "walk",
+     "ft": "floor(self.speed / 2)",
+     "to": "self"
+    }
+   ]
+  }
+ ]
+}

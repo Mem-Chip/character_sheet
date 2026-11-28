@@ -1,0 +1,98 @@
+{
+ "name": "制敌术",
+ "automation": "full",
+ "text": "目标做体质豁免（构装和不死生物自动成功）。失败受 2d4 力场伤害（每高一环 +2d4）、速度减半至你的下回合开始，并且它的下回合只能用一个动作或一个附赠动作；成功受半伤。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "制敌术",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 1
+     }
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 60
+   },
+   "root": [
+    {
+     "kind": "if",
+     "when": "target.type != '构装生物' && target.type != '不死生物'",
+     "then": [
+      {
+       "kind": "save",
+       "ability": "con",
+       "dc": "self.spell.dc",
+       "onFail": [
+        {
+         "kind": "damage",
+         "id": "dmg",
+         "dice": "(2 * slot.level)d4",
+         "type": "力场"
+        },
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "制敌术"
+        }
+       ],
+       "onSuccess": [
+        {
+         "kind": "damage",
+         "ref": "dmg",
+         "scale": 0.5
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "kind": "damage",
+       "dice": "(2 * slot.level)d4",
+       "type": "力场",
+       "scale": 0.5
+      },
+      {
+       "kind": "note",
+       "text": "构装 / 不死生物自动豁免成功，只受半伤。"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "制敌术": {
+   "name": "制敌术",
+   "text": "速度减半至施法者下回合开始；下回合中动作与附赠动作只能用一个。",
+   "duration": {
+    "until": {
+     "at": "turnStart",
+     "of": "source",
+     "nth": 1
+    }
+   },
+   "statics": [
+    {
+     "kind": "speed",
+     "bonus": "-floor(self.speed / 2)"
+    }
+   ],
+   "flags": {
+    "onlyOne": [
+     "action",
+     "bonus"
+    ]
+   }
+  }
+ }
+}

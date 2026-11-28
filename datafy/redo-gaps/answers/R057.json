@@ -1,0 +1,17 @@
+{
+ "name": "可靠才能",
+ "automation": "full",
+ "text": "进行属性检定且可以运用技能熟练或工具熟练时，d20 掷出的 9 及以下视为 10（引擎按这项检定是否熟练自动判断）。",
+ "rollMods": [
+  {
+   "on": {
+    "kind": "check"
+   },
+   "who": "bearer",
+   "when": "roll.proficient",
+   "op": "minD20",
+   "value": 10,
+   "label": "可靠才能：d20 的 9 及以下视为 10"
+  }
+ ]
+}

@@ -1,0 +1,72 @@
+{
+ "name": "塑能专家",
+ "automation": "partial",
+ "text": "额外法术属于人物卡静态层授予。塑能助燃：每回合一次，施展塑能法术并以之造成伤害时，可以投掷至多两枚你未消耗的生命值骰，把总值加进这道法术的其中一枚伤害骰（总伤害 +骰值），那些生命值骰随即被消耗。施展塑能法术时问你要不要用、花几颗（只有会造成伤害的法术才值得用）；骰值加在这次施法造成伤害的第一笔掷骰上。",
+ "triggers": [
+  {
+   "id": "empowered-fire",
+   "label": "塑能专家：塑能助燃",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "limit": "oncePerTurn",
+   "when": "action.kind == 'spell' && action.spell.school == '塑能' && self.hitDiceLeft() > 0",
+   "do": [
+    {
+     "kind": "number",
+     "prompt": "塑能助燃：花几颗未消耗的生命值骰？（至多 2 颗，掷出的总值加进这道法术的一枚伤害骰）",
+     "var": "n",
+     "min": 0,
+     "max": "min(2, self.hitDiceLeft())",
+     "default": 1
+    },
+    {
+     "kind": "if",
+     "when": "vars.n > 0",
+     "then": [
+      {
+       "kind": "hitDie",
+       "n": "vars.n",
+       "to": "self",
+       "var": "hd"
+      },
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "name": "塑能助燃",
+       "state": {
+        "hd": "vars.hd"
+       },
+       "inline": {
+        "text": "塑能助燃：这次塑能法术造成伤害时，加上花掉的生命值骰的总值。",
+        "duration": {
+         "rounds": 1,
+         "endsOn": [
+          {
+           "event": "actionDone"
+          }
+         ]
+        },
+        "rollMods": [
+         {
+          "on": {
+           "kind": "damage",
+           "spell": true
+          },
+          "who": "bearer",
+          "when": "action.kind == 'spell' && action.marks.hdBoost != true",
+          "op": "add",
+          "value": "effect.state.hd",
+          "label": "塑能专家：塑能助燃加生命值骰",
+          "mark": "hdBoost"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

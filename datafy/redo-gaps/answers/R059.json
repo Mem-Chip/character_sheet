@@ -1,0 +1,193 @@
+{
+ "name": "元素掌控",
+ "automation": "partial",
+ "text": "能量掌控：用「元素掌控：选择能量类型」选一种伤害类型（强酸 / 寒冷 / 火焰 / 闪电 / 雷鸣），之后你施展的法术无视目标对该类型的抗性，且你为造成该类型伤害的法术投伤害时，伤害骰里的 1 视为 2。复选本专长时，对每个选取的类型各用一次（不同类型的效应互不覆盖）。这个选择不是自动带上的：每场战斗开始时请先用一次（选定的类型随战斗一直有效，直到手动移除）。法术攻击和豁免法术的伤害都认。",
+ "actions": [
+  {
+   "id": "choose",
+   "name": "元素掌控：选择能量类型",
+   "activation": "free",
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "元素掌控：这次选取的能量类型",
+     "options": [
+      {
+       "label": "强酸",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "inline": {
+          "name": "元素掌控：强酸",
+          "stackKey": "元素掌控强酸",
+          "duration": {
+           "manual": true
+          },
+          "flags": {
+           "ignores": [
+            "resistance:强酸@spell"
+           ]
+          },
+          "rollMods": [
+           {
+            "on": {
+             "kind": "damage",
+             "spell": true
+            },
+            "who": "bearer",
+            "when": "action.damage.type == '强酸'",
+            "op": "minDie",
+            "value": 2,
+            "label": "元素掌控：强酸伤害骰的 1 视为 2"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "label": "寒冷",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "inline": {
+          "name": "元素掌控：寒冷",
+          "stackKey": "元素掌控寒冷",
+          "duration": {
+           "manual": true
+          },
+          "flags": {
+           "ignores": [
+            "resistance:寒冷@spell"
+           ]
+          },
+          "rollMods": [
+           {
+            "on": {
+             "kind": "damage",
+             "spell": true
+            },
+            "who": "bearer",
+            "when": "action.damage.type == '寒冷'",
+            "op": "minDie",
+            "value": 2,
+            "label": "元素掌控：寒冷伤害骰的 1 视为 2"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "label": "火焰",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "inline": {
+          "name": "元素掌控：火焰",
+          "stackKey": "元素掌控火焰",
+          "duration": {
+           "manual": true
+          },
+          "flags": {
+           "ignores": [
+            "resistance:火焰@spell"
+           ]
+          },
+          "rollMods": [
+           {
+            "on": {
+             "kind": "damage",
+             "spell": true
+            },
+            "who": "bearer",
+            "when": "action.damage.type == '火焰'",
+            "op": "minDie",
+            "value": 2,
+            "label": "元素掌控：火焰伤害骰的 1 视为 2"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "label": "闪电",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "inline": {
+          "name": "元素掌控：闪电",
+          "stackKey": "元素掌控闪电",
+          "duration": {
+           "manual": true
+          },
+          "flags": {
+           "ignores": [
+            "resistance:闪电@spell"
+           ]
+          },
+          "rollMods": [
+           {
+            "on": {
+             "kind": "damage",
+             "spell": true
+            },
+            "who": "bearer",
+            "when": "action.damage.type == '闪电'",
+            "op": "minDie",
+            "value": 2,
+            "label": "元素掌控：闪电伤害骰的 1 视为 2"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "label": "雷鸣",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "inline": {
+          "name": "元素掌控：雷鸣",
+          "stackKey": "元素掌控雷鸣",
+          "duration": {
+           "manual": true
+          },
+          "flags": {
+           "ignores": [
+            "resistance:雷鸣@spell"
+           ]
+          },
+          "rollMods": [
+           {
+            "on": {
+             "kind": "damage",
+             "spell": true
+            },
+            "who": "bearer",
+            "when": "action.damage.type == '雷鸣'",
+            "op": "minDie",
+            "value": 2,
+            "label": "元素掌控：雷鸣伤害骰的 1 视为 2"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

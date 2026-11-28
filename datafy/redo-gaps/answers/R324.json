@@ -1,0 +1,27 @@
+{
+ "name": "散塔林会战术",
+ "automation": "partial",
+ "text": "【反击】5 尺内的生物以近战攻击命中你后，你可以用反应对它发动一次借机攻击（自动，用你手上的武器）。【万能佣兵】长休时选一项熟练技能获得专精直到下次长休：请在人物卡上手动维护。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "散塔林会战术：受击反击",
+   "activation": "reaction",
+   "trigger": {
+    "on": "attackHit",
+    "role": "target",
+    "window": "after",
+    "aim": "actor",
+    "when": "attack.melee && within(self, attacker, 5)"
+   },
+   "root": [
+    {
+     "kind": "castFrom",
+     "from": "XPHB:action:借机攻击#opportunityAttack",
+     "to": "target",
+     "cost": []
+    }
+   ]
+  }
+ ]
+}

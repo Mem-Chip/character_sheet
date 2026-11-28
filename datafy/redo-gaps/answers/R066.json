@@ -1,0 +1,117 @@
+{
+ "name": "无敌攻势之恩惠",
+ "automation": "full",
+ "text": "摧坚破甲：掷先攻时（以及每个你的回合开始时，没有的话）自动给自己挂上一个常驻效应，你造成的钝击、挥砍、穿刺伤害无视目标的抗性。无阻打击：攻击检定的 d20 掷出 20 时，可以额外造成等于你以此专长提升的那项属性的属性值的伤害（会问你是哪项），类型与这次攻击相同。",
+ "triggers": [
+  {
+   "id": "sunder",
+   "label": "无敌攻势之恩惠：摧坚破甲（无视钝击 / 挥砍 / 穿刺抗性）",
+   "on": [
+    "initiativeRolled",
+    "turnStarted"
+   ],
+   "role": "actor",
+   "when": "!self.hasEffect('无敌攻势之恩惠：摧坚破甲')",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "无敌攻势之恩惠：摧坚破甲"
+    }
+   ]
+  },
+  {
+   "id": "unstoppable-crit",
+   "label": "无敌攻势之恩惠：无阻打击",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "when": "roll.natural == 20",
+   "do": [
+    {
+     "kind": "choose",
+     "prompt": "无阻打击：额外伤害取哪项属性的属性值？（你以此专长提升的那项）",
+     "options": [
+      {
+       "label": "力量",
+       "do": [
+        {
+         "kind": "addDamage",
+         "dice": "score.str",
+         "type": "attack.damageType"
+        }
+       ]
+      },
+      {
+       "label": "敏捷",
+       "do": [
+        {
+         "kind": "addDamage",
+         "dice": "score.dex",
+         "type": "attack.damageType"
+        }
+       ]
+      },
+      {
+       "label": "体质",
+       "do": [
+        {
+         "kind": "addDamage",
+         "dice": "score.con",
+         "type": "attack.damageType"
+        }
+       ]
+      },
+      {
+       "label": "智力",
+       "do": [
+        {
+         "kind": "addDamage",
+         "dice": "score.int",
+         "type": "attack.damageType"
+        }
+       ]
+      },
+      {
+       "label": "感知",
+       "do": [
+        {
+         "kind": "addDamage",
+         "dice": "score.wis",
+         "type": "attack.damageType"
+        }
+       ]
+      },
+      {
+       "label": "魅力",
+       "do": [
+        {
+         "kind": "addDamage",
+         "dice": "score.cha",
+         "type": "attack.damageType"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "无敌攻势之恩惠：摧坚破甲": {
+   "name": "无敌攻势之恩惠：摧坚破甲",
+   "text": "你造成的钝击、挥砍与穿刺伤害始终无视抗性。",
+   "duration": {
+    "manual": true
+   },
+   "flags": {
+    "ignores": [
+     "resistance:钝击",
+     "resistance:挥砍",
+     "resistance:穿刺"
+    ]
+   }
+  }
+ }
+}

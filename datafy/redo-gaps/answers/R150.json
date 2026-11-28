@@ -1,0 +1,28 @@
+{
+ "name": "灵能术法",
+ "automation": "partial",
+ "text": "施展灵能法术特性中一环或更高环阶的法术时，可以改为消耗等同于法术环阶的术法点而不消耗法术位。已自动：施法后选择用术法点时扣术法点并退还法术位（是不是灵能法术请自己确认）。免除言语 / 姿势 / 无价值材料成分引擎不管。",
+ "triggers": [
+  {
+   "id": "psionic",
+   "label": "灵能术法：用术法点代替法术位",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "action.kind == 'spell' && action.spell.slot >= 1 && self.resource('sorcery_points') >= action.spell.slot && ask('这是灵能法术特性里的法术吗？')",
+   "cost": [
+    {
+     "resource": "sorcery_points",
+     "n": "action.spell.slot"
+    }
+   ],
+   "do": [
+    {
+     "kind": "refund",
+     "what": "slot"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,210 @@
+{
+ "name": "闪电之环",
+ "automation": "partial",
+ "text": "专注至多 10 分钟。10 尺光环环绕自身：光环内生物在自己回合结束时体质豁免（自动），失败受 3d6 闪电 + 3d6 雷鸣伤害并耳聋 1 分钟，成功半伤。生物进入光环、光环移到生物身上的触发引擎不管，请自己处理。法术激活期间可以用魔法动作射出 60 尺长、5 尺宽的电能线（敏捷豁免，失败 6d6 闪电，成功半伤）；「光环冲击」是手动对单个生物结算的入口。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "闪电之环",
+   "activation": "bonus",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 8
+     }
+    }
+   ],
+   "concentration": {
+    "minutes": 10
+   },
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "闪电之环"
+    }
+   ]
+  },
+  {
+   "id": "ring-burst",
+   "name": "闪电之环：光环冲击",
+   "activation": "none",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "requires": "self.concentrating",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 10
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "con",
+     "dc": "self.spell.dc",
+     "onFail": [
+      {
+       "kind": "damage",
+       "id": "ring_lgt",
+       "dice": "3d6",
+       "type": "闪电"
+      },
+      {
+       "kind": "damage",
+       "id": "ring_thn",
+       "dice": "3d6",
+       "type": "雷鸣"
+      },
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "template": "闪电之环：耳聋"
+      }
+     ],
+     "onSuccess": [
+      {
+       "kind": "damage",
+       "ref": "ring_lgt",
+       "scale": 0.5
+      },
+      {
+       "kind": "damage",
+       "ref": "ring_thn",
+       "scale": 0.5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "beam",
+   "name": "闪电之环：电能射线",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "requires": "self.concentrating",
+   "targeting": {
+    "type": "area",
+    "range": "self",
+    "area": {
+     "shape": "line",
+     "length": 60,
+     "width": 5
+    }
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "dex",
+     "dc": "self.spell.dc",
+     "onFail": [
+      {
+       "kind": "damage",
+       "id": "beam_dmg",
+       "dice": "6d6",
+       "type": "闪电"
+      }
+     ],
+     "onSuccess": [
+      {
+       "kind": "damage",
+       "ref": "beam_dmg",
+       "scale": 0.5
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "闪电之环": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "duration": {
+    "minutes": 10
+   },
+   "text": "10 尺光环覆盖自身周围；生物进入或在区域内结束回合时体质豁免受闪电与雷鸣伤害并耳聋；可以魔法动作发射 60 尺长 5 尺宽的闪电线。",
+   "aura": {
+    "id": "lightning-ring",
+    "radius": 10,
+    "affects": "all",
+    "includeSelf": false,
+    "grant": {
+     "triggers": [
+      {
+       "id": "ring-save",
+       "label": "闪电之环：回合结束豁免",
+       "on": "turnEnded",
+       "role": "actor",
+       "window": "after",
+       "do": [
+        {
+         "kind": "save",
+         "ability": "con",
+         "dc": "source.spell.dc",
+         "onFail": [
+          {
+           "kind": "damage",
+           "id": "rl",
+           "dice": "3d6",
+           "type": "闪电"
+          },
+          {
+           "kind": "damage",
+           "id": "rt",
+           "dice": "3d6",
+           "type": "雷鸣"
+          },
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "template": "闪电之环：耳聋"
+          }
+         ],
+         "onSuccess": [
+          {
+           "kind": "damage",
+           "ref": "rl",
+           "scale": 0.5
+          },
+          {
+           "kind": "damage",
+           "ref": "rt",
+           "scale": 0.5
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "闪电之环：耳聋": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "duration": {
+    "minutes": 1
+   },
+   "implies": [
+    "XPHB:condition:耳聋"
+   ],
+   "text": "陷入耳聋状态，持续 1 分钟。"
+  }
+ }
+}

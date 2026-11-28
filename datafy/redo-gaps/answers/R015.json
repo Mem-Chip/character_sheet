@@ -1,0 +1,43 @@
+{
+  "name": "打击之锤",
+  "automation": "full",
+  "text": "+1 魔法武器（已在人物卡处理）。攻击构装生物时加值提升为 +3（攻击检定与伤害各再 +2）。用这把武器的攻击检定掷出 20 时，目标额外受 7 点钝击伤害；目标是构装生物则为 14 点；构装生物因这包伤害降到 25 及以下生命值时被摧毁（引擎自动补一笔伤害把它的生命值归零）。",
+  "rollMods": [
+    {
+      "on": { "kind": "attack" },
+      "who": "bearer",
+      "when": "attack.weapon && includes(attack.item, '打击之锤') && target.type == '构装生物'",
+      "op": "add",
+      "value": 2,
+      "label": "打击之锤（构装生物）：攻击检定额外+2"
+    },
+    {
+      "on": { "kind": "damage" },
+      "who": "bearer",
+      "when": "attack.weapon && includes(attack.item, '打击之锤') && target.type == '构装生物'",
+      "op": "add",
+      "value": 2,
+      "label": "打击之锤（构装生物）：伤害掷骰额外+2"
+    }
+  ],
+  "triggers": [
+    {
+      "id": "smiting-crit",
+      "label": "打击之锤",
+      "on": "attackHit",
+      "role": "actor",
+      "window": "before",
+      "when": "attack.weapon && includes(attack.item, '打击之锤') && roll.natural == 20",
+      "do": [{ "kind": "addDamage", "dice": "cond(target.type == '构装生物', 14, 7)", "type": "钝击" }]
+    },
+    {
+      "id": "smiting-destroy",
+      "label": "打击之锤：摧毁构装生物",
+      "on": "damageTaken",
+      "role": "actor",
+      "window": "after",
+      "when": "target.type == '构装生物' && includes(damage.parts, '打击之锤') && target.hp > 0 && target.hp <= 25",
+      "do": [{ "kind": "damage", "dice": "target.hp", "type": "钝击", "ignoreResist": true, "ignoreImmunity": true }]
+    }
+  ]
+}

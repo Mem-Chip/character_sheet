@@ -1,0 +1,62 @@
+{
+ "name": "快手投掷",
+ "automation": "partial",
+ "text": "以附赠动作消耗一枚卓越骰，用一把武器发动一次远程攻击（可作为攻击的一部分拔出）：选武器后自动结算，若是投掷武器，命中时卓越骰计入伤害。请选具有投掷属性的武器——选单里没法按词条筛，选了别的武器就不会加卓越骰（骰子白花）。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "快手投掷",
+   "activation": "bonus",
+   "cost": [
+    {
+     "resource": "卓越骰"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1
+   },
+   "tags": [
+    "weapon"
+   ],
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "快手投掷：投哪把武器？（须具有投掷属性）",
+     "pool": {
+      "from": "attacks",
+      "ranged": true
+     },
+     "var": "tw",
+     "options": []
+    },
+    {
+     "kind": "castFrom",
+     "fromVar": "tw",
+     "to": "target",
+     "cost": [],
+     "with": {
+      "name": "快手投掷",
+      "triggers": [
+       {
+        "id": "toss-hit",
+        "label": "快手投掷：卓越骰计入伤害",
+        "on": "attackHit",
+        "role": "actor",
+        "window": "before",
+        "when": "attack.weapon && includes(attack.props, '投掷')",
+        "do": [
+         {
+          "kind": "addDamage",
+          "dice": "cond(self.levelOf('战士') >= 18, 1d12, cond(self.levelOf('战士') >= 10, 1d10, 1d8))",
+          "type": "attack.damageType"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,61 @@
+{
+ "name": "惊魂落魄之恩惠",
+ "automation": "partial",
+ "text": "【无畏】免疫恐慌（静态）。【令人生畏】威吓熟练与专精（静态）。【逃吧，蠢料！】恐慌的生物在你 60 尺内开始回合时（须可见、不在掩护后——掩护引擎不管），可以反应让它做感知豁免（DC 8+魅力调整值+熟练），失败则它必须用掉回合以最快方式远离你（移动由人工处理）。短休或长休恢复。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "惊魂落魄之恩惠：逃吧，蠢料！",
+   "activation": "reaction",
+   "trigger": {
+    "on": "turnStarted",
+    "role": "any",
+    "window": "after",
+    "when": "canSee(self, target) && within(self, target, 60) && target.has('恐慌')"
+   },
+   "cost": [
+    {
+     "resource": "flee-fools"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 60
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "wis",
+     "dc": "8 + self.pb + self.mod.cha",
+     "onFail": [
+      {
+       "kind": "note",
+       "text": "豁免失败：该生物需要消耗其回合以可用的最快方式移动远离你。"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "无畏": {
+   "name": "无畏",
+   "statics": [],
+   "duration": {
+    "until": {
+     "at": "combatEnd"
+    }
+   }
+  },
+  "令人生畏": {
+   "name": "令人生畏",
+   "statics": [],
+   "duration": {
+    "until": {
+     "at": "combatEnd"
+    }
+   }
+  }
+ }
+}

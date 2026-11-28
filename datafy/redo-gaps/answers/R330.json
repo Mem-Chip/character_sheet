@@ -1,0 +1,91 @@
+{
+ "name": "新锻臂铠",
+ "automation": "full",
+ "text": "【比肩而立】5 尺内未失能的盟友将被推离或拉近时，你可以用反应阻止（自动）。【警觉】你执行预备动作后，到你下个回合开始前，对你的下一次攻击检定具有劣势（执行预备动作时自动挂上，也可手动点）。",
+ "actions": [
+  {
+   "id": "ready-alert",
+   "name": "新锻臂铠：警觉",
+   "activation": "none",
+   "requires": "turn.isMine && !self.hasEffect('新锻臂铠：警觉')",
+   "root": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "新锻臂铠：警觉"
+    }
+   ],
+   "text": "执行预备动作时使用：到你的下个回合开始前，对你进行的下次攻击检定具有劣势。"
+  },
+  {
+   "id": "hold",
+   "name": "新锻臂铠：比肩而立",
+   "activation": "reaction",
+   "trigger": {
+    "on": "moved",
+    "role": "ally",
+    "window": "before",
+    "when": "event.forced && target.id != self.id && dist(self, target) <= 5 && !target.has('失能')"
+   },
+   "root": [
+    {
+     "kind": "modify",
+     "modify": [
+      {
+       "op": "cancel"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "新锻臂铠：警觉": {
+   "text": "到你的下个回合开始前，对你进行的下次攻击检定具有劣势。",
+   "duration": {
+    "until": {
+     "at": "turnStart",
+     "of": "bearer",
+     "nth": 1
+    },
+    "endsOn": [
+     {
+      "event": "attackHit",
+      "when": "event.target == self.id"
+     },
+     {
+      "event": "attackMissed",
+      "when": "event.target == self.id"
+     }
+    ]
+   },
+   "rollMods": [
+    {
+     "on": {
+      "kind": "attack"
+     },
+     "who": "against",
+     "op": "disadv",
+     "label": "新锻臂铠：警觉"
+    }
+   ]
+  }
+ },
+ "triggers": [
+  {
+   "id": "ready-trigger",
+   "label": "新锻臂铠：警觉",
+   "on": "actionDone",
+   "role": "actor",
+   "window": "after",
+   "when": "includes(action.name, '预备') && !self.hasEffect('新锻臂铠：警觉')",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "新锻臂铠：警觉"
+    }
+   ]
+  }
+ ]
+}

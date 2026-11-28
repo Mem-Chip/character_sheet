@@ -1,0 +1,24 @@
+{
+ "name": "兽性狂怒",
+ "automation": "full",
+ "text": "（驯兽师）原初行侣野兽。①命令原初行侣执行野兽打击时它能用两次 —— 已经写在「原初伴侣」的召唤数据里（游侠 11 级起每次野兽打击动作攻击 2 次），本条目不重复写（写重了会变成 4 次攻击）。②每个回合中，你的原初行侣首次击中受你的「猎人印记」影响的生物时，可以额外造成等同于那道法术额外伤害的力场伤害；猎人印记的额外伤害恒为 1d6，所以是 +1d6 力场。这条由你的触发器认出攻击者是你召唤的生物，命中时会问你要不要用（每回合最多一次）。",
+ "triggers": [
+  {
+   "id": "fury",
+   "label": "兽性狂怒：原初行侣首次击中猎人印记目标（+1d6 力场）",
+   "on": "attackHit",
+   "role": "any",
+   "window": "before",
+   "optional": true,
+   "limit": "oncePerTurn",
+   "when": "self.hasEffect('猎人印记') && target.id == self.effect('XPHB:spell:猎人印记').state.mark && attacker.summoner == self.id",
+   "do": [
+    {
+     "kind": "addDamage",
+     "dice": "1d6",
+     "type": "力场"
+    }
+   ]
+  }
+ ]
+}

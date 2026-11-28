@@ -1,0 +1,76 @@
+{
+ "name": "鼓舞之移",
+ "automation": "partial",
+ "text": "当一名你可见的敌人位于你 5 尺内结束它的回合时，你可以用反应并消耗一次诗人激励使用次数，移动至多等于你速度一半的距离（自动给你这一段免费移动，不引发借机攻击）；随后位于你 30 尺内你选择的一名盟友也可以用他的反应移动至多等于他速度一半（同样给他一段免费移动，不引发借机攻击）。盟友那一段不替他扣反应，请让该玩家自己扣；两段移动都要在地图上拖棋子。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "鼓舞之移",
+   "activation": "reaction",
+   "trigger": {
+    "on": "turnEnded",
+    "role": "enemy",
+    "when": "within(self, target, 5) && canSee(self, target)"
+   },
+   "cost": [
+    {
+     "resource": "诗人激励"
+    }
+   ],
+   "root": [
+    {
+     "kind": "move",
+     "mode": "walk",
+     "ft": "floor(self.speed / 2)",
+     "to": "self",
+     "provoke": false
+    },
+    {
+     "kind": "chooseTargets",
+     "prompt": "鼓舞之移：你 30 尺内的哪名盟友也可以用反应移动？（请让他自己扣反应）",
+     "from": "allies",
+     "count": "1",
+     "min": "0",
+     "within": {
+      "ft": "30"
+     },
+     "exclude": [
+      "self"
+     ],
+     "do": [
+      {
+       "kind": "move",
+       "mode": "walk",
+       "ft": "floor(target.speed / 2)",
+       "to": "target",
+       "provoke": false
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "鼓舞之移之步": {
+   "text": "这次由鼓舞之移带来的移动不引发借机攻击。",
+   "flags": {
+    "cannot": [
+     "provoke"
+    ]
+   },
+   "duration": {
+    "until": {
+     "at": "turnStart",
+     "of": "bearer",
+     "nth": 1
+    },
+    "endsOn": [
+     {
+      "event": "moved",
+      "when": "event.id == self.id"
+     }
+    ]
+   }
+  }
+ }
+}

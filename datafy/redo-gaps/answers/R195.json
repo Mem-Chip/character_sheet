@@ -1,0 +1,84 @@
+{
+ "resources": [
+  {
+   "id": "物品资源:速度之靴:分钟",
+   "name": "速度之靴：可用分钟",
+   "formula": 10,
+   "recovery": "long"
+  }
+ ],
+ "name": "速度之靴",
+ "automation": "partial",
+ "text": "着装期间可以附赠动作互击脚后跟：速度加倍，任何生物对你发动借机攻击时具有劣势（已自动处理）；再次互击脚后跟终止。使用该靴子词条累计10分钟后魔法效应失效，直到长休：每次激活扣1分钟的可用时间，效应自己最多持续10分钟；实际用了多久（多于1分钟的部分）引擎不计，请自己累计。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "速度之靴：激活/停止",
+   "activation": "bonus",
+   "root": [
+    {
+     "kind": "if",
+     "when": "self.hasEffect('速度之靴')",
+     "then": [
+      {
+       "kind": "removeEffect",
+       "match": {
+        "name": "速度之靴"
+       },
+       "from": "self"
+      }
+     ],
+     "else": [
+      {
+       "kind": "if",
+       "when": "self.resource('物品资源:速度之靴:分钟') > 0",
+       "then": [
+        {
+         "kind": "resource",
+         "id": "物品资源:速度之靴:分钟",
+         "delta": -1
+        },
+        {
+         "kind": "applyEffect",
+         "template": "速度之靴",
+         "to": "self"
+        }
+       ],
+       "else": [
+        {
+         "kind": "note",
+         "text": "速度之靴：10 分钟的可用时间已经用完，魔法效应失效，直到长休。"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "速度之靴": {
+   "text": "速度加倍，任何生物对你发动借机攻击时具有劣势。",
+   "duration": {
+    "minutes": 10
+   },
+   "statics": [
+    {
+     "kind": "speed",
+     "bonus": "self.speed"
+    }
+   ],
+   "rollMods": [
+    {
+     "on": {
+      "kind": "attack"
+     },
+     "who": "against",
+     "when": "action.parent.key == 'XPHB:action:借机攻击'",
+     "op": "disadv",
+     "label": "速度之靴：借机攻击劣势"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,55 @@
+{
+ "resources": [
+  { "id": "物品次数:统御权杖", "name": "统御权杖", "formula": 1, "recovery": "long" }
+ ],
+ "name": "统御权杖",
+ "automation": "partial",
+ "text": "以魔法动作展示权杖，向你可见、120尺内你指定的每个生物下令服从：目标须通过DC 15感知豁免，否则陷入魅惑8小时，视你为值得托付信赖的领袖。你或你的盟友伤害了目标时魅惑立即结束（已自动处理）；命令目标做违反其天性的事时魅惑也会终止（引擎不判断，需手动移除效应）。词条用过后直到次日黎明不能再用。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "统御权杖：下令服从",
+   "activation": "action",
+   "cost": [
+    { "resource": "物品次数:统御权杖" }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 30,
+    "range": 120,
+    "filter": "canSee(self, target)"
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "wis",
+     "dc": 15,
+     "onFail": [
+      { "kind": "applyEffect", "template": "统御权杖魅惑", "to": "target" }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "统御权杖魅惑": {
+   "name": "统御权杖：魅惑",
+   "tags": ["magical"],
+   "implies": ["XPHB:condition:魅惑"],
+   "duration": { "hours": 8 },
+   "triggers": [
+    {
+     "id": "dominion-break",
+     "label": "统御权杖：被伤害后魅惑结束",
+     "on": "damageTaken",
+     "role": "target",
+     "when": "attacker.id == source.id || attacker.isAllyOf(source)",
+     "do": [
+      { "kind": "removeEffect", "from": "self", "match": { "name": "统御权杖：魅惑" } }
+     ]
+    }
+   ],
+   "text": "魅惑8小时，视持有者为值得托付信赖的领袖。持有者或其盟友伤害目标，或命令目标做违反其天性的事时，魅惑结束。"
+  }
+ }
+}

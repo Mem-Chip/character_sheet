@@ -1,0 +1,32 @@
+{
+ "name": "圣杯座",
+ "automation": "full",
+ "text": "星耀形态·圣杯座期间：消耗法术位施展为生物恢复生命值的法术时，你或你周围 30 尺内的另一生物可以恢复 1d8（10 级起 2d8）+ 感知调整值点生命值。已自动：法术真的恢复了生命值之后（每次施法只一次）问你给谁，目标与治疗量由引擎结算。",
+ "triggers": [
+  {
+   "id": "grail",
+   "label": "圣杯座：恢复生命值",
+   "on": "healed",
+   "role": "actor",
+   "window": "after",
+   "when": "self.hasEffect('星耀形态：圣杯座') && action.kind == 'spell' && action.spell.slot > 0 && action.marks.grail != true",
+   "do": [
+    { "kind": "mark", "name": "grail" },
+    {
+     "kind": "chooseTargets",
+     "prompt": "圣杯座：选择你自己或 30 尺内另一名生物恢复生命值",
+     "from": "all",
+     "count": "1",
+     "within": { "ft": "30", "of": "self" },
+     "do": [
+      {
+       "kind": "heal",
+       "to": "target",
+       "amount": "cond(self.levelOf('德鲁伊') >= 10, 2d8, 1d8) + self.mod.wis"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

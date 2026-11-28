@@ -1,0 +1,44 @@
+{
+ "name": "醉拳技巧",
+ "automation": "full",
+ "text": "每当你使用疾风连击时，你都获得执行了撤离动作的好处，且步行速度增加 10 尺，持续到当前回合结束（用完疾风连击后自动挂上）。",
+ "triggers": [
+  {
+   "id": "drunken-footwork",
+   "label": "醉拳技巧：疾风连击后撤离且加速",
+   "on": "actionDone",
+   "role": "actor",
+   "when": "includes(action.name, '疾风连击')",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "XPHB:action:撤离#撤离"
+    },
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "醉拳技巧"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "醉拳技巧": {
+   "text": "步行速度增加 10 尺，持续直至当前回合结束。",
+   "statics": [
+    {
+     "kind": "speed",
+     "bonus": 10
+    }
+   ],
+   "duration": {
+    "until": {
+     "at": "turnEnd",
+     "of": "bearer",
+     "nth": 0
+    }
+   }
+  }
+ }
+}

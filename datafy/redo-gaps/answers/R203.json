@@ -1,0 +1,74 @@
+{
+ "name": "驱散亡灵",
+ "automation": "partial",
+ "text": "魔法动作花一次引导神力：30 尺内你选择的亡灵做感知豁免（DC 为你的法术豁免 DC），失败则恐慌并失能 1 分钟，受到伤害、你失能或死亡时结束。被驱散者「尽可能远离你」的逃跑移动由人处理，引擎只拦下向你靠近。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "驱散亡灵",
+   "activation": "action",
+   "tags": [
+    "magical"
+   ],
+   "cost": [
+    {
+     "resource": "引导神力"
+    }
+   ],
+   "targeting": {
+    "type": "area",
+    "range": "self",
+    "area": {
+     "shape": "emanation",
+     "radius": 30
+    },
+    "filter": "target.type == '不死生物'"
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "wis",
+     "dc": "self.spell.dc",
+     "onFail": [
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "template": "frightenedOfCaster"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "frightenedOfCaster": {
+   "name": "frightenedOfCaster",
+   "text": "被驱散：恐慌且失能，会尽可能远离驱散者；受到伤害时结束。",
+   "implies": [
+    "XPHB:condition:恐慌",
+    "XPHB:condition:失能"
+   ],
+   "flags": {
+    "cannot": [
+     "moveCloser:source"
+    ]
+   },
+   "duration": {
+    "minutes": 1,
+    "endsOn": [
+     {
+      "event": "damageTaken"
+     },
+     {
+      "event": "effectApplied",
+      "when": "event.bearer == source.id && includes(event.conditions, '失能')"
+     },
+     {
+      "event": "died",
+      "when": "source.dead"
+     }
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,82 @@
+{
+ "name": "灵感织衣",
+ "automation": "partial",
+ "text": "附赠动作花一次诗人激励，掷一次诗人激励骰：从 60 尺内其他生物中选至多魅力调整值名（至少 1），各获得两倍骰值的临时生命值（共用一次掷骰），然后各自可用反应免费移动至多自己速度的距离（不引发借机攻击，已自动走完）。要人处理：扣掉各自的反应。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "灵感织衣",
+   "activation": "bonus",
+   "cost": [
+    {
+     "resource": "诗人激励"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": "max(1, mod.cha)",
+    "range": 60,
+    "filter": "target.id != self.id"
+   },
+   "root": [
+    {
+     "kind": "table",
+     "dice": "classTable('诗人骰')",
+     "label": "灵感织衣",
+     "rows": [
+      {
+       "min": 1,
+       "max": 12,
+       "do": [
+        {
+         "kind": "chooseTargets",
+         "prompt": "灵感织衣：被选中的生物",
+         "from": "targets",
+         "count": "action.targetCount",
+         "min": "action.targetCount",
+         "do": [
+          {
+           "kind": "tempHp",
+           "amount": "2 * vars.roll",
+           "to": "target"
+          },
+          {
+           "kind": "move",
+           "mode": "walk",
+           "ft": "target.speed",
+           "to": "target",
+           "provoke": false
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "灵感织衣之步": {
+   "text": "这次由灵感织衣带来的移动不引发借机攻击；移动结束（moved）或该生物的下一回合开始时消失。",
+   "flags": {
+    "cannot": [
+     "provoke"
+    ]
+   },
+   "duration": {
+    "until": {
+     "at": "turnStart",
+     "of": "bearer",
+     "nth": 1
+    },
+    "endsOn": [
+     {
+      "event": "moved",
+      "when": "event.id == self.id"
+     }
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,30 @@
+{
+ "name": "法术塑形",
+ "automation": "full",
+ "text": "施展会影响你可见的其他生物的塑能学派法术时，可以从目标里指定至多 1 + 法术环阶个生物：被指定者对该法术的豁免自动成功，成功本该受一半伤害的改为不受伤害。",
+ "triggers": [
+  {
+   "id": "sculpt",
+   "label": "法术塑形：指定不受影响的生物",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "when": "action.kind == 'spell' && action.spell.school == '塑能'",
+   "do": [
+    {
+     "kind": "chooseTargets",
+     "prompt": "法术塑形：指定哪些你可见的生物不受这道法术影响？",
+     "from": "targets",
+     "count": "1 + action.spell.slot",
+     "min": "0",
+     "exclude": [
+      "self"
+     ],
+     "filter": "canSee(self, target)",
+     "addTo": "spare"
+    }
+   ]
+  }
+ ]
+}

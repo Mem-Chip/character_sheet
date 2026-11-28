@@ -1,0 +1,109 @@
+{
+  "name": "塔莎酸蚀酿",
+  "automation": "partial",
+  "text": "喷出一股 30 尺长、5 尺宽的线状酸液，区域内生物敏捷豁免失败者被强酸覆盖（专注至多 1 分钟）。被覆盖的生物在自己每个回合开始时受到 2d4 强酸伤害，每高于 1 环一环再加 2d4（按施法环阶）。被覆盖的生物可以用动作刮下或洗下强酸（效应里会多出一个「塔莎酸蚀酿：刮下强酸」动作，用了就摘掉）；其他生物帮它刮下时，请手动移除它身上的效应。",
+  "actions": [
+    {
+      "id": "use",
+      "name": "塔莎酸蚀酿",
+      "activation": "action",
+      "tags": [
+        "spell",
+        "magical"
+      ],
+      "cost": [
+        {
+          "slot": {
+            "min": 1
+          }
+        }
+      ],
+      "concentration": {
+        "minutes": 1
+      },
+      "targeting": {
+        "type": "area",
+        "range": "self",
+        "area": {
+          "shape": "line",
+          "length": 30,
+          "width": 5
+        }
+      },
+      "root": [
+        {
+          "kind": "forEach",
+          "in": "area",
+          "do": [
+            {
+              "kind": "save",
+              "ability": "dex",
+              "dc": "self.spell.dc",
+              "onFail": [
+                {
+                  "kind": "applyEffect",
+                  "template": "塔莎酸蚀酿",
+                  "to": "target",
+                  "state": {
+                    "lv": "slot.level"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scrape",
+      "name": "塔莎酸蚀酿：刮下强酸",
+      "activation": "action",
+      "targeting": {
+        "type": "self"
+      },
+      "root": [
+        {
+          "kind": "removeEffect",
+          "match": {
+            "name": "塔莎酸蚀酿"
+          },
+          "from": "self"
+        }
+      ],
+      "text": "用一个动作刮下或洗下自己身上的强酸。",
+      "requires": "self.hasEffect('塔莎酸蚀酿')"
+    }
+  ],
+  "effects": {
+    "塔莎酸蚀酿": {
+      "tags": [
+        "magical",
+        "spell"
+      ],
+      "duration": {
+        "minutes": 1
+      },
+      "grants": [
+        "scrape"
+      ],
+      "triggers": [
+        {
+          "id": "acid",
+          "label": "塔莎酸蚀酿：回合开始受强酸伤害",
+          "on": "turnStarted",
+          "role": "actor",
+          "window": "after",
+          "do": [
+            {
+              "kind": "damage",
+              "dice": "(2 * effect.state.lv)d4",
+              "type": "强酸",
+              "to": "self"
+            }
+          ]
+        }
+      ],
+      "text": "被强酸覆盖：在每个自己回合开始时受到 2d4（每高于 1 环一环 +2d4）强酸伤害。自身或他人可用一个动作刮下或洗下强酸。"
+    }
+  }
+}

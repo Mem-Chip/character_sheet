@@ -1,0 +1,22 @@
+{
+ "name": "发条护符",
+ "automation": "full",
+ "text": "佩戴期间进行攻击检定时，你可以放弃掷骰，d20的骰值取10。该词条一经使用，直至次日黎明前无法再次使用（1充能，黎明恢复）。",
+ "triggers": [
+  {
+   "id": "take-ten",
+   "label": "发条护符：取10",
+   "on": "d20Rolled",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "when": "roll.kind == 'attack' && roll.roller == self.id",
+   "cost": [
+    { "resource": "物品充能:发条护符", "n": 1 }
+   ],
+   "modify": [
+    { "op": "setD20", "value": "10" }
+   ]
+  }
+ ]
+}

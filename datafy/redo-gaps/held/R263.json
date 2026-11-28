@@ -1,0 +1,148 @@
+{
+ "name": "脆弱诅咒",
+ "automation": "partial",
+ "text": "以附赠动作诅咒 90 尺内一名你能看见的生物，专注至多 1 小时。施法时选一项属性：目标进行该属性的属性检定时具有劣势（已自动）。你对命中该目标的任意攻击额外造成 1d6 黯蚀伤害（已自动）。目标在法术终止前生命值降至 0 后，可用「脆弱诅咒：转移诅咒」（附赠动作）转给另一个你能看见的生物，沿用原来的属性与剩余时间（已自动）。升环延长专注时间（2 环 4 小时，3～4 环 8 小时，5 环以上 24 小时）引擎不会自动调整，专注时长按 1 小时记，需手动延长。",
+ "actions": [
+  {
+   "id": "cast",
+   "name": "脆弱诅咒",
+   "activation": "bonus",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 1
+     }
+    }
+   ],
+   "concentration": {
+    "hours": 1
+   },
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 90,
+    "filter": "canSee(self, target)"
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "脆弱诅咒：选择一项属性（该属性的属性检定具有劣势）",
+     "var": "abil",
+     "options": [
+      {
+       "label": "力量",
+       "value": "str"
+      },
+      {
+       "label": "敏捷",
+       "value": "dex"
+      },
+      {
+       "label": "体质",
+       "value": "con"
+      },
+      {
+       "label": "智力",
+       "value": "int"
+      },
+      {
+       "label": "感知",
+       "value": "wis"
+      },
+      {
+       "label": "魅力",
+       "value": "cha"
+      }
+     ]
+    },
+    {
+     "kind": "applyEffect",
+     "to": "target",
+     "template": "脆弱诅咒",
+     "state": {
+      "caster": "self.id",
+      "abil": "vars.abil"
+     }
+    }
+   ]
+  },
+  {
+   "id": "transfer",
+   "name": "脆弱诅咒：转移诅咒",
+   "activation": "bonus",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "requires": "self.concentrating",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 90,
+    "filter": "target.hasEffect('脆弱诅咒') && target.effect('脆弱诅咒').source == self.id && target.hp <= 0"
+   },
+   "text": "被诅咒的目标生命值降至 0 后，你可以在法术终止前的后续回合用附赠动作诅咒另一个生物（沿用原先选的属性）。",
+   "root": [
+    {
+     "kind": "transferEffect",
+     "match": {
+      "name": "脆弱诅咒"
+     },
+     "from": "target",
+     "pick": {
+      "from": "enemies",
+      "within": {
+       "ft": "90"
+      },
+      "filter": "canSee(self, target)",
+      "exclude": [
+       "target"
+      ],
+      "prompt": "脆弱诅咒：转给哪个生物"
+     }
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "脆弱诅咒": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "rollMods": [
+    {
+     "on": {
+      "kind": "check"
+     },
+     "who": "bearer",
+     "when": "roll.ability == effect.state.abil",
+     "op": "disadv",
+     "label": "脆弱诅咒：所选属性检定劣势"
+    }
+   ],
+   "triggers": [
+    {
+     "id": "dmg",
+     "label": "脆弱诅咒：额外伤害",
+     "on": "attackHit",
+     "role": "target",
+     "window": "before",
+     "when": "attacker.id == effect.state.caster",
+     "do": [
+      {
+       "kind": "addDamage",
+       "dice": "1d6",
+       "type": "黯蚀"
+      }
+     ]
+    }
+   ],
+   "text": "所选属性的属性检定具有劣势；施法者命中你时额外造成 1d6 黯蚀伤害。"
+  }
+ }
+}

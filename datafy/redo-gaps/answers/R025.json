@@ -1,0 +1,31 @@
+{
+ "name": "法术抗性",
+ "automation": "full",
+ "text": "你抵抗法术时进行的豁免检定具有优势，且你对法术造成的伤害具有抗性（已自动判断）。",
+ "rollMods": [
+  {
+   "on": {
+    "kind": "save",
+    "spell": true
+   },
+   "who": "bearer",
+   "op": "adv",
+   "label": "法术抗性：抵抗法术的豁免具有优势"
+  }
+ ],
+ "triggers": [
+  {
+   "id": "resist",
+   "label": "法术抗性：法术伤害减半",
+   "on": "damageIncoming",
+   "role": "target",
+   "window": "before",
+   "when": "damage.spell",
+   "modify": [
+    {
+     "op": "halveDamage"
+    }
+   ]
+  }
+ ]
+}

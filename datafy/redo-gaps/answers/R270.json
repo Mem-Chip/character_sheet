@@ -1,0 +1,82 @@
+{
+ "name": "防守战术",
+ "automation": "partial",
+ "text": "二选一（短休或长休后可替换；引擎不记录选择，相关时机会问一次，请如实回答）。【冲出重围】对你发动的借机攻击具有劣势（自动识别借机攻击）。【多重防御】生物的攻击检定命中你后，它本回合对你的其他攻击检定具有劣势。",
+ "triggers": [
+  {
+   "id": "multiattack-defense",
+   "label": "防守战术：多重防御（它本回合对你的其它攻击劣势）",
+   "on": "attackHit",
+   "role": "target",
+   "window": "after",
+   "when": "ask('防守战术选的是「多重防御」吗？（短休或长休后可以在卡上替换）')",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "attacker",
+     "template": "防守战术：多重防御"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "防守战术：冲出重围": {
+   "text": "对你发动的借机攻击具有劣势（就是你离开敌人触及范围引出的那一次）；这次攻击掷完就结束。",
+   "rollMods": [
+    {
+     "on": {
+      "kind": "attack"
+     },
+     "who": "against",
+     "op": "disadv",
+     "label": "防守战术：冲出重围（对你发动的借机攻击劣势）"
+    }
+   ],
+   "duration": {
+    "until": {
+     "at": "turnEnd",
+     "of": "bearer",
+     "nth": 0
+    },
+    "endsOn": [
+     {
+      "event": "d20Rolled",
+      "when": "event.kind == 'attack' && event.target == self.id"
+     }
+    ]
+   }
+  },
+  "防守战术：多重防御": {
+   "text": "本回合内，这个生物对你（效应来源）进行的其它攻击检定具有劣势。",
+   "rollMods": [
+    {
+     "on": {
+      "kind": "attack"
+     },
+     "who": "bearer",
+     "when": "target.id == source.id",
+     "op": "disadv",
+     "label": "防守战术：多重防御（本回合对你的其它攻击劣势）"
+    }
+   ],
+   "duration": {
+    "until": {
+     "at": "turnEnd",
+     "of": "bearer",
+     "nth": 0
+    }
+   }
+  }
+ },
+ "rollMods": [
+  {
+   "on": {
+    "kind": "attack"
+   },
+   "who": "against",
+   "when": "action.parent != null && action.parent.key == 'XPHB:action:借机攻击' && ask('防守战术选的是「冲出重围」吗？')",
+   "op": "disadv",
+   "label": "防守战术：冲出重围"
+  }
+ ]
+}

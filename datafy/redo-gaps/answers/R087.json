@@ -1,0 +1,65 @@
+{
+ "name": "奥法护佑者",
+ "automation": "full",
+ "text": "习得抵抗术戏法属于人物卡静态层。能以附赠动作施展抵抗术戏法，次数等于熟练加值，长休恢复。【庇护之援】你执行协助动作之后会问你要不要用：辅助盟友的属性检定时，选出那名盟友，它获得等于你熟练加值的临时生命值（辅助攻击检定时选「不用」）。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "奥法护佑者：附赠施展抵抗术",
+   "activation": "bonus",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "resource": "arcane-warder"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "range": "touch",
+    "count": 1
+   },
+   "root": [
+    {
+     "kind": "castFrom",
+     "from": "XPHB:spell:抵抗术#cast",
+     "to": "target",
+     "cost": [],
+     "activation": "free"
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "sheltering-aid",
+   "label": "奥法护佑者：庇护之援",
+   "on": "actionDone",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "action.key == 'XPHB:action:协助'",
+   "do": [
+    {
+     "kind": "chooseTargets",
+     "prompt": "庇护之援：选出你辅助属性检定的那名盟友",
+     "from": "allies",
+     "min": "1",
+     "count": "1",
+     "exclude": [
+      "self"
+     ],
+     "do": [
+      {
+       "kind": "tempHp",
+       "amount": "self.pb",
+       "to": "target"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,68 @@
+{
+ "name": "混沌之潮",
+ "automation": "partial",
+ "text": "掷 d20 之前使用：下一次 D20 检定具有优势。使用法术位施展术士法术后恢复使用权，并自动在狂野魔法浪涌表上掷骰（部分行需人工处理）。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "混沌之潮",
+   "activation": "free",
+   "cost": [
+    {
+     "resource": "tides-of-chaos"
+    }
+   ],
+   "root": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "混沌之潮"
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "restore",
+   "label": "混沌之潮：施法恢复并掷浪涌表",
+   "on": "spellCast",
+   "role": "actor",
+   "when": "self.resource('tides-of-chaos') == 0 && action.kind == 'spell' && action.spell.slot > 0 && includes(action.spell.lists, '术士')",
+   "do": [
+    {
+     "kind": "resource",
+     "id": "tides-of-chaos",
+     "delta": 1
+    },
+    {
+     "kind": "castFrom",
+     "from": "XPHB:术士:狂野魔法浪涌:3#surge",
+     "to": "self"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "混沌之潮": {
+   "text": "下一次 D20 检定具有优势，直到你下一次掷 d20。",
+   "rollMods": [
+    {
+     "on": {
+      "kind": "d20"
+     },
+     "who": "bearer",
+     "op": "adv",
+     "label": "混沌之潮：优势"
+    }
+   ],
+   "duration": {
+    "endsOn": [
+     {
+      "event": "d20Rolled",
+      "when": "event.roller == self.id"
+     }
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,34 @@
+{
+ "name": "延效法术",
+ "automation": "partial",
+ "text": "超魔法：施展持续时间 1 分钟或更长的法术时，花 1 术法点使持续时间翻倍（最多 24 小时）。已自动翻倍持续时间。若法术需要专注，维持专注的豁免有优势、以及每道法术只能用一种超魔法，请自己把握。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "延效法术",
+   "activation": "free",
+   "tags": [
+    "metamagic"
+   ],
+   "trigger": {
+    "on": "spellCast",
+    "role": "actor",
+    "window": "before",
+    "when": "action.kind == 'spell' && action.spell.slot > 0 && ask('这道法术的持续时间是 1 分钟或更长吗？')"
+   },
+   "cost": [
+    {
+     "resource": "sorcery_points",
+     "n": 1
+    }
+   ],
+   "root": [
+    {
+     "kind": "modifyCast",
+     "durationMult": "2",
+     "note": "延效法术：持续时间翻倍（最长 24 小时）"
+    }
+   ]
+  }
+ ]
+}

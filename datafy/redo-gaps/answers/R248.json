@@ -1,0 +1,45 @@
+{
+ "name": "鼓舞斩",
+ "automation": "full",
+ "text": "以至圣斩造成伤害后，可立即用附赠动作消耗 1 次引导神力，让 30 尺内由你选择的生物或你自己获得临时生命值，合计 2d8 + 圣武士等级点，由你任意分配。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "引导神力：鼓舞斩",
+   "activation": "bonus",
+   "trigger": {
+    "on": "damageTaken",
+    "role": "actor",
+    "when": "action.name == '至圣斩' && damage.amount > 0"
+   },
+   "cost": [
+    {
+     "resource": "channel-divinity"
+    }
+   ],
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "allocate",
+     "prompt": "鼓舞斩：把临时生命值分给自己或 30 尺内的盟友",
+     "total": "2d8 + self.levelOf('圣武士')",
+     "var": "t",
+     "from": "allies",
+     "within": {
+      "ft": "30"
+     },
+     "count": "10",
+     "do": [
+      {
+       "kind": "tempHp",
+       "amount": "vars.t",
+       "to": "target"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

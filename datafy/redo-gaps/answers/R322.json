@@ -1,0 +1,34 @@
+{
+ "name": "报偿",
+ "automation": "full",
+ "text": "受到伤害后，如果伤害来源在你 5 尺内，可以用反应对它发动一次近战攻击（用武器或徒手打击）。已自动化：反应挂在受伤之后，目标自动确定为伤害你的那个生物，从你手上拿着的近战武器（和徒手打击）里选一个攻击它；狂暴伤害等加值照常生效。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "报偿",
+   "activation": "reaction",
+   "trigger": {
+    "on": "damageTaken",
+    "role": "target",
+    "window": "after",
+    "aim": "actor",
+    "when": "damage.amount > 0 && attacker != null && attacker.id != self.id && within(self, attacker, 5)"
+   },
+   "tags": ["weapon"],
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "报偿：用哪件武器反击？",
+     "var": "weapon",
+     "pool": { "from": "attacks", "melee": true, "held": true, "unarmed": true }
+    },
+    {
+     "kind": "castFrom",
+     "fromVar": "weapon",
+     "to": "target",
+     "cost": []
+    }
+   ]
+  }
+ ]
+}

@@ -102,7 +102,9 @@ export function hasCondition(tx: Tx, bearer: Id, name: string): boolean {
 
 /** 按名字或键找效应（含被压制的） */
 export function findEffect(tx: Tx, bearer: Id, nameOrKey: string): ActiveEffect | undefined {
-  return effectsOf(tx, bearer).find(
+  // 专注效应的名字就是法术名：`self.effect('风暴法球')` 要找的是法术挂的那个效应（state 里记着环阶），专注排在最后
+  const list = effectsOf(tx, bearer);
+  return [...list.filter((e) => e.key !== CONC_KEY), ...list.filter((e) => e.key === CONC_KEY)].find(
     (e) =>
       e.name === nameOrKey ||
       e.key === nameOrKey ||
@@ -752,7 +754,8 @@ export function grantedActions(tx: Tx, id: Id): string[] {
 
 /** 事件发出后：检查有没有效应因为这件事结束（隐形术：攻击或施法时结束；削弱：下一次攻击检定后结束） */
 export function checkEndsOn(tx: Tx, ev: GameEvent): void {
-  if (ev.type === 'effectUpdated' || ev.type === 'effectEnded' || ev.type === 'effectSuppressed' || ev.type === 'effectResumed') return;
+  // effectEnded 也要看：「狂暴结束时形态也结束」这类 endsOn（结束了的效应已经从状态里删掉，不会自己匹配自己；连锁结束有 postEmit 的深度上限）
+  if (ev.type === 'effectUpdated' || ev.type === 'effectSuppressed' || ev.type === 'effectResumed') return;
   for (const e of Object.values(tx.state.effects)) {
     const conds = e.duration.endsOn;
     if (!conds?.length || !tx.state.effects[e.id]) continue;

@@ -1,0 +1,53 @@
+{
+ "name": "奥法超负荷",
+ "automation": "full",
+ "text": "习得火焰箭属于人物卡静态层授予。能量如潮：施展一道塑能法术并以之造成伤害时，把熟练加值加进其中一枚伤害骰（总伤害 +熟练加值）；长休恢复 1 次。施展塑能法术时问你要不要用（只有会造成伤害的法术才值得用）；用了之后这次施法造成伤害的第一笔掷骰加上熟练加值，施法结算完效应自动消失。",
+ "triggers": [
+  {
+   "id": "energy-surge",
+   "label": "奥法超负荷：能量如潮",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "when": "action.kind == 'spell' && action.spell.school == '塑能'",
+   "cost": [
+    {
+     "resource": "energy-surge"
+    }
+   ],
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "name": "能量如潮",
+     "inline": {
+      "text": "能量如潮：这次塑能法术造成伤害时，熟练加值加入其中一枚伤害骰。",
+      "duration": {
+       "rounds": 1,
+       "endsOn": [
+        {
+         "event": "actionDone"
+        }
+       ]
+      },
+      "rollMods": [
+       {
+        "on": {
+         "kind": "damage",
+         "spell": true
+        },
+        "who": "bearer",
+        "when": "action.kind == 'spell' && action.spell.school == '塑能' && action.marks.energySurge != true",
+        "op": "add",
+        "value": "self.pb",
+        "label": "奥法超负荷：能量如潮加熟练加值",
+        "mark": "energySurge"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

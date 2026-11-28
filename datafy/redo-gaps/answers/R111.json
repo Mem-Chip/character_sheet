@@ -1,0 +1,76 @@
+{
+ "name": "双持客",
+ "automation": "partial",
+ "text": "【强化双持】你在自己的回合里执行了攻击动作、并用具有轻型词条的武器攻击过一次后，可以用一个附赠动作，再用另一把不具有两手持握（2H）词条的近战武器攻击一次；这次额外攻击的伤害不加属性调整值（除非为负数）。已自动化：附赠动作的攻击，要求本回合执行过攻击动作（引擎自己查），选目标、掷攻击检定、掷伤害都由引擎做，伤害里没有属性调整值。要人处理：①「用过的是轻型武器」「副手是另一把单手近战武器」引擎读不到，用之前会问一句；②调整值为负数时请手动补上那点伤害。【快速拔刀】拔出或入鞘时同时处理两把武器，纯物件交互，手动即可。",
+ "actions": [
+  {
+   "id": "offhand",
+   "name": "双持客：副手攻击",
+   "activation": "bonus",
+   "tags": [
+    "weapon"
+   ],
+   "requires": "turn.isMine && self.usedThisTurn('攻击') && ask('本回合你用具有轻型词条的武器攻击过一次了吗？')",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": "reach"
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "双持客：副手武器是哪一把？",
+     "var": "die",
+     "options": [
+      {
+       "label": "1d4（匕首、短棒、轻锤、长鞭…）",
+       "value": "1d4"
+      },
+      {
+       "label": "1d6（短剑、手斧、钉头锤、长矛、弯刀…）",
+       "value": "1d6"
+      },
+      {
+       "label": "1d8（长剑、战斧、战镐、细剑、连枷…）",
+       "value": "1d8"
+      }
+     ]
+    },
+    {
+     "kind": "choose",
+     "prompt": "双持客：副手武器的伤害类型？",
+     "var": "dtype",
+     "options": [
+      {
+       "label": "挥砍",
+       "value": "挥砍"
+      },
+      {
+       "label": "穿刺",
+       "value": "穿刺"
+      },
+      {
+       "label": "钝击",
+       "value": "钝击"
+      }
+     ]
+    },
+    {
+     "kind": "attack",
+     "bonus": "self.pb + max(self.mod.str, self.mod.dex)",
+     "attack": {
+      "melee": true,
+      "weapon": true
+     },
+     "onHit": [
+      {
+       "kind": "damage",
+       "dice": "vars.die",
+       "type": "vars.dtype"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

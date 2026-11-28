@@ -1,0 +1,102 @@
+{
+ "name": "冻原探索者",
+ "automation": "partial",
+ "text": "【冰霜抵抗】获得寒冷伤害抗性（人物卡已体现）。【极地打击】用武器攻击命中时，可以额外造成 1d4（游侠 11 级起 1d6）寒冷伤害，这笔额外伤害无视抗性，每名目标每回合仅一次。【刺骨严寒】你的武器攻击和游侠法术造成的伤害无视寒冷抗性：武器攻击命中、施展游侠法术列表里的法术时自动生效；游侠职业特性造成的寒冷伤害引擎不管，请手动处理。",
+ "triggers": [
+  {
+   "id": "polar-strike",
+   "label": "极地打击：额外寒冷伤害",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "when": "attack.weapon && !target.hasEffect('极地打击标记')",
+   "do": [
+    {
+     "kind": "addDamage",
+     "dice": "cond(self.levelOf('游侠') >= 11, 1d6, 1d4)",
+     "type": "寒冷",
+     "ignoreResist": true
+    },
+    {
+     "kind": "applyEffect",
+     "to": "target",
+     "template": "极地打击标记"
+    }
+   ]
+  },
+  {
+   "id": "bitter-cold-weapon",
+   "label": "冻原探索者：刺骨严寒（武器）",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "when": "attack.weapon",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "name": "刺骨严寒",
+     "inline": {
+      "text": "这次攻击 / 施法的伤害无视对寒冷伤害的抗性。",
+      "duration": {
+       "rounds": 1,
+       "endsOn": [
+        {
+         "event": "actionDone"
+        }
+       ]
+      },
+      "flags": {
+       "ignores": [
+        "resistance:寒冷"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "bitter-cold-spell",
+   "label": "冻原探索者：刺骨严寒（法术）",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "before",
+   "when": "action.kind == 'spell' && includes(action.spell.lists, '游侠')",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "name": "刺骨严寒",
+     "inline": {
+      "text": "这次攻击 / 施法的伤害无视对寒冷伤害的抗性。",
+      "duration": {
+       "rounds": 1,
+       "endsOn": [
+        {
+         "event": "actionDone"
+        }
+       ]
+      },
+      "flags": {
+       "ignores": [
+        "resistance:寒冷"
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "极地打击标记": {
+   "text": "本回合已受过极地打击的额外伤害（每名目标每回合仅受一次）。",
+   "duration": {
+    "until": {
+     "at": "turnEnd",
+     "nth": 0
+    }
+   }
+  }
+ }
+}

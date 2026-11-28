@@ -1,0 +1,120 @@
+{
+ "name": "毒师",
+ "automation": "partial",
+ "text": "【强效毒素】你造成毒素伤害的伤害掷骰无视对方的毒素抗性：掷先攻时（以及每个你的回合开始时，没有的话）自动给自己挂上一个常驻效应，让你的毒素伤害无视抗性。【酿毒】毒药工具熟练在静态层并没有落地（abilities 里这条 grants 是空的），请在人物卡的熟练里手动加上。「毒师：酿毒涂毒」是附赠动作，花 1 剂毒药（次数池「毒师：毒药剂数」= 你的熟练加值，长休恢复；原文是花 1 小时 + 价值 50GP 的材料做出熟练加值剂，做多了自己往上加），给自己挂上「毒师：涂毒」（1 分钟；再涂一次是刷新，不叠）。此后你用涂毒的那件武器 / 弹药造成伤害时（引擎不知道你用的是哪一件，每次都会问一句；不是那件物品造成的伤害答否即可），毒性被消耗，受害者做体质豁免（DC = 8 + 你以本专长提升的属性的调整值 + 熟练加值），失败受 2d8 毒素伤害并陷入中毒，持续至你的下一回合结束。要人处理的：①本专长提升的是敏捷或智力，数据里取两者较高的调整值当 DC，若你提升的那项不是较高那项请手动改 DC；②「涂在一把武器或一枚弹药上」引擎不记，靠那句提问区分。",
+ "resources": [
+  {
+   "id": "poison-doses",
+   "name": "毒师：毒药剂数",
+   "formula": "pb",
+   "recovery": "long"
+  }
+ ],
+ "triggers": [
+  {
+   "id": "potent",
+   "label": "毒师：强效毒素（无视毒素抗性）",
+   "on": [
+    "initiativeRolled",
+    "turnStarted"
+   ],
+   "role": "actor",
+   "when": "!self.hasEffect('毒师：强效毒素')",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "毒师：强效毒素"
+    }
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "id": "coat",
+   "name": "毒师：酿毒涂毒",
+   "activation": "bonus",
+   "text": "为一把武器或一枚弹药涂上一剂毒药，毒性维持 1 分钟。",
+   "cost": [
+    {
+     "resource": "poison-doses"
+    }
+   ],
+   "root": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "毒师：涂毒"
+    },
+    {
+     "kind": "note",
+     "text": "毒师：已经把一剂毒药涂在一把武器或一枚弹药上（引擎不记是哪一件，用别的武器攻击时那句提问答否即可）。毒性 1 分钟后自然失效，用这件物品造成伤害后消耗。"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "毒师：强效毒素": {
+   "name": "毒师：强效毒素",
+   "text": "你造成的毒素伤害无视对方的毒素抗性。",
+   "duration": {
+    "manual": true
+   },
+   "flags": {
+    "ignores": [
+     "resistance:毒素"
+    ]
+   }
+  },
+  "毒师：涂毒": {
+   "name": "毒师：涂毒",
+   "text": "武器 / 弹药上涂了毒：用它造成伤害后毒性被消耗，受害者须通过体质豁免，失败受 2d8 毒素伤害并中毒至你的下一回合结束。",
+   "duration": {
+    "minutes": 1
+   },
+   "triggers": [
+    {
+     "id": "poison",
+     "label": "毒师：涂毒生效",
+     "on": "damageTaken",
+     "role": "actor",
+     "window": "after",
+     "when": "ask('毒师：这次伤害是用涂了毒的那件武器 / 那枚弹药造成的吗？')",
+     "do": [
+      {
+       "kind": "removeEffect",
+       "match": {
+        "name": "毒师：涂毒"
+       },
+       "from": "self"
+      },
+      {
+       "kind": "save",
+       "ability": "con",
+       "dc": "8 + self.pb + max(self.mod.dex, self.mod.int)",
+       "onFail": [
+        {
+         "kind": "damage",
+         "dice": "2d8",
+         "type": "毒素"
+        },
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "XPHB:condition:中毒",
+         "duration": {
+          "until": {
+           "at": "turnEnd",
+           "of": "source",
+           "nth": 1
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

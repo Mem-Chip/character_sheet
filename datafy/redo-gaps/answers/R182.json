@@ -1,0 +1,127 @@
+{
+ "name": "沉鱼落雁",
+ "automation": "partial",
+ "text": "专注至多 1 分钟。选 60 尺内可见生物做魅力豁免，失败陷入魅惑与失能。回合结束时若在你 5 尺内，受 4d8 心灵伤害（每高于 7 环一环 +1d8，已按施法环阶自动算）。后续回合可用动作指定新目标。【人工处理】它回合内向你移动的轨迹、进入伤害性地形可重复豁免、不能指定已成功豁免的生物。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "沉鱼落雁",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 7
+     }
+    }
+   ],
+   "concentration": {
+    "minutes": 1
+   },
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 60,
+    "filter": "canSee(self, target)"
+   },
+   "root": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "沉鱼落雁：施法环阶",
+     "state": {
+      "lvl": "slot.level"
+     }
+    },
+    {
+     "kind": "save",
+     "ability": "cha",
+     "dc": "self.spell.dc",
+     "onFail": [
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "template": "沉鱼落雁",
+       "state": {
+        "lvl": "slot.level"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "retarget",
+   "name": "沉鱼落雁：指定新目标",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "requires": "self.concentrating",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 60,
+    "filter": "canSee(self, target)"
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "cha",
+     "dc": "self.spell.dc",
+     "onFail": [
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "template": "沉鱼落雁",
+       "state": {
+        "lvl": "self.effect('沉鱼落雁：施法环阶').state.lvl"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "沉鱼落雁": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "implies": [
+    "XPHB:condition:魅惑",
+    "XPHB:condition:失能"
+   ],
+   "triggers": [
+    {
+     "id": "turn-end-dmg",
+     "label": "沉鱼落雁：回合结束心灵伤害",
+     "on": "turnEnded",
+     "role": "actor",
+     "when": "within(self, source, 5)",
+     "do": [
+      {
+       "kind": "damage",
+       "dice": "(4 + max(0, effect.state.lvl - 7))d8",
+       "type": "心灵",
+       "to": "self"
+      }
+     ]
+    }
+   ],
+   "text": "陷入魅惑与失能状态；向施法者径直移动；在其回合结束时若处于施法者 5 尺内受到心灵伤害；即将进入伤害性地形可重复豁免以尝试结束此效应。"
+  },
+  "沉鱼落雁：施法环阶": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "text": "记下这次施法用的法术位环阶，指定新目标和回合末伤害用。"
+  }
+ }
+}

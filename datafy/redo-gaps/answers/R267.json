@@ -1,0 +1,69 @@
+{
+ "name": "诡术祝福",
+ "automation": "full",
+ "text": "魔法动作：你自己或 30 尺内一个自愿生物，敏捷（隐匿）检定具有优势，持续到你完成长休或再次使用本特性（再次使用会自动移除你给过的旧祝福）。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "诡术祝福",
+   "activation": "action",
+   "tags": [
+    "magical"
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 30
+   },
+   "root": [
+    {
+     "kind": "chooseTargets",
+     "prompt": "诡术祝福：移除旧祝福",
+     "from": "all",
+     "filter": "target.hasEffect('诡术祝福') && target.effect('诡术祝福').source == self.id",
+     "count": "99",
+     "min": "99",
+     "do": [
+      {
+       "kind": "removeEffect",
+       "from": "target",
+       "match": {
+        "name": "诡术祝福"
+       }
+      }
+     ]
+    },
+    {
+     "kind": "applyEffect",
+     "to": "target",
+     "template": "诡术祝福"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "诡术祝福": {
+   "rollMods": [
+    {
+     "on": {
+      "kind": "check",
+      "ability": "dex",
+      "skill": "隐匿"
+     },
+     "who": "bearer",
+     "op": "adv",
+     "label": "诡术祝福：敏捷（隐匿）"
+    }
+   ],
+   "duration": {
+    "manual": true,
+    "endsOn": [
+     {
+      "event": "restCompleted",
+      "when": "event.kind == 'long'"
+     }
+    ]
+   }
+  }
+ }
+}

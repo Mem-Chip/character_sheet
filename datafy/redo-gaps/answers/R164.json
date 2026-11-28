@@ -1,0 +1,56 @@
+{
+ "name": "战术主宰",
+ "automation": "partial",
+ "text": "用武器攻击且能使用该武器精通时，可以把这次攻击的精通改为推离、削弱或缓速。命中后选择即可自动结算所选精通；但武器原本的精通照样会触发，选择改换时请自己跳过原来的那个。",
+ "triggers": [
+  {
+   "id": "swap",
+   "label": "战术主宰：改用另一种精通",
+   "on": "attackHit",
+   "role": "actor",
+   "optional": true,
+   "when": "attack.weapon && attack.mastery != null",
+   "do": [
+    {
+     "kind": "choose",
+     "prompt": "战术主宰：这次改用哪种精通？",
+     "options": [
+      {
+       "label": "推离",
+       "when": "attack.mastery != '推离' && target.size != '巨型' && target.size != '超巨型'",
+       "do": [
+        {
+         "kind": "move",
+         "mode": "push",
+         "ft": 10
+        }
+       ]
+      },
+      {
+       "label": "削弱",
+       "when": "attack.mastery != '削弱'",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "XPHB:mastery:削弱#削弱"
+        }
+       ]
+      },
+      {
+       "label": "缓速",
+       "when": "attack.mastery != '缓速' && damage.amount > 0",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "XPHB:mastery:缓速#缓速"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

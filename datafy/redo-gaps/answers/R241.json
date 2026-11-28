@@ -1,0 +1,31 @@
+{
+ "name": "强化链接",
+ "automation": "partial",
+ "text": "在你的野火灵魄存在期间，你施展造成火焰伤害或回复生命值的法术时，在该法术的一次伤害掷骰或治疗掷骰中加 1d8（每次施法一次，自动；灵魄是否在场请自己把握）。法术可以以灵魄为发出点：引擎不管，请自己处理。",
+ "rollMods": [
+  {
+   "on": {
+    "kind": "damage",
+    "spell": true
+   },
+   "who": "bearer",
+   "when": "action.kind == 'spell' && action.damage.type == '火焰' && action.marks.enhancedBond != true",
+   "op": "addDice",
+   "value": "1d8",
+   "label": "强化链接：+1d8",
+   "mark": "enhancedBond"
+  },
+  {
+   "on": {
+    "kind": "heal",
+    "spell": true
+   },
+   "who": "bearer",
+   "when": "action.kind == 'spell' && action.marks.enhancedBond != true",
+   "op": "addDice",
+   "value": "1d8",
+   "label": "强化链接：+1d8",
+   "mark": "enhancedBond"
+  }
+ ]
+}

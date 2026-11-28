@@ -1,0 +1,103 @@
+{
+ "name": "灵体卫士",
+ "automation": "partial",
+ "text": "专注至多 10 分钟。你周围 15 尺光环（跟着你走，不画在地图上）：生物在光环内结束回合时进行感知豁免，失败受 (环阶)d8 光耀（善良或中立）或黯蚀（邪恶）伤害，成功半数，已自动（每次都会问你要不要生效，用来排除你指定不受影响的生物）。光环内其他生物速度减半、「光环移入生物空间 / 生物走进光环」时的豁免、以及你指定的免疫生物，引擎不管，需手动处理。",
+ "actions": [
+  {
+   "id": "cast",
+   "name": "灵体卫士",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 3
+     }
+    }
+   ],
+   "concentration": {
+    "minutes": 10
+   },
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "灵体卫士：伤害类型（善良 / 中立 = 光耀，邪恶 = 黯蚀）",
+     "var": "dt",
+     "options": [
+      {
+       "label": "光耀（善良或中立）",
+       "value": "光耀"
+      },
+      {
+       "label": "黯蚀（邪恶）",
+       "value": "黯蚀"
+      }
+     ]
+    },
+    {
+     "kind": "applyEffect",
+     "template": "灵体卫士",
+     "to": "self",
+     "state": {
+      "lvl": "slot.level",
+      "type": "vars.dt"
+     }
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "灵体卫士": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "aura": {
+    "id": "spirit-guardians",
+    "radius": 15,
+    "affects": "enemies",
+    "includeSelf": false,
+    "grant": {}
+   },
+   "text": "15 尺灵体光环：生物在光环内结束回合时进行感知豁免（你可选择不对某些生物生效）。",
+   "triggers": [
+    {
+     "id": "guardians-turn-end",
+     "label": "灵体卫士：在光环内结束回合",
+     "on": "turnEnded",
+     "role": "any",
+     "optional": true,
+     "when": "target.id != self.id && within(self, target, 15)",
+     "do": [
+      {
+       "kind": "save",
+       "ability": "wis",
+       "dc": "self.spell.dc",
+       "onFail": [
+        {
+         "kind": "damage",
+         "id": "sg",
+         "dice": "(effect.state.lvl)d8",
+         "type": "effect.state.type"
+        }
+       ],
+       "onSuccess": [
+        {
+         "kind": "damage",
+         "ref": "sg",
+         "scale": 0.5
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

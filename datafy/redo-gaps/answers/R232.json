@@ -1,0 +1,62 @@
+{
+ "name": "弃绝众敌",
+ "automation": "full",
+ "text": "以魔法动作消耗一次引导神力，对 60 尺内至多魅力调整值（至少 1）个可见生物做感知豁免（DC 为法术豁免 DC），失败则恐慌 1 分钟或直到受到伤害；恐慌期间每回合只能移动、动作、附赠动作三选一。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "弃绝众敌",
+   "activation": "action",
+   "tags": [
+    "magical"
+   ],
+   "cost": [
+    {
+     "resource": "channel-divinity"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": "max(1, self.mod.cha)",
+    "range": 60,
+    "filter": "canSee(self, target)"
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "wis",
+     "dc": "self.spell.dc",
+     "onFail": [
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "name": "弃绝众敌",
+       "inline": {
+        "name": "弃绝众敌",
+        "text": "恐慌：每回合只能移动、动作、附赠动作三选一；受到伤害时结束。",
+        "implies": [
+         "XPHB:condition:恐慌"
+        ],
+        "flags": {
+         "onlyOne": [
+          "action",
+          "bonus",
+          "move"
+         ]
+        },
+        "duration": {
+         "minutes": 1,
+         "endsOn": [
+          {
+           "event": "damageTaken"
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

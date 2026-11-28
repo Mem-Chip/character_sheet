@@ -1,0 +1,62 @@
+{
+ "name": "烈焰箭矢",
+ "automation": "partial",
+ "text": "接触一个装有箭矢或弹丸的箭袋，持续至多 1 小时（专注）。此后你自己用带「弹药」词条的武器进行远程攻击命中时，额外造成 1d6 点火焰伤害（自动加，已不会误加给投掷武器）。要人处理的：①弹药计数（12 发，每高一环 +2 发，命中与否都算一发）引擎不记，取完后请手动结束专注；②别人用这个箭袋的弹药攻击时不会自动加伤害，请手动补；③不是从这个箭袋取出的弹药也会被加上，请手动扣掉。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "烈焰箭矢",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 3
+     }
+    }
+   ],
+   "concentration": {
+    "hours": 1
+   },
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "烈焰箭矢"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "烈焰箭矢": {
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "triggers": [
+    {
+     "id": "fireDmg",
+     "label": "烈焰箭矢：额外火焰伤害",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "before",
+     "when": "attack.weapon && attack.ranged && includes(attack.props, '弹药')",
+     "do": [
+      {
+       "kind": "addDamage",
+       "dice": "1d6",
+       "type": "火焰"
+      }
+     ]
+    }
+   ],
+   "text": "用箭袋里的弹药进行远程武器攻击命中时额外造成 1d6 火焰伤害；取完 12 发弹药后法术结束（升环每高一环 +2 发）。"
+  }
+ }
+}

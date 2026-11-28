@@ -1,0 +1,68 @@
+{
+ "name": "饮命者",
+ "automation": "partial",
+ "text": "每回合一次，用契约武器命中时可额外造成 1d6 黯蚀 / 心灵 / 光耀伤害，并可花一颗生命骰回血（骰值 + 体质调整值，至少 1）。已自动：额外伤害、花生命骰与回血。要人确认：这次是不是契约武器（非契约武器的命中不要选它）。",
+ "triggers": [
+  {
+   "id": "drain",
+   "label": "饮命者：额外伤害与生命骰",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "limit": "oncePerTurn",
+   "when": "attack.weapon",
+   "do": [
+    {
+     "kind": "choose",
+     "prompt": "饮命者：额外伤害的类型",
+     "var": "elem",
+     "options": [
+      {
+       "label": "黯蚀",
+       "value": "黯蚀"
+      },
+      {
+       "label": "心灵",
+       "value": "心灵"
+      },
+      {
+       "label": "光耀",
+       "value": "光耀"
+      }
+     ]
+    },
+    {
+     "kind": "addDamage",
+     "dice": "1d6",
+     "type": "vars.elem"
+    },
+    {
+     "kind": "choose",
+     "prompt": "饮命者：要花一颗生命骰回血吗？",
+     "options": [
+      {
+       "label": "花一颗生命骰",
+       "when": "self.hitDiceLeft() > 0",
+       "do": [
+        {
+         "kind": "hitDie",
+         "to": "self",
+         "var": "hd"
+        },
+        {
+         "kind": "heal",
+         "to": "self",
+         "amount": "max(1, vars.hd + self.mod.con)"
+        }
+       ]
+      },
+      {
+       "label": "不花"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

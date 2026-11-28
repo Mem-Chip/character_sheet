@@ -1,0 +1,43 @@
+{
+ "name": "死灵专家",
+ "automation": "full",
+ "text": "【额外法术】始终准备死灵专家法术表对应的法术（人物卡处理）。【操纵生命】用法术位施展死灵法术后，可以花至多两枚未用的生命骰：自动掷出，恢复等于骰值总和加所用法术位环阶的生命值。",
+ "triggers": [
+  {
+   "id": "manipulate-life",
+   "label": "死灵专家：操纵生命",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "action.kind == 'spell' && action.spell.school == '死灵' && action.spell.slot > 0 && self.hitDiceLeft() > 0",
+   "do": [
+    {
+     "kind": "number",
+     "prompt": "死灵专家：花几枚生命骰？",
+     "var": "n",
+     "min": 0,
+     "max": "min(2, self.hitDiceLeft())",
+     "default": "min(2, self.hitDiceLeft())"
+    },
+    {
+     "kind": "if",
+     "when": "vars.n > 0",
+     "then": [
+      {
+       "kind": "hitDie",
+       "n": "vars.n",
+       "to": "self",
+       "var": "hd"
+      },
+      {
+       "kind": "heal",
+       "amount": "vars.hd + action.spell.slot",
+       "to": "self"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

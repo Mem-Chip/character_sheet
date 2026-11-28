@@ -1,0 +1,86 @@
+{
+ "name": "追猎如风",
+ "automation": "partial",
+ "text": "恐惧打击的心灵伤害改为 2d8 在恐惧伏击那一条里处理。命中时的额外效应二选一：群慌（目标及 10 尺内你选的生物做感知豁免，失败恐慌至你的下回合开始）与瞬息打击（用同一武器攻击原目标 5 尺内另一生物）均已自动，是否用了恐惧打击由你确认。",
+ "triggers": [
+  {
+   "id": "dreadful-rider",
+   "label": "追猎如风：恐惧打击的额外效应",
+   "on": "attackHit",
+   "role": "actor",
+   "optional": true,
+   "when": "attack.weapon && action.marks.dread != true && ask('这次命中是否使用了恐惧伏击的恐惧打击？')",
+   "do": [
+    {
+     "kind": "choose",
+     "prompt": "追猎如风：选择额外效应",
+     "options": [
+      {
+       "label": "群慌：目标与 10 尺内你选的生物感知豁免，失败恐慌",
+       "do": [
+        {
+         "kind": "chooseTargets",
+         "prompt": "群慌：受影响的生物（原目标和它 10 尺内的生物）",
+         "from": "all",
+         "within": {
+          "ft": "10",
+          "of": "target"
+         },
+         "exclude": [
+          "self"
+         ],
+         "count": "20",
+         "do": [
+          {
+           "kind": "save",
+           "ability": "wis",
+           "dc": "self.spell.dc",
+           "onFail": [
+            {
+             "kind": "applyEffect",
+             "to": "target",
+             "template": "XPHB:condition:恐慌",
+             "duration": {
+              "until": {
+               "at": "turnStart",
+               "of": "source",
+               "nth": 1
+              }
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "label": "瞬息打击：用同一武器再攻击原目标 5 尺内的另一生物",
+       "do": [
+        {
+         "kind": "mark",
+         "name": "dread"
+        },
+        {
+         "kind": "repeatAction",
+         "prompt": "瞬息打击：新目标",
+         "from": "all",
+         "within": {
+          "ft": "5",
+          "of": "target"
+         },
+         "exclude": [
+          "self",
+          "target"
+         ],
+         "count": "1",
+         "min": "1"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

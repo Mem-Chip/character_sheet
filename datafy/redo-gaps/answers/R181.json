@@ -1,0 +1,58 @@
+{
+ "name": "宗师射术",
+ "automation": "partial",
+ "text": "一名你可见的生物对你攻击失手时，可用反应向远离攻击者的方向移动至多速度一半、不引发借机攻击（给你一笔免费移动，在地图上自己拖棋子，方向请自己把握），再对攻击者发起一次远程攻击。攻击会在你拖动之前就结算（引擎不会等你走完），攻击者是否仍在武器射程内请自己确认。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "宗师射术",
+   "activation": "reaction",
+   "trigger": {
+    "on": "attackMissed",
+    "role": "target",
+    "window": "after",
+    "aim": "actor",
+    "when": "canSee(self, attacker)"
+   },
+   "root": [
+    {
+     "kind": "move",
+     "mode": "walk",
+     "ft": "floor(self.speed / 2)",
+     "to": "self",
+     "provoke": false
+    },
+    {
+     "kind": "choose",
+     "prompt": "宗师射术：对攻击者发起远程攻击吗？（攻击者须仍在武器射程内）",
+     "options": [
+      {
+       "label": "攻击",
+       "do": [
+        {
+         "kind": "choose",
+         "prompt": "用哪把远程武器？",
+         "pool": {
+          "from": "attacks",
+          "ranged": true
+         },
+         "var": "mw",
+         "options": []
+        },
+        {
+         "kind": "castFrom",
+         "fromVar": "mw",
+         "to": "attacker",
+         "cost": []
+        }
+       ]
+      },
+      {
+       "label": "不攻击"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

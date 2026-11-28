@@ -1,0 +1,37 @@
+{
+ "name": "意念守护",
+ "automation": "full",
+ "text": "心灵伤害抗性已在人物卡静态层。回合开始时若处于魅惑或恐慌状态，可以消耗一枚灵能骰（不占动作），结束你身上全部带有这些状态的效应（包括法术等效应隐含的魅惑 / 恐慌）。",
+ "triggers": [
+  {
+   "id": "warding",
+   "label": "意念守护：结束魅惑/恐慌",
+   "on": "turnStarted",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "self.has('魅惑') || self.has('恐慌')",
+   "cost": [
+    {
+     "resource": "灵能力量"
+    }
+   ],
+   "do": [
+    {
+     "kind": "removeEffect",
+     "from": "self",
+     "match": {
+      "implies": "魅惑"
+     }
+    },
+    {
+     "kind": "removeEffect",
+     "from": "self",
+     "match": {
+      "implies": "恐慌"
+     }
+    }
+   ]
+  }
+ ]
+}

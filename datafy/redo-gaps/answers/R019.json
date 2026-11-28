@@ -1,0 +1,111 @@
+{
+  "name": "燃油",
+  "automation": "partial",
+  "text": "①泼洒生物：把一次攻击换成丢油瓶（20 尺内可见的生物），目标 DC 8 + 敏捷调整值 + 熟练加值的敏捷豁免，失败被油覆盖 1 分钟；油干燥前受到火焰伤害时额外受 5 点火焰伤害（自动，引燃后油就没了）。泼向物件请手动处理。②泼洒空间：用「燃油：泼洒并点燃地面」，覆盖 5 尺方形，燃烧 2 轮，进入或在其中结束回合的生物受 5 点火焰伤害（每回合限一次；原文点燃是单独一步，这里默认泼了就点燃）。③燃料：油灯 / 提灯里烧 6 小时，计时请手动。",
+  "actions": [
+    {
+      "id": "use",
+      "name": "燃油",
+      "activation": "none",
+      "cost": [
+        {
+          "economy": "attack"
+        },
+        {
+          "resource": "物品:燃油"
+        }
+      ],
+      "targeting": {
+        "type": "creature",
+        "count": 1,
+        "range": 20
+      },
+      "root": [
+        {
+          "kind": "save",
+          "ability": "dex",
+          "dc": "8 + self.mod.dex + self.pb",
+          "onFail": [
+            {
+              "kind": "applyEffect",
+              "to": "target",
+              "template": "覆油"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "spill",
+      "name": "燃油：泼洒并点燃地面",
+      "activation": "action",
+      "cost": [
+        {
+          "resource": "物品:燃油"
+        }
+      ],
+      "targeting": {
+        "type": "area",
+        "range": 5,
+        "area": {
+          "shape": "cube",
+          "size": 5
+        }
+      },
+      "root": [
+        {
+          "kind": "zone",
+          "name": "燃烧的燃油",
+          "on": [
+            "create",
+            "enter",
+            "turnEnd"
+          ],
+          "affects": "all",
+          "oncePerTurn": true,
+          "rounds": 2,
+          "do": [
+            {
+              "kind": "damage",
+              "dice": "5",
+              "type": "火焰"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "effects": {
+    "覆油": {
+      "duration": {
+        "minutes": 1
+      },
+      "triggers": [
+        {
+          "id": "oil-burn",
+          "label": "覆油：火焰伤害引燃额外伤害",
+          "on": "damageTaken",
+          "role": "target",
+          "window": "after",
+          "when": "damage.type == '火焰'",
+          "do": [
+            {
+              "kind": "removeEffect",
+              "from": "self",
+              "match": {
+                "name": "覆油"
+              }
+            },
+            {
+              "kind": "damage",
+              "to": "self",
+              "dice": "5",
+              "type": "火焰"
+            }
+          ]
+        }
+      ],
+      "text": "被油覆盖。在油干燥前若受到火焰伤害，额外受到 5 点火焰伤害。"
+    }
+  }
+}

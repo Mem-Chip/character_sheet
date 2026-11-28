@@ -1,0 +1,110 @@
+{
+ "name": "纠缠术",
+ "automation": "full",
+ "text": "专注至多 1 分钟。20 尺方形区域长满缠绕的植物，持续时间内是困难地形（区域自动处理）。施法时区域内除你之外的生物进行力量豁免，失败陷入束缚直到法术结束；被束缚的生物可用动作「纠缠术：挣脱藤蔓」做力量（运动）检定对抗法术豁免 DC，成功则摆脱束缚。",
+ "actions": [
+  {
+   "id": "cast",
+   "name": "纠缠术",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 1
+     }
+    }
+   ],
+   "concentration": {
+    "minutes": 1
+   },
+   "targeting": {
+    "type": "area",
+    "range": 90,
+    "area": {
+     "shape": "cube",
+     "size": 20
+    }
+   },
+   "root": [
+    {
+     "kind": "forEach",
+     "in": "area",
+     "do": [
+      {
+       "kind": "if",
+       "when": "target.id != self.id",
+       "then": [
+        {
+         "kind": "save",
+         "ability": "str",
+         "dc": "self.spell.dc",
+         "onFail": [
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "template": "纠缠",
+           "state": {
+            "dc": "self.spell.dc"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "zone",
+     "name": "纠缠术",
+     "affects": "all",
+     "difficult": true
+    }
+   ]
+  },
+  {
+   "id": "escape",
+   "name": "纠缠术：挣脱藤蔓",
+   "activation": "action",
+   "targeting": {
+    "type": "self"
+   },
+   "requires": "self.hasEffect('纠缠')",
+   "root": [
+    {
+     "kind": "check",
+     "ability": "str",
+     "skill": "运动",
+     "dc": "self.effect('纠缠').state.dc",
+     "onSuccess": [
+      {
+       "kind": "removeEffect",
+       "from": "self",
+       "match": {
+        "name": "纠缠"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "纠缠": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "implies": [
+    "XPHB:condition:束缚"
+   ],
+   "text": "陷入束缚状态直到法术结束。可用动作进行力量（运动）检定对抗法术 DC，成功则摆脱藤蔓不再被束缚（这个动作需人工处理）。",
+   "grants": [
+    "escape"
+   ]
+  }
+ }
+}

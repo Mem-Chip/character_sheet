@@ -1,0 +1,84 @@
+{
+ "name": "靡叶生华",
+ "automation": "partial",
+ "text": "60 尺内一点为中心 10 尺半径球内，每个生物体质豁免，失败受 (1 + slot.level)d6 黯蚀伤害，成功半伤；区域内非魔法植物枯萎。区域内一个你选的生物可以花生命骰（升环每高一环多 1 颗，自动花、自动掷）恢复骰值合计 + 施法属性调整值的生命值。哪些生物在球内、你选哪些生物受伤害，请自己把握（引擎对球内所有生物结算）。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "靡叶生华",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 2
+     }
+    }
+   ],
+   "targeting": {
+    "type": "area",
+    "range": 60,
+    "area": {
+     "shape": "sphere",
+     "radius": 10
+    }
+   },
+   "root": [
+    {
+     "kind": "forEach",
+     "in": "area",
+     "do": [
+      {
+       "kind": "save",
+       "ability": "con",
+       "dc": "self.spell.dc",
+       "onFail": [
+        {
+         "kind": "damage",
+         "id": "wither",
+         "dice": "(1 + slot.level)d6",
+         "type": "黯蚀"
+        }
+       ],
+       "onSuccess": [
+        {
+         "kind": "damage",
+         "ref": "wither",
+         "scale": 0.5
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "chooseTargets",
+     "prompt": "靡叶生华：球内一个生物花生命骰恢复（不选就跳过）",
+     "from": "all",
+     "count": "1",
+     "do": [
+      {
+       "kind": "hitDie",
+       "n": "slot.level - 1",
+       "to": "target",
+       "var": "hd"
+      },
+      {
+       "kind": "if",
+       "when": "vars.hd > 0",
+       "then": [
+        {
+         "kind": "heal",
+         "amount": "vars.hd + self.spell.mod",
+         "to": "target"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

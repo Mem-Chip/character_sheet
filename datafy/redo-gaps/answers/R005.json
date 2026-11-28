@@ -1,0 +1,45 @@
+{
+ "name": "凝神击",
+ "automation": "full",
+ "text": "当你使用震慑拳时，无论目标是否豁免成功，直至你下个回合开始，目标在对抗你法术的豁免检定上具有劣势。（震慑拳的体质豁免一结算完，不论成败都会给目标挂上这个效应；只认震慑拳那次豁免。）",
+ "triggers": [
+  {
+   "id": "focusedStrike",
+   "label": "凝神击",
+   "on": ["saveFailed", "saveSucceeded"],
+   "role": "actor",
+   "window": "after",
+   "when": "includes(roll.against, '震慑')",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "target",
+     "template": "凝神击"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "凝神击": {
+   "duration": {
+    "until": {
+     "at": "turnStart",
+     "of": "source",
+     "nth": 1
+    }
+   },
+   "rollMods": [
+    {
+     "on": {
+      "kind": "save",
+      "spell": true
+     },
+     "who": "bearer",
+     "when": "action.by == source",
+     "op": "disadv",
+     "label": "凝神击：对抗法术豁免劣势"
+    }
+   ]
+  }
+ }
+}

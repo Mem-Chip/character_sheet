@@ -1,0 +1,46 @@
+{
+ "name": "料敌机先",
+ "automation": "full",
+ "text": "附赠动作，得知 30 尺内你可见的一名生物的抗性、免疫与易伤（日志里列出）。每次长休可用一次；可消耗 1 粒卓越骰（无需动作）重置使用权。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "料敌机先",
+   "activation": "bonus",
+   "cost": [
+    {
+     "resource": "料敌机先"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 30,
+    "filter": "canSee(self, target)"
+   },
+   "root": [
+    {
+     "kind": "reveal"
+    }
+   ]
+  },
+  {
+   "id": "reset",
+   "name": "料敌机先：卓越骰重置",
+   "activation": "free",
+   "requires": "self.resource('料敌机先') == 0",
+   "cost": [
+    {
+     "resource": "卓越骰"
+    }
+   ],
+   "root": [
+    {
+     "kind": "resource",
+     "id": "料敌机先",
+     "delta": 1
+    }
+   ]
+  }
+ ]
+}

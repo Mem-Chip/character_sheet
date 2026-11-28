@@ -1,0 +1,48 @@
+{
+ "name": "圣树活力",
+ "automation": "partial",
+ "text": "【活力之涌】激活狂暴时获得等于野蛮人等级的临时生命值：已自动，进入狂暴时直接记上。【赐命之源】狂暴期间每个你的回合开始时，你可以让 10 尺内另一名生物获得临时生命值，数量是狂暴伤害加值颗 d6 的合计：已自动，回合开始时问你给谁。要人处理：狂暴结束时赐命之源给出的剩余临时生命值会消失，引擎分不出哪些临时生命值是它给的，请自己扣掉。",
+ "triggers": [
+  {
+   "id": "vitality-surge",
+   "label": "圣树活力：活力之涌",
+   "on": "effectApplied",
+   "role": "target",
+   "window": "after",
+   "when": "event.name == '狂暴'",
+   "do": [
+    {
+     "kind": "tempHp",
+     "amount": "self.levelOf('野蛮人')",
+     "to": "self"
+    }
+   ]
+  },
+  {
+   "id": "life-giving-force",
+   "label": "圣树活力：赐命之源",
+   "on": "turnStarted",
+   "role": "actor",
+   "optional": true,
+   "when": "turn.isMine && self.hasEffect('狂暴')",
+   "do": [
+    {
+     "kind": "chooseTargets",
+     "prompt": "赐命之源：让谁获得临时生命值？（你 10 尺内的另一名生物）",
+     "from": "all",
+     "count": "1",
+     "min": "1",
+     "exclude": ["self"],
+     "within": { "ft": "10" },
+     "do": [
+      {
+       "kind": "tempHp",
+       "amount": "(classTable('狂暴伤害'))d6",
+       "to": "target"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

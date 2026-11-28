@@ -113,7 +113,7 @@
   "XPHB:spell:安定心神": {
    "name": "安定心神",
    "automation": "partial",
-   "text": "60 尺内 20 尺半径球状区域内的类人生物需进行魅力豁免（生物可自愿失败），失败则受所选效应影响（专注至多 1 分钟）。镇定：免疫魅惑和恐慌状态（已有状态在持续时间内被压制）。冷漠：对指定敌对生物的态度转为冷漠，受到伤害或看到盟友受伤害时提前结束。压制已有状态、态度转变及目睹盟友受伤害提前结束需手动处理。",
+   "text": "专注至多 1 分钟。60 尺内一点为中心 20 尺半径球状区域内的类人生物须进行魅力豁免（可自愿失败），失败则由你为每个生物选一种效应。镇定：免疫魅惑和恐慌，已有的这两种状态在持续时间内被压制（结束后恢复），已自动。冷漠：对你选择的敌对生物态度变为冷漠，受到伤害或看到盟友受伤时结束；态度和「看到盟友受伤」引擎不管，需手动处理。",
    "actions": [
     {
      "id": "cast",
@@ -200,7 +200,11 @@
        ]
       }
      ],
-     "text": "免疫魅惑和恐慌状态；若已陷入这些状态，则在持续时间内被压制。"
+     "text": "免疫魅惑和恐慌状态；若已陷入这些状态，则在持续时间内被压制。",
+     "suppresses": [
+      "魅惑",
+      "恐慌"
+     ]
     },
     "冷漠": {
      "tags": [
@@ -214,7 +218,7 @@
        }
       ]
      },
-     "text": "对指定生物的态度转为冷漠；受到伤害或看到盟友受到伤害时提前结束。"
+     "text": "对你选择的敌对生物，态度变为冷漠；受到伤害或看到盟友受到伤害时结束（态度与「看到盟友受伤」引擎不管，需手动结束）。"
     }
    },
    "tags": [
@@ -890,7 +894,7 @@
   "XPHB:spell:变巨/缩小术": {
    "name": "变巨/缩小术",
    "automation": "partial",
-   "text": "使 30 尺内可见的一个生物或物件大小发生改变（专注至多 1 分钟）。非自愿生物可进行体质豁免对抗。变巨：体型增大一级，力量检定与豁免具有优势，使用变巨的武器或徒手打击命中时额外造成 1d4 伤害。缩小：体型缩小一级，力量检定与豁免具有劣势，使用缩小的武器或徒手打击命中时伤害减少 1d4（降至 1 以下时需手动保底为 1）。体型变化及针对物件需手动处理。",
+   "text": "使 30 尺内可见的一个生物或物件大小发生改变（专注至多 1 分钟）。非自愿生物可进行体质豁免对抗。变巨：体型增大一级，力量检定与豁免具有优势，使用变巨的武器或徒手打击命中时额外造成 1d4 伤害。缩小：体型缩小一级，力量检定与豁免具有劣势，使用缩小的武器或徒手打击命中时伤害减少 1d4（总伤害不高于 4 时不减，保底 1）。体型变化及针对物件需手动处理。",
    "actions": [
     {
      "id": "cast",
@@ -1051,7 +1055,7 @@
        "on": "damageIncoming",
        "role": "actor",
        "window": "before",
-       "when": "attack.weapon || attack.unarmed",
+       "when": "damage.isAttack && (attack.weapon || attack.unarmed) && damage.amount > 4",
        "modify": [
         {
          "op": "reduceDamage",
@@ -1060,7 +1064,7 @@
        ]
       }
      ],
-     "text": "体型缩小一级；力量检定和力量豁免具有劣势；使用缩小的武器或徒手打击命中时伤害减少 1d4（降至 1 以下需手动保底为 1）。"
+     "text": "体型缩小一级；力量检定和力量豁免具有劣势；使用缩小的武器或徒手打击命中时伤害减少 1d4（总伤害不高于 4 时不减，免得降到 1 以下）。"
     }
    },
    "tags": [
@@ -1795,8 +1799,8 @@
   },
   "XPHB:spell:颤栗之触": {
    "name": "颤栗之触",
-   "automation": "partial",
-   "text": "近战法术攻击。命中造成 1d10（随等级增长）暗蚀伤害，且直至施法者下一回合结束前无法恢复生命值（无法恢复生命值需手动处理）。",
+   "automation": "full",
+   "text": "近战法术攻击。命中造成 1d10（随等级增长）黯蚀伤害，且直至施法者下一回合结束前无法恢复生命值。",
    "actions": [
     {
      "id": "cast",
@@ -1822,7 +1826,7 @@
         {
          "kind": "damage",
          "dice": "(1 + floor((self.level + 1) / 6))d10",
-         "type": "暗蚀"
+         "type": "黯蚀"
         },
         {
          "kind": "applyEffect",
@@ -1847,7 +1851,12 @@
        "nth": 1
       }
      },
-     "text": "无法恢复生命值"
+     "text": "无法恢复生命值",
+     "flags": {
+      "cannot": [
+       "heal"
+      ]
+     }
     }
    },
    "tags": [
@@ -4944,8 +4953,8 @@
   },
   "XPHB:spell:复苏秘法": {
    "name": "复苏秘法",
-   "automation": "partial",
-   "text": "附赠动作消耗法术位治愈自身。投掷 1 或 2 枚未消耗的生命骰（每升一环可多投 1 枚），恢复等于掷骰总和加施法属性调整值的生命值。生命骰的扣除需手动在人物卡记录。",
+   "automation": "full",
+   "text": "附赠动作，花一个法术位治愈自身：选择要掷的生命骰数量（至少 1 枚，至多「环阶」枚：2 环 2 枚，每高一环多 1 枚，且不能超过剩余的生命骰），掷出的点数合计加施法属性调整值恢复生命值，这些生命骰被消耗。",
    "actions": [
     {
      "id": "cast",
@@ -4967,16 +4976,35 @@
      },
      "root": [
       {
-       "kind": "number",
-       "prompt": "复苏秘法：填入投掷生命骰的点数总和（2 环至多 2 枚，每升一环 +1 枚）",
-       "var": "hd",
-       "min": 1,
-       "max": 120
-      },
-      {
-       "kind": "heal",
-       "amount": "vars.hd + self.spell.mod",
-       "to": "self"
+       "kind": "if",
+       "when": "self.hitDiceLeft() > 0",
+       "then": [
+        {
+         "kind": "number",
+         "prompt": "复苏秘法：花几枚生命骰（至多等于法术位环阶）",
+         "var": "n",
+         "min": 1,
+         "max": "min(slot.level, self.hitDiceLeft())",
+         "default": "min(slot.level, self.hitDiceLeft())"
+        },
+        {
+         "kind": "hitDie",
+         "n": "vars.n",
+         "to": "self",
+         "var": "hd"
+        },
+        {
+         "kind": "heal",
+         "amount": "vars.hd + self.spell.mod",
+         "to": "self"
+        }
+       ],
+       "else": [
+        {
+         "kind": "note",
+         "text": "复苏秘法：没有剩余的生命骰，法术不起效"
+        }
+       ]
       }
      ]
     }
@@ -6179,7 +6207,7 @@
   "XPHB:spell:缓慢术": {
    "name": "缓慢术",
    "automation": "partial",
-   "text": "专注至多 1 分钟。指定 120 尺内 40 尺立方区域至多 6 个生物进行感知豁免，失败速度减半、AC 和敏捷豁免-2、不能执行反应。其每回合只能在动作或附赠动作中二选一、攻击动作只能发动一次攻击、施展带姿势成分法术有 25% 概率失败。受术者在其每回合结束时可再进行一次感知豁免，成功则终止效应。单次攻击与动作限制需手动处理。",
+   "text": "专注至多 1 分钟。指定 120 尺内 40 尺立方区域至多 6 个生物进行感知豁免，失败速度减半、AC 和敏捷豁免-2、不能执行反应；每回合只能用动作或附赠动作之一。其每回合结束可重新感知豁免，成功则终止效应。施展带姿势成分的法术有 25% 概率失败（掷 25% 后由玩家确认）；攻击动作只能发动一次攻击仍需手动处理。",
    "actions": [
     {
      "id": "cast",
@@ -6262,7 +6290,7 @@
        "on": "spellCast",
        "role": "actor",
        "window": "before",
-       "when": "ask('该法术是否包含姿势成分且在 25% 判定中施法失败？')",
+       "when": "includes(action.spell.components, 'S') && ask('25% 判定：法术是否因动作太慢而施展失败？')",
        "modify": [
         {
          "op": "cancel",
@@ -6274,6 +6302,10 @@
      "flags": {
       "blocks": [
        "reaction"
+      ],
+      "onlyOne": [
+       "action",
+       "bonus"
       ]
      }
     }
@@ -6286,7 +6318,7 @@
   "XPHB:spell:徽记术": {
    "name": "徽记术",
    "automation": "partial",
-   "text": "施法耗时 1 分钟。在表面或物件上刻下有害符纹并设定触发条件。触发时以符纹为中心照亮 60 尺半径球状区域 10 分钟。区域内的生物根据施法时选择的徽记承受对应效应：死亡（体质豁免受 10d10 暗蚀伤害，成功减半）、争斗（感知豁免，失败 1 分钟内攻击和属性检定具有劣势）、恐惧（感知豁免，失败恐慌 1 分钟且必须远离）、痛苦（体质豁免，失败失能 1 分钟）、睡眠（感知豁免，失败昏迷 10 分钟）、震慑（感知豁免，失败震慑 1 分钟）。符纹触发条件与生物移动触发需手动处理。",
+   "text": "施法耗时 1 分钟。在表面或物件上刻下有害符纹并设定触发条件。触发时以符纹为中心照亮 60 尺半径球状区域 10 分钟。区域内的生物根据施法时选择的徽记承受对应效应：死亡（体质豁免受 10d10 黯蚀伤害，成功减半）、争斗（感知豁免，失败 1 分钟内攻击和属性检定具有劣势）、恐惧（感知豁免，失败恐慌 1 分钟且必须远离）、痛苦（体质豁免，失败失能 1 分钟）、睡眠（感知豁免，失败昏迷 10 分钟）、震慑（感知豁免，失败震慑 1 分钟）。符纹触发条件与生物移动触发需手动处理。",
    "actions": [
     {
      "id": "cast",
@@ -6334,7 +6366,7 @@
                "kind": "damage",
                "id": "sym_death",
                "dice": "10d10",
-               "type": "暗蚀"
+               "type": "黯蚀"
               }
              ],
              "onSuccess": [
@@ -8009,7 +8041,7 @@
   "XPHB:spell:降咒": {
    "name": "降咒",
    "automation": "partial",
-   "text": "专注至多 1 分钟。触碰生物进行感知豁免，失败被诅咒并承受四种效应之一：1. 对施法者攻击劣势；2. 所选属性检定与豁免劣势；3. 每回合开始感知豁免，失败被迫回避；4. 施法者攻击命中时额外 1d8 暗蚀伤害（无攻击检定的伤害法术需手动追加；被迫回避需人工裁定）。",
+   "text": "触碰生物进行感知豁免，失败被诅咒并承受四种效应之一：1. 对施法者攻击劣势；2. 所选属性检定与豁免劣势；3. 每回合开始感知豁免，失败被迫回避（需人工裁定）；4. 施法者的攻击或法术造成伤害时额外 1d8 黯蚀伤害。升环：4 环可专注至多10分钟，5环及以上不需专注（5-6环8小时，7-8环24小时；9环本应持续到解除，这里按24小时算，请自己延长）。",
    "actions": [
     {
      "id": "cast",
@@ -8198,26 +8230,76 @@
       "magical",
       "spell"
      ],
-     "text": "施法者的攻击检定命中目标时，额外造成 1d8 暗蚀伤害。",
+     "text": "施法者的攻击检定或法术对目标造成伤害时，目标额外受到 1d8 黯蚀伤害（每次攻击 / 施法一次）。",
      "triggers": [
       {
        "id": "extra-damage",
        "label": "降咒：额外暗蚀伤害",
-       "on": "attackHit",
+       "on": "damageTaken",
        "role": "target",
-       "window": "before",
-       "when": "source != null && attacker != null && attacker.id == source.id",
+       "when": "attacker.id == source.id && (damage.isAttack || damage.spell) && action.marks.curse != true",
        "do": [
         {
-         "kind": "addDamage",
+         "kind": "mark",
+         "name": "curse"
+        },
+        {
+         "kind": "damage",
          "dice": "1d8",
-         "type": "暗蚀"
+         "type": "黯蚀",
+         "to": "self"
         }
        ]
       }
      ]
     }
    },
+   "triggers": [
+    {
+     "id": "bestow-4",
+     "label": "降咒：4 环专注10分钟",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "before",
+     "when": "event.key == 'XPHB:spell:降咒' && action.spell.slot == 4",
+     "do": [
+      {
+       "kind": "modifyCast",
+       "durationMult": "10"
+      }
+     ]
+    },
+    {
+     "id": "bestow-5",
+     "label": "降咒：5-6 环无需专注8小时",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "before",
+     "when": "event.key == 'XPHB:spell:降咒' && action.spell.slot >= 5 && action.spell.slot <= 6",
+     "do": [
+      {
+       "kind": "modifyCast",
+       "noConcentration": true,
+       "durationMult": "480"
+      }
+     ]
+    },
+    {
+     "id": "bestow-7",
+     "label": "降咒：7 环以上无需专注24小时",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "before",
+     "when": "event.key == 'XPHB:spell:降咒' && action.spell.slot >= 7",
+     "do": [
+      {
+       "kind": "modifyCast",
+       "noConcentration": true,
+       "durationMult": "1440"
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -8700,8 +8782,8 @@
   },
   "XPHB:spell:净化灵光": {
    "name": "净化灵光",
-   "automation": "partial",
-   "text": "专注至多 10 分钟。以自身为中心 30 尺灵光范围内的你和盟友获得毒素伤害抗性，并在为抵抗或结束目盲、魅惑、耳聋、恐慌、麻痹、中毒、震慑状态所做的豁免中具有优势。引擎不知道一次豁免是不是为了抵抗 / 结束这些状态，掷骰时会弹窗确认（死亡豁免与专注检定不属于这一类，不会问）。",
+   "automation": "full",
+   "text": "专注至多 10 分钟。以自身为中心 30 尺灵光范围内的你和盟友获得毒素伤害抗性，并在为抵抗或结束目盲、魅惑、耳聋、恐慌、麻痹、中毒、震慑状态所做的豁免中具有优势。",
    "actions": [
     {
      "id": "cast",
@@ -8759,14 +8841,14 @@
           "kind": "save"
          },
          "who": "bearer",
-         "when": "roll.sub == null && ask('此豁免用于抵抗或结束目盲、魅惑、耳聋、恐慌、麻痹、中毒或震慑状态吗？')",
+         "when": "includes(roll.against, '目盲') || includes(roll.against, '魅惑') || includes(roll.against, '耳聋') || includes(roll.against, '恐慌') || includes(roll.against, '麻痹') || includes(roll.against, '中毒') || includes(roll.against, '震慑')",
          "op": "adv",
          "label": "净化灵光：状态豁免优势"
         }
        ]
       }
      },
-     "text": "30 尺灵光内的你和盟友获得毒素伤害抗性；抵抗或结束目盲、魅惑、耳聋、恐慌、麻痹、中毒或震慑状态的豁免具有优势（掷骰时弹窗确认）。"
+     "text": "30 尺灵光内的你和盟友获得毒素伤害抗性；为抵抗或结束目盲、魅惑、耳聋、恐慌、麻痹、中毒或震慑状态所做的豁免具有优势（已自动判断）。"
     }
    },
    "tags": [
@@ -8844,8 +8926,8 @@
   },
   "XPHB:spell:纠缠术": {
    "name": "纠缠术",
-   "automation": "partial",
-   "text": "专注至多 1 分钟。20 尺方状区域覆盖破土而出的缠绕植物，持续时间内区域为困难地形（引擎自动多扣移动力）。施展时区域内除施法者外的生物必须进行力量豁免，失败陷入束缚状态直到法术结束。被束缚生物可用动作进行对抗法术 DC 的力量（运动）检定挣脱（需人工处理）。",
+   "automation": "full",
+   "text": "专注至多 1 分钟。20 尺方形区域长满缠绕的植物，持续时间内是困难地形（区域自动处理）。施法时区域内除你之外的生物进行力量豁免，失败陷入束缚直到法术结束；被束缚的生物可用动作「纠缠术：挣脱藤蔓」做力量（运动）检定对抗法术豁免 DC，成功则摆脱束缚。",
    "actions": [
     {
      "id": "cast",
@@ -8890,7 +8972,10 @@
             {
              "kind": "applyEffect",
              "to": "target",
-             "template": "纠缠"
+             "template": "纠缠",
+             "state": {
+              "dc": "self.spell.dc"
+             }
             }
            ]
           }
@@ -8903,10 +8988,32 @@
        "name": "纠缠术",
        "affects": "all",
        "difficult": true
-      },
+      }
+     ]
+    },
+    {
+     "id": "escape",
+     "name": "纠缠术：挣脱藤蔓",
+     "activation": "action",
+     "targeting": {
+      "type": "self"
+     },
+     "requires": "self.hasEffect('纠缠')",
+     "root": [
       {
-       "kind": "note",
-       "text": "纠缠术：区域为困难地形（引擎自动多扣移动力）；被束缚生物可用动作进行对抗法术 DC 的力量（运动）检定挣脱（需人工处理）。"
+       "kind": "check",
+       "ability": "str",
+       "skill": "运动",
+       "dc": "self.effect('纠缠').state.dc",
+       "onSuccess": [
+        {
+         "kind": "removeEffect",
+         "from": "self",
+         "match": {
+          "name": "纠缠"
+         }
+        }
+       ]
       }
      ]
     }
@@ -8920,7 +9027,10 @@
      "implies": [
       "XPHB:condition:束缚"
      ],
-     "text": "陷入束缚状态直到法术结束。可用动作进行力量（运动）检定对抗法术 DC，成功则摆脱藤蔓不再被束缚（这个动作需人工处理）。"
+     "text": "陷入束缚状态直到法术结束。可用动作进行力量（运动）检定对抗法术 DC，成功则摆脱藤蔓不再被束缚（这个动作需人工处理）。",
+     "grants": [
+      "escape"
+     ]
     }
    },
    "tags": [
@@ -9384,7 +9494,7 @@
   "XPHB:spell:困惑术": {
    "name": "困惑术",
    "automation": "partial",
-   "text": "专注至多 1 分钟。90 尺内 10 尺球状区域生物进行感知豁免，失败陷入困惑（禁止反应和附赠动作，回合结束可做感知豁免尝试结束效应）。回合开始掷 1d10 决定行为以及升环增加半径需手动处理。",
+   "text": "专注至多 1 分钟。90 尺内 10 尺半径球状区域的生物进行感知豁免，失败陷入困惑：不能执行反应和附赠动作，每个回合开始掷 1d10 查表（引擎替你掷，并按结果扣掉动作 / 移动力），回合结束时可重新豁免结束效应。表里「随机方向移动」「攻击随机生物」需手动执行；升环增加的半径（每高四环 +5 尺）需自己选范围。",
    "actions": [
     {
      "id": "cast",
@@ -9453,7 +9563,63 @@
        "at": "turnEnd"
       }
      },
-     "text": "不能执行反应和附赠动作。每个回合开始时掷 1d10 决定行为：1-向随机方向移动；2~6-不移动也不行动；7~8-对触及内随机生物发动近战攻击；9~10-自由行动。回合结束时可重做感知豁免。"
+     "text": "不能执行反应和附赠动作。每个回合开始时掷 1d10 决定行为：1-向随机方向移动；2~6-不移动也不行动；7~8-对触及内随机生物发动近战攻击；9~10-自由行动。回合结束时可重做感知豁免。",
+     "triggers": [
+      {
+       "id": "confuse-roll",
+       "label": "困惑术：回合开始掷行为表",
+       "on": "turnStarted",
+       "role": "actor",
+       "do": [
+        {
+         "kind": "table",
+         "dice": "1d10",
+         "label": "困惑术",
+         "rows": [
+          {
+           "min": 1,
+           "text": "不执行任何动作，用掉所有移动力向随机方向移动（1d4：1 北、2 东、3 南、4 西，手动移动）",
+           "do": [
+            {
+             "kind": "economy",
+             "action": -1,
+             "move": "-self.speed"
+            }
+           ]
+          },
+          {
+           "min": 2,
+           "max": 6,
+           "text": "不移动也不执行任何动作",
+           "do": [
+            {
+             "kind": "economy",
+             "action": -1,
+             "move": "-self.speed"
+            }
+           ]
+          },
+          {
+           "min": 7,
+           "max": 8,
+           "text": "不移动，用攻击动作对触及内一名随机生物发动一次近战攻击（触及内没有生物则本回合不行动，手动结算）",
+           "do": [
+            {
+             "kind": "economy",
+             "move": "-self.speed"
+            }
+           ]
+          },
+          {
+           "min": 9,
+           "max": 10,
+           "text": "自行决定本回合行为"
+          }
+         ]
+        }
+       ]
+      }
+     ]
     }
    },
    "tags": [
@@ -9912,7 +10078,7 @@
   "XPHB:spell:灵体卫士": {
    "name": "灵体卫士",
    "automation": "partial",
-   "text": "专注至多 10 分钟。施法者周围 15 尺光环内，指定生物不受影响，其余生物速度减半；生物进入光环、光环进入其空间或在其中结束回合时，须进行感知豁免，失败受到 (slot.level)d8 光耀或暗蚀伤害，成功半数（每回合限一次）。移动判定、速度减半与豁免时机需在战局上手动结算。",
+   "text": "专注至多 10 分钟。你周围 15 尺光环（跟着你走，不画在地图上）：生物在光环内结束回合时进行感知豁免，失败受 (环阶)d8 光耀（善良或中立）或黯蚀（邪恶）伤害，成功半数，已自动（每次都会问你要不要生效，用来排除你指定不受影响的生物）。光环内其他生物速度减半、「光环移入生物空间 / 生物走进光环」时的豁免、以及你指定的免疫生物，引擎不管，需手动处理。",
    "actions": [
     {
      "id": "cast",
@@ -9937,9 +10103,28 @@
      },
      "root": [
       {
+       "kind": "choose",
+       "prompt": "灵体卫士：伤害类型（善良 / 中立 = 光耀，邪恶 = 黯蚀）",
+       "var": "dt",
+       "options": [
+        {
+         "label": "光耀（善良或中立）",
+         "value": "光耀"
+        },
+        {
+         "label": "黯蚀（邪恶）",
+         "value": "黯蚀"
+        }
+       ]
+      },
+      {
        "kind": "applyEffect",
        "template": "灵体卫士",
-       "to": "self"
+       "to": "self",
+       "state": {
+        "lvl": "slot.level",
+        "type": "vars.dt"
+       }
       }
      ]
     }
@@ -9957,7 +10142,39 @@
       "includeSelf": false,
       "grant": {}
      },
-     "text": "15 尺光环内敌方生物速度减半；生物进入光环、光环进入其空间或在光环内结束回合时，进行感知豁免对抗法术 DC，失败受到 3d8 点（升环每比三环高一环加 1d8）光耀或暗蚀伤害，成功受到半数伤害（每回合限一次）。"
+     "text": "15 尺灵体光环：生物在光环内结束回合时进行感知豁免（你可选择不对某些生物生效）。",
+     "triggers": [
+      {
+       "id": "guardians-turn-end",
+       "label": "灵体卫士：在光环内结束回合",
+       "on": "turnEnded",
+       "role": "any",
+       "optional": true,
+       "when": "target.id != self.id && within(self, target, 15)",
+       "do": [
+        {
+         "kind": "save",
+         "ability": "wis",
+         "dc": "self.spell.dc",
+         "onFail": [
+          {
+           "kind": "damage",
+           "id": "sg",
+           "dice": "(effect.state.lvl)d8",
+           "type": "effect.state.type"
+          }
+         ],
+         "onSuccess": [
+          {
+           "kind": "damage",
+           "ref": "sg",
+           "scale": 0.5
+          }
+         ]
+        }
+       ]
+      }
+     ]
     }
    },
    "tags": [
@@ -11863,7 +12080,7 @@
   "XPHB:spell:魔化武器": {
    "name": "魔化武器",
    "automation": "partial",
-   "text": "附赠动作触碰一件非魔法武器：它成为魔法武器，攻击检定与伤害掷骰 +1（3～5 环法术位 +2，6 环及以上 +3），持续 1 小时。已自动化：加值按施法环阶算好、挂在被触碰的持有者身上，用它攻击 / 造成伤害时问一句「是不是这把武器」再加；你再次施展本法术时，先前那份效应（包括施在别人武器上的）会自动结束。要人处理：引擎没有「武器 / 装备」这个对象，只能把加值挂在持有者身上，所以①「非魔法武器」这个前提请自己确认；②同一个人身上有两把武器时，靠每击的弹窗区分；③「成为魔法武器」用来穿透非魔法武器抗性这件事引擎不判，请 DM 手动认定。",
+   "text": "附赠动作触碰一件非魔法武器：它成为魔法武器，攻击检定与伤害掷骰+1（3～5环法术位+2，6环及以上+3），持续1小时；你再次施展本法术时先前的效应结束。魔化自己的武器时直接挑选是哪把武器，加值只加在这把武器上；魔化别人手里的武器时，加值挂在对方身上、每次攻击问一句是不是这把武器。「非魔法武器」前提请自己确认。",
    "actions": [
     {
      "id": "cast",
@@ -11887,18 +12104,74 @@
      },
      "root": [
       {
-       "kind": "applyEffect",
-       "to": "target",
-       "template": "魔化武器",
-       "state": {
-        "bonus": "cond(slot.level >= 6, 3, cond(slot.level >= 3, 2, 1))"
-       }
+       "kind": "choose",
+       "prompt": "魔化谁的武器？",
+       "options": [
+        {
+         "label": "我自己的武器",
+         "do": [
+          {
+           "kind": "choose",
+           "prompt": "魔化哪把武器？",
+           "var": "w",
+           "pool": {
+            "from": "attacks"
+           }
+          },
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "魔化武器",
+           "state": {
+            "weapon": "vars.w",
+            "bonus": "cond(slot.level >= 6, 3, cond(slot.level >= 3, 2, 1))"
+           }
+          }
+         ]
+        },
+        {
+         "label": "触碰的那个生物的武器",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "template": "魔化武器（别人的武器）",
+           "state": {
+            "bonus": "cond(slot.level >= 6, 3, cond(slot.level >= 3, 2, 1))"
+           }
+          }
+         ]
+        }
+       ]
       }
      ]
     }
    ],
    "effects": {
     "魔化武器": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "duration": {
+      "hours": 1,
+      "endsOn": [
+       {
+        "event": "spellCast",
+        "when": "event.key == 'XPHB:spell:魔化武器' && event.actor == source.id"
+       }
+      ]
+     },
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "bonus": "effect.state.bonus",
+       "magic": true
+      }
+     ],
+     "text": "被你魔化的武器成为魔法武器，攻击检定与伤害掷骰有 +1 / +2 / +3 加值，持续1小时；施法者再次施展魔化武器时本效应提前结束。"
+    },
+    "魔化武器（别人的武器）": {
      "tags": [
       "magical",
       "spell"
@@ -13936,8 +14209,8 @@
   },
   "XPHB:spell:闪耀斩": {
    "name": "闪耀斩",
-   "automation": "partial",
-   "text": "使用近战武器或徒手打击命中生物后以附赠动作施展。此次攻击额外受到 2d6（每升一环 +1d6）光耀伤害；专注至多 1 分钟，目标发出半径 5 尺明亮光照，对其进行的攻击检定具有优势，且其无法受益于隐形状态（光照与隐形失效需手动处理）。",
+   "automation": "full",
+   "text": "使用近战武器或徒手打击命中生物后立即以附赠动作施展，此次攻击额外造成 2d6（每高一环 +1d6）光耀伤害。专注至多 1 分钟：目标对其进行的攻击检定具有优势，且无法受益于隐形状态（隐形被压制，结束后恢复）。目标发出 5 尺明亮光照仅为描述，引擎不处理光照。",
    "actions": [
     {
      "id": "cast",
@@ -13994,7 +14267,10 @@
        "label": "闪耀斩：攻击检定优势"
       }
      ],
-     "text": "发出半径 5 尺明亮光照，对其进行的攻击检定具有优势，且无法受益于隐形状态"
+     "text": "对你进行的攻击检定具有优势；你无法受益于隐形状态（隐形被压制）；发出半径 5 尺明亮光照。",
+     "suppresses": [
+      "隐形"
+     ]
     }
    },
    "tags": [
@@ -15316,7 +15592,7 @@
   "XPHB:spell:守护之链": {
    "name": "守护之链",
    "automation": "partial",
-   "text": "建立神秘连接，持续 1 小时。目标位于施法者 60 尺内时，AC 和所有豁免检定 +1，且对所有伤害具有抗性。每当目标受到伤害时施法者受到相同伤害；施法者生命值降至 0 或双方相距超过 60 尺时法术终止（伤害分担与距离超出终止需手动处理）。",
+   "text": "建立神秘连接，持续 1 小时。目标位于施法者 60 尺内时，AC 和豁免检定 +1，且对所有伤害具有抗性；目标每受到伤害，施法者受到同样的伤害（60 尺内）。施法者生命值降至 0 或双方相距超过 60 尺时法术终止、再对其中一方施展新的守护之链时旧的终止，这些需手动结束。",
    "actions": [
     {
      "id": "cast",
@@ -15380,6 +15656,23 @@
      "text": "位于施法者 60 尺内时，AC+1、豁免+1，对所有伤害具有抗性。受到伤害时施法者受同等伤害。"
     }
    },
+   "triggers": [
+    {
+     "id": "share",
+     "label": "守护之链：伤害分担",
+     "on": "damageTaken",
+     "role": "any",
+     "when": "target.hasEffect('守护之链') && target.effect('守护之链').source == self.id && dist(self, target) <= 60",
+     "do": [
+      {
+       "kind": "damage",
+       "dice": "damage.amount",
+       "type": "damage.type",
+       "to": "self"
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -19884,7 +20177,7 @@
   "XPHB:spell:悠兰德王者威仪": {
    "name": "悠兰德王者威仪",
    "automation": "partial",
-   "text": "专注至多 1 分钟。自身散发 10 尺光环。施法时以及光环进入可见生物占据空间、可见生物进入光环或在其中结束其回合时，你可迫使其进行感知豁免，失败受 4d6 点心灵伤害、陷入倒地状态并被推离 10 尺，成功受半数伤害（每名生物每回合限一次）。移动光环与后续进入/结束回合触发需手动处理。",
+   "text": "专注至多 1 分钟。你周围 10 尺光环：施法当下在光环内的可见生物，以及之后可见生物在光环内结束回合时，你可以迫使其进行感知豁免，失败受 4d6 心灵伤害并倒地（你可以推离 10 尺），成功半数（结束回合这一种已自动，每次会问你要不要生效；推离的自动按推 10 尺处理，不想推时撤销）。光环移入生物空间、生物走进光环的时机引擎没有窗口，需手动用掷骰补。每名生物每回合只豁免一次需自己把握。",
    "actions": [
     {
      "id": "cast",
@@ -19968,7 +20261,49 @@
       "magical",
       "spell"
      ],
-     "text": "自身散发 10 尺光环。当光环进入可见生物占据空间，或可见生物进入光环或在其中结束回合时，可迫使其进行感知豁免，失败受 4d6 心灵伤害、倒地并被推离 10 尺，成功受半数伤害（每名生物一回合限一次）。"
+     "text": "自身散发 10 尺光环。当光环进入可见生物占据空间，或可见生物进入光环或在其中结束回合时，可迫使其进行感知豁免，失败受 4d6 心灵伤害、倒地并被推离 10 尺，成功受半数伤害（每名生物一回合限一次）。",
+     "triggers": [
+      {
+       "id": "majesty-turn-end",
+       "label": "悠兰德王者威仪：在光环内结束回合",
+       "on": "turnEnded",
+       "role": "any",
+       "optional": true,
+       "when": "target.id != self.id && within(self, target, 10) && canSee(self, target)",
+       "do": [
+        {
+         "kind": "save",
+         "ability": "wis",
+         "dc": "self.spell.dc",
+         "onFail": [
+          {
+           "kind": "damage",
+           "id": "ym",
+           "dice": "4d6",
+           "type": "心灵"
+          },
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "template": "XPHB:condition:倒地"
+          },
+          {
+           "kind": "move",
+           "mode": "push",
+           "ft": 10
+          }
+         ],
+         "onSuccess": [
+          {
+           "kind": "damage",
+           "ref": "ym",
+           "scale": 0.5
+          }
+         ]
+        }
+       ]
+      }
+     ]
     }
    },
    "tags": [
@@ -20305,7 +20640,7 @@
   "XPHB:spell:元素武器": {
    "name": "元素武器",
    "automation": "partial",
-   "text": "触碰一把非魔法武器，使其变为魔法武器并赋予所选元素类型（强酸、寒冷、火焰、闪电、雷鸣）。持续时间内武器攻击检定获得加值（3-4环+1，5-6环+2，7环+3），命中时造成额外伤害（3-4环1d4，5-6环2d4，7环3d4）。非魔法武器限制与指定单把武器需手动判定。",
+   "text": "触碰一把非魔法武器，使其成为魔法武器并选择强酸、寒冷、火焰、闪电、雷鸣之一。持续时间内，用它攻击的攻击检定加值（3-4环+1，5-6环+2，7环以上+3），命中时额外造成1d4 / 2d4 / 3d4所选类型伤害。附魔自己的武器时直接选定是哪把，只对这把生效；附魔别人手里的武器时，加值挂在对方身上、每次攻击问一句是不是这把武器。「非魔法武器」前提请自己确认。",
    "actions": [
     {
      "id": "cast",
@@ -20333,34 +20668,310 @@
      "root": [
       {
        "kind": "choose",
-       "prompt": "元素武器：选择伤害类型",
-       "var": "elem",
+       "prompt": "元素武器：附魔谁的武器？",
        "options": [
         {
-         "label": "强酸"
+         "label": "我自己的武器：强酸",
+         "do": [
+          {
+           "kind": "choose",
+           "prompt": "附魔哪把武器？",
+           "var": "w",
+           "pool": {
+            "from": "attacks"
+           }
+          },
+          {
+           "kind": "if",
+           "when": "slot.level >= 7",
+           "then": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：强酸3",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ],
+           "else": [
+            {
+             "kind": "if",
+             "when": "slot.level >= 5",
+             "then": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "template": "元素武器：强酸2",
+               "state": {
+                "weapon": "vars.w"
+               }
+              }
+             ],
+             "else": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "template": "元素武器：强酸1",
+               "state": {
+                "weapon": "vars.w"
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
         },
         {
-         "label": "寒冷"
+         "label": "我自己的武器：寒冷",
+         "do": [
+          {
+           "kind": "choose",
+           "prompt": "附魔哪把武器？",
+           "var": "w",
+           "pool": {
+            "from": "attacks"
+           }
+          },
+          {
+           "kind": "if",
+           "when": "slot.level >= 7",
+           "then": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：寒冷3",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ],
+           "else": [
+            {
+             "kind": "if",
+             "when": "slot.level >= 5",
+             "then": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "template": "元素武器：寒冷2",
+               "state": {
+                "weapon": "vars.w"
+               }
+              }
+             ],
+             "else": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "template": "元素武器：寒冷1",
+               "state": {
+                "weapon": "vars.w"
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
         },
         {
-         "label": "火焰"
+         "label": "我自己的武器：火焰",
+         "do": [
+          {
+           "kind": "choose",
+           "prompt": "附魔哪把武器？",
+           "var": "w",
+           "pool": {
+            "from": "attacks"
+           }
+          },
+          {
+           "kind": "if",
+           "when": "slot.level >= 7",
+           "then": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：火焰3",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ],
+           "else": [
+            {
+             "kind": "if",
+             "when": "slot.level >= 5",
+             "then": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "template": "元素武器：火焰2",
+               "state": {
+                "weapon": "vars.w"
+               }
+              }
+             ],
+             "else": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "template": "元素武器：火焰1",
+               "state": {
+                "weapon": "vars.w"
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
         },
         {
-         "label": "闪电"
+         "label": "我自己的武器：闪电",
+         "do": [
+          {
+           "kind": "choose",
+           "prompt": "附魔哪把武器？",
+           "var": "w",
+           "pool": {
+            "from": "attacks"
+           }
+          },
+          {
+           "kind": "if",
+           "when": "slot.level >= 7",
+           "then": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：闪电3",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ],
+           "else": [
+            {
+             "kind": "if",
+             "when": "slot.level >= 5",
+             "then": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "template": "元素武器：闪电2",
+               "state": {
+                "weapon": "vars.w"
+               }
+              }
+             ],
+             "else": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "template": "元素武器：闪电1",
+               "state": {
+                "weapon": "vars.w"
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
         },
         {
-         "label": "雷鸣"
+         "label": "我自己的武器：雷鸣",
+         "do": [
+          {
+           "kind": "choose",
+           "prompt": "附魔哪把武器？",
+           "var": "w",
+           "pool": {
+            "from": "attacks"
+           }
+          },
+          {
+           "kind": "if",
+           "when": "slot.level >= 7",
+           "then": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：雷鸣3",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ],
+           "else": [
+            {
+             "kind": "if",
+             "when": "slot.level >= 5",
+             "then": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "template": "元素武器：雷鸣2",
+               "state": {
+                "weapon": "vars.w"
+               }
+              }
+             ],
+             "else": [
+              {
+               "kind": "applyEffect",
+               "to": "self",
+               "template": "元素武器：雷鸣1",
+               "state": {
+                "weapon": "vars.w"
+               }
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "label": "触碰的那个生物的武器",
+         "do": [
+          {
+           "kind": "choose",
+           "prompt": "元素武器：选择伤害类型",
+           "var": "elem",
+           "options": [
+            {
+             "label": "强酸"
+            },
+            {
+             "label": "寒冷"
+            },
+            {
+             "label": "火焰"
+            },
+            {
+             "label": "闪电"
+            },
+            {
+             "label": "雷鸣"
+            }
+           ]
+          },
+          {
+           "kind": "applyEffect",
+           "template": "元素武器",
+           "to": "target",
+           "state": {
+            "type": "vars.elem",
+            "slot": "slot.level"
+           }
+          }
+         ]
         }
        ]
-      },
-      {
-       "kind": "applyEffect",
-       "template": "元素武器",
-       "to": "target",
-       "state": {
-        "type": "vars.elem",
-        "slot": "slot.level"
-       }
       }
      ]
     }
@@ -20403,6 +21014,306 @@
        ]
       }
      ]
+    },
+    "元素武器：强酸1": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "1",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "1d4",
+         "type": "强酸"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+1，命中时额外造成1d4强酸伤害。"
+    },
+    "元素武器：强酸2": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "2",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "2d4",
+         "type": "强酸"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+2，命中时额外造成2d4强酸伤害。"
+    },
+    "元素武器：强酸3": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "3",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "3d4",
+         "type": "强酸"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+3，命中时额外造成3d4强酸伤害。"
+    },
+    "元素武器：寒冷1": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "1",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "1d4",
+         "type": "寒冷"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+1，命中时额外造成1d4寒冷伤害。"
+    },
+    "元素武器：寒冷2": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "2",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "2d4",
+         "type": "寒冷"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+2，命中时额外造成2d4寒冷伤害。"
+    },
+    "元素武器：寒冷3": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "3",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "3d4",
+         "type": "寒冷"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+3，命中时额外造成3d4寒冷伤害。"
+    },
+    "元素武器：火焰1": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "1",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "1d4",
+         "type": "火焰"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+1，命中时额外造成1d4火焰伤害。"
+    },
+    "元素武器：火焰2": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "2",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "2d4",
+         "type": "火焰"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+2，命中时额外造成2d4火焰伤害。"
+    },
+    "元素武器：火焰3": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "3",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "3d4",
+         "type": "火焰"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+3，命中时额外造成3d4火焰伤害。"
+    },
+    "元素武器：闪电1": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "1",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "1d4",
+         "type": "闪电"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+1，命中时额外造成1d4闪电伤害。"
+    },
+    "元素武器：闪电2": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "2",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "2d4",
+         "type": "闪电"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+2，命中时额外造成2d4闪电伤害。"
+    },
+    "元素武器：闪电3": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "3",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "3d4",
+         "type": "闪电"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+3，命中时额外造成3d4闪电伤害。"
+    },
+    "元素武器：雷鸣1": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "1",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "1d4",
+         "type": "雷鸣"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+1，命中时额外造成1d4雷鸣伤害。"
+    },
+    "元素武器：雷鸣2": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "2",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "2d4",
+         "type": "雷鸣"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+2，命中时额外造成2d4雷鸣伤害。"
+    },
+    "元素武器：雷鸣3": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "weaponMods": [
+      {
+       "weapon": "effect.state.weapon",
+       "attackBonus": "3",
+       "magic": true,
+       "extra": [
+        {
+         "dice": "3d4",
+         "type": "雷鸣"
+        }
+       ]
+      }
+     ],
+     "text": "被你附魔的武器成为魔法武器，攻击检定+3，命中时额外造成3d4雷鸣伤害。"
     }
    },
    "tags": [
@@ -20503,7 +21414,7 @@
           "kind": "save"
          },
          "who": "bearer",
-         "when": "action.kind == 'spell' || ask('这次豁免是为了对抗法术或其他魔法效应吗？')",
+         "when": "roll.spell || ask('这次豁免是为了对抗其他魔法效应吗？')",
          "op": "adv",
          "label": "原力法阵：对抗法术与魔法效应的豁免优势"
         }
@@ -20515,7 +21426,7 @@
          "on": "damageIncoming",
          "role": "target",
          "window": "before",
-         "when": "(action.kind == 'spell' || ask('这是法术或其他魔法效应造成的伤害吗？')) && damage.save != '' && damage.saved",
+         "when": "(damage.spell || ask('这是其他魔法效应造成的伤害吗？')) && damage.save != '' && damage.saved",
          "modify": [
           {
            "op": "cancel"
@@ -21115,7 +22026,7 @@
   "XPHB:spell:召雷术": {
    "name": "召雷术",
    "automation": "partial",
-   "text": "召唤半径 60 尺风暴云，持续至多 10 分钟（专注）。施法时及后续可用动作降下闪电，指定点 5 尺内生物进行敏捷豁免，失败受 3d10（升环每比三环高一环+1d10）闪电伤害，成功受半数伤害；室外暴风雨天气伤害+1d10、风暴云覆盖范围及后续动作升环伤害需手动调整判定。",
+   "text": "召唤半径 60 尺风暴云，持续至多 10 分钟（专注）。施法时及之后每回合可用魔法动作降下闪电：指定点 5 尺内生物进行敏捷豁免，失败受 (环阶)d10 闪电伤害（3 环 3d10，每高一环 +1d10，后续降雷沿用施法时的环阶），成功半数。身处暴风雨室外时伤害 +1d10，需手动加；云层范围需自己把握。",
    "actions": [
     {
      "id": "cast",
@@ -21147,7 +22058,10 @@
       {
        "kind": "applyEffect",
        "template": "召雷术",
-       "to": "self"
+       "to": "self",
+       "state": {
+        "lvl": "slot.level"
+       }
       },
       {
        "kind": "forEach",
@@ -21185,7 +22099,7 @@
       "spell",
       "magical"
      ],
-     "requires": "self.concentrating",
+     "requires": "self.hasEffect('召雷术')",
      "targeting": {
       "type": "area",
       "range": 120,
@@ -21206,9 +22120,9 @@
          "onFail": [
           {
            "kind": "damage",
-           "id": "lightningSub",
-           "dice": "3d10",
-           "type": "闪电"
+           "dice": "(self.effect('召雷术').state.lvl)d10",
+           "type": "闪电",
+           "id": "lightningSub"
           }
          ],
          "onSuccess": [
@@ -21230,7 +22144,7 @@
       "magical",
       "spell"
      ],
-     "text": "风暴云在头顶聚集。持续时间内可以动作降下闪电，5 尺内生物敏捷豁免对抗法术 DC，失败受闪电伤害，成功半数。"
+     "text": "风暴云在头顶聚集。持续时间内可以魔法动作降下闪电，5 尺内生物敏捷豁免对抗法术 DC，失败受闪电伤害，成功半数。"
     }
    },
    "tags": [
@@ -22117,7 +23031,7 @@
   "XPHB:spell:咒唤圣光": {
    "name": "咒唤圣光",
    "automation": "partial",
-   "text": "专注至多 10 分钟。在 90 尺内召唤半径 10 尺、高 40 尺的光之立柱。对区域内可见生物，分别选择【治愈之光】恢复等于 4d12 + 施法属性调整值生命值（每高一环 +1d12），或【灼热之光】敏捷豁免，失败受 6d12 光耀伤害（半数，每高一环 +1d12）。柱状区域移动及生物进出与回合结束照耀由玩家手动处理。",
+   "text": "专注至多10分钟。在90尺内咒唤半径10尺、高40尺的光之立柱（明亮光照，光照引擎不管）。对柱内你可见的生物，每当柱子挪到它身上、它进入柱子、或在柱内结束回合时，你可以选择令它沐浴一种光芒：治愈之光恢复 (环阶-3)d12 + 施法属性调整值 生命值；灼热之光令其DC敏捷豁免，失败受 (环阶-1)d12 光耀伤害，成功半数。一名生物一回合只受一次。你在自己的回合移动时可以用「咒唤圣光：移动光柱」把光柱挪动至多30尺（距离上限请自己遵守）。是否看得见、柱高引擎不管。",
    "actions": [
     {
      "id": "cast",
@@ -22147,44 +23061,86 @@
      },
      "root": [
       {
-       "kind": "choose",
-       "prompt": "咒唤圣光：选择光芒效果",
-       "options": [
+       "kind": "zone",
+       "name": "咒唤圣光",
+       "on": [
+        "create",
+        "enter",
+        "turnEnd"
+       ],
+       "affects": "all",
+       "oncePerTurn": true,
+       "do": [
         {
-         "label": "治愈之光",
-         "do": [
+         "kind": "choose",
+         "prompt": "咒唤圣光：让这个生物沐浴哪种光芒？",
+         "options": [
           {
-           "kind": "heal",
-           "amount": "(-3 + slot.level)d12 + self.spell.mod"
-          }
-         ]
-        },
-        {
-         "label": "灼热之光",
-         "do": [
-          {
-           "kind": "save",
-           "ability": "dex",
-           "dc": "self.spell.dc",
-           "onFail": [
+           "label": "治愈之光",
+           "do": [
             {
-             "kind": "damage",
-             "id": "sear",
-             "dice": "(-1 + slot.level)d12",
-             "type": "光耀"
-            }
-           ],
-           "onSuccess": [
-            {
-             "kind": "damage",
-             "ref": "sear",
-             "scale": 0.5
+             "kind": "heal",
+             "amount": "(-3 + slot.level)d12 + self.spell.mod",
+             "to": "target"
             }
            ]
+          },
+          {
+           "label": "灼热之光",
+           "do": [
+            {
+             "kind": "save",
+             "ability": "dex",
+             "dc": "self.spell.dc",
+             "onFail": [
+              {
+               "kind": "damage",
+               "id": "sear",
+               "dice": "(-1 + slot.level)d12",
+               "type": "光耀"
+              }
+             ],
+             "onSuccess": [
+              {
+               "kind": "damage",
+               "ref": "sear",
+               "scale": 0.5
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "label": "不照耀",
+           "do": []
           }
          ]
         }
        ]
+      }
+     ]
+    },
+    {
+     "id": "move",
+     "name": "咒唤圣光：移动光柱",
+     "activation": "free",
+     "requires": "turn.isMine",
+     "tags": [
+      "spell",
+      "magical"
+     ],
+     "text": "在你的回合移动时，把光柱挪动至多30尺（距离上限引擎不查）。",
+     "targeting": {
+      "type": "area",
+      "range": 120,
+      "area": {
+       "shape": "cylinder",
+       "radius": 10
+      }
+     },
+     "root": [
+      {
+       "kind": "moveZone"
       }
      ]
     }

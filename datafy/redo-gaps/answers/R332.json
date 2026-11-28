@@ -1,0 +1,25 @@
+{
+  "name": "恐怖化身",
+  "automation": "full",
+  "text": "【割喉】完成短休时恢复一次已消耗的嗜血特性使用次数。【杀戮意图】掷偷袭伤害时，偷袭骰投出的 1 和 2 都视为 3（只管偷袭那一项的骰子）。",
+  "triggers": [
+    {
+      "id": "cutthroat",
+      "label": "割喉：短休恢复嗜血使用次数",
+      "on": "restCompleted",
+      "role": "actor",
+      "window": "after",
+      "when": "event.kind == 'short'",
+      "do": [{ "kind": "restore", "resource": "嗜血", "to": "self" }]
+    }
+  ],
+  "rollMods": [
+    {
+      "on": { "kind": "damage", "part": "偷袭" },
+      "who": "bearer",
+      "op": "minDie",
+      "value": 3,
+      "label": "杀戮意图：偷袭伤害骰1和2视为3"
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+ "name": "缠绕弹",
+ "automation": "partial",
+ "text": "远程武器攻击命中生物时，消耗一次奥术射击使用次数：目标额外受一枚奥术射击骰的挥砍伤害，并做力量豁免，失败则束缚 1 分钟。被束缚者（或触及范围内的盟友）可以用动作做力量（运动）检定对抗你的奥术射击 DC 来挣脱：被束缚者自己用「缠绕弹：挣脱荆棘」；别人帮忙、以及你再次使用本选项时旧目标解除，请手动处理。",
+ "triggers": [
+  {
+   "id": "grasping",
+   "label": "缠绕弹",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "limit": "oncePerTurn",
+   "when": "attack.ranged && attack.weapon",
+   "cost": [
+    {
+     "resource": "arcaneShot"
+    }
+   ],
+   "do": [
+    {
+     "kind": "addDamage",
+     "dice": "cond(self.levelOf('战士') >= 18, 1d12, cond(self.levelOf('战士') >= 15, 1d10, cond(self.levelOf('战士') >= 10, 1d8, 1d6)))",
+     "type": "挥砍"
+    },
+    {
+     "kind": "save",
+     "ability": "str",
+     "dc": "8 + self.pb + self.mod.int",
+     "onFail": [
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "template": "荆棘缠绕",
+       "state": {
+        "dc": "8 + self.pb + self.mod.int"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "荆棘缠绕": {
+   "text": "陷入束缚状态，持续 1 分钟或直到射手再次使用缠绕弹。目标或触及范围内的生物可花费动作进行力量（运动）检定对抗射手的奥术射击 DC，成功则解除束缚。",
+   "duration": {
+    "minutes": 1
+   },
+   "implies": [
+    "XPHB:condition:束缚"
+   ],
+   "grants": [
+    "escape"
+   ]
+  }
+ },
+ "actions": [
+  {
+   "id": "escape",
+   "name": "缠绕弹：挣脱荆棘",
+   "activation": "action",
+   "requires": "self.hasEffect('荆棘缠绕')",
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "check",
+     "ability": "str",
+     "skill": "运动",
+     "dc": "self.effect('荆棘缠绕').state.dc",
+     "onSuccess": [
+      {
+       "kind": "removeEffect",
+       "from": "self",
+       "match": {
+        "name": "荆棘缠绕"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

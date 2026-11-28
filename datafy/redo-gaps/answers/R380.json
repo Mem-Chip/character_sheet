@@ -1,0 +1,54 @@
+{
+ "name": "百眼法袍",
+ "automation": "partial",
+ "text": "着装期间：依赖视觉的感知（察觉）检定具有优势（是否依赖视觉会问你）；120尺黑暗视觉与真实视觉（人物卡处理）。缺点：有人对法袍施展光亮术，或在其5尺内施展昼明术，你陷入目盲1分钟，每个自己回合结束可进行体质豁免（光亮术DC 11，昼明术DC 15），成功则结束。法术是否以法袍为目标 / 是否在法袍5尺内会问你确认。",
+ "rollMods": [
+  {
+   "on": { "kind": "check", "ability": "wis", "skill": "察觉" },
+   "who": "bearer",
+   "when": "ask('这次感知（察觉）检定依赖视觉吗？')",
+   "op": "adv",
+   "label": "百眼法袍：依赖视觉的察觉检定优势"
+  }
+ ],
+ "triggers": [
+  {
+   "id": "light-blind",
+   "label": "百眼法袍：光亮术致盲",
+   "on": "spellCast",
+   "role": "any",
+   "when": "event.key == 'XPHB:spell:光亮术' && ask('这道光亮术是以你的百眼法袍为目标吗？')",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "inline": {
+      "name": "百眼法袍：光亮术致盲",
+      "implies": ["XPHB:condition:目盲"],
+      "duration": { "minutes": 1, "saveEnds": { "ability": "con", "dc": 11, "at": "turnEnd" } },
+      "text": "对法袍施展光亮术：目盲1分钟，每个自己回合结束可进行DC 11体质豁免，成功结束。"
+     }
+    }
+   ]
+  },
+  {
+   "id": "daylight-blind",
+   "label": "百眼法袍：昼明术致盲",
+   "on": "spellCast",
+   "role": "any",
+   "when": "event.key == 'XPHB:spell:昼明术' && ask('这道昼明术是在你的百眼法袍5尺内施展的吗？')",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "inline": {
+      "name": "百眼法袍：昼明术致盲",
+      "implies": ["XPHB:condition:目盲"],
+      "duration": { "minutes": 1, "saveEnds": { "ability": "con", "dc": 15, "at": "turnEnd" } },
+      "text": "在法袍5尺内施展昼明术：目盲1分钟，每个自己回合结束可进行DC 15体质豁免，成功结束。"
+     }
+    }
+   ]
+  }
+ ]
+}

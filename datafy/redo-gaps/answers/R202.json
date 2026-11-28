@@ -1,0 +1,43 @@
+{
+ "name": "灵动攻击",
+ "automation": "partial",
+ "text": "以攻击检定命中时花一枚卓越骰：加到伤害里，并指定一个自愿盟友，它用反应移动至多速度一半（不引发借机攻击）。已自动：加伤害，并让所选盟友免费走速度一半。要人处理：对方能否看见 / 听到你、扣掉对方的反应；不引借机攻击对所有敌人生效（原文只管被攻击的目标）。",
+ "triggers": [
+  {
+   "id": "maneuver",
+   "label": "灵动攻击",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "cost": [
+    {
+     "resource": "卓越骰"
+    }
+   ],
+   "do": [
+    {
+     "kind": "addDamage",
+     "dice": "cond(self.levelOf('战士') >= 18, 1d12, cond(self.levelOf('战士') >= 10, 1d10, 1d8))",
+     "type": "attack.damageType"
+    },
+    {
+     "kind": "chooseTargets",
+     "prompt": "灵动攻击：谁用反应移动（速度一半）？",
+     "from": "allies",
+     "count": "1",
+     "min": "1",
+     "do": [
+      {
+       "kind": "move",
+       "mode": "walk",
+       "ft": "floor(target.speed / 2)",
+       "to": "target",
+       "provoke": false
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

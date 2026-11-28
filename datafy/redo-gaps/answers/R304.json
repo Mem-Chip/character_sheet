@@ -1,0 +1,67 @@
+{
+ "name": "迅捷灵光",
+ "automation": "full",
+ "text": "自身速度 +10 尺在静态层。守护灵光内的盟友在自己回合开始时、或回合内第一次走进灵光时，速度 +10 尺直到其下个回合结束（灵光半径随等级 10 / 30 尺）。",
+ "auras": [
+  {
+   "id": "alacrity",
+   "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
+   "affects": "allies",
+   "includeSelf": false,
+   "requires": "!self.has('失能')",
+   "stackKey": "迅捷灵光",
+   "grant": {
+    "triggers": [
+     {
+      "id": "alacrity-start",
+      "label": "迅捷灵光：速度",
+      "on": "turnStarted",
+      "role": "actor",
+      "when": "dist(source, self) <= cond(source.levelOf('圣武士') >= 18, 30, 10)",
+      "do": [
+       {
+        "kind": "applyEffect",
+        "to": "self",
+        "template": "迅捷灵光"
+       }
+      ]
+     },
+     {
+      "id": "alacrity-enter",
+      "label": "迅捷灵光：回合内进入灵光",
+      "on": "moved",
+      "role": "actor",
+      "window": "after",
+      "when": "turn.isMine && !self.hasEffect('迅捷灵光') && dist(source, self) <= cond(source.levelOf('圣武士') >= 18, 30, 10)",
+      "do": [
+       {
+        "kind": "applyEffect",
+        "to": "self",
+        "template": "迅捷灵光"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "effects": {
+  "迅捷灵光": {
+   "stackKey": "迅捷灵光",
+   "statics": [
+    {
+     "kind": "speed",
+     "bonus": 10
+    }
+   ],
+   "duration": {
+    "until": {
+     "at": "turnEnd",
+     "of": "bearer",
+     "nth": 1
+    }
+   },
+   "text": "速度增加 10 尺，直到其下个回合结束。"
+  }
+ }
+}

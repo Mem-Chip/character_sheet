@@ -1,0 +1,58 @@
+{
+ "name": "创造奴仆",
+ "automation": "partial",
+ "text": "（旧日支配者宗主）施展异怪召唤术时可以选择无需专注（施法前会问你；选了就不开专注）。以此法施展时：召唤来的异怪获得等于魔契师等级 + 魅力调整值的临时生命值（自动）；异怪每个回合中第一次命中受你的脆弱诅咒影响的生物时，额外造成 1d6 心灵伤害（等于脆弱诅咒的附加伤害，自动，命中时会问你）。要人处理：以此法施展时持续时间变为 1 分钟，引擎只能免专注、不能缩短持续时间，请自己在 1 分钟后让它消散。",
+ "triggers": [
+  {
+   "id": "noconc",
+   "label": "创造奴仆：异怪召唤术无需专注",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "when": "event.key == 'XPHB:spell:异怪召唤术'",
+   "do": [
+    {
+     "kind": "modifyCast",
+     "noConcentration": true
+    },
+    {
+     "kind": "mark",
+     "name": "servant"
+    }
+   ]
+  },
+  {
+   "id": "thp",
+   "label": "创造奴仆：异怪获得临时生命值",
+   "on": "summoned",
+   "role": "actor",
+   "window": "after",
+   "when": "action.marks.servant == true",
+   "do": [
+    {
+     "kind": "tempHp",
+     "to": "target",
+     "amount": "self.levelOf('魔契师') + self.mod.cha"
+    }
+   ]
+  },
+  {
+   "id": "psychic",
+   "label": "创造奴仆：异怪命中脆弱诅咒目标 +1d6 心灵",
+   "on": "attackHit",
+   "role": "any",
+   "window": "before",
+   "optional": true,
+   "limit": "oncePerTurn",
+   "when": "attacker.summoner == self.id && attacker.type == '异怪' && target.hasEffect('脆弱诅咒')",
+   "do": [
+    {
+     "kind": "addDamage",
+     "dice": "1d6",
+     "type": "心灵"
+    }
+   ]
+  }
+ ]
+}

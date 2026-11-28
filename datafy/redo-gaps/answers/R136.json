@@ -1,0 +1,22 @@
+{
+ "name": "法术精通",
+ "automation": "partial",
+ "text": "建卡时选定的一环与二环动作法术始终准备，可以不消耗法术位以最低环施展；升环施展仍须消耗法术位。已自动：以最低环施展 1 环或 2 环法术后，会问「这是不是你选定的精通法术」，确认就退还法术位。每次长休可更换其中一道法术（非战斗，手动）。",
+ "triggers": [
+  {
+   "id": "refund-slot",
+   "label": "法术精通：免消耗施法（退还法术位）",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "action.kind == 'spell' && (action.spell.slot == 1 || action.spell.slot == 2) && action.spell.slot == action.spell.level && ask('这是你选定的精通法术吗？')",
+   "do": [
+    {
+     "kind": "refund",
+     "what": "slot"
+    }
+   ]
+  }
+ ]
+}

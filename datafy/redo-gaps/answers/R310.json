@@ -1,0 +1,319 @@
+{
+ "resources": [
+  {
+   "id": "物品次数:万法无常帽",
+   "name": "万法无常帽",
+   "formula": 1,
+   "recovery": "short"
+  }
+ ],
+ "name": "万法无常帽",
+ "automation": "partial",
+ "text": "持握期间可作为法师法术法器。可以尝试施展一道你未知的法师法术：消耗该环阶的法术位，进行智力（奥秘）检定（DC 10 + 法术环阶）。成功则以正常施法时间施展，短休或长休前不能再用；失败则法术不施展（该词条的使用次数不消耗），在狂乱魔法表上掷1d100决定随机效应。引擎只自动处理：选法师法术（环阶等于所用法术位）、检定、震慑 / 中毒 / 石化与随机法术；蝴蝶、物件、生物、蝙蝠群、传送门、魔法物品要手动处理；法术材料成分不得多于1000GP需自己确认。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "万法无常帽：尝试施展未知法术",
+   "activation": "action",
+   "cost": [
+    {
+     "resource": "物品次数:万法无常帽"
+    },
+    {
+     "slot": {
+      "min": 1
+     }
+    }
+   ],
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "选择要尝试的法师法术（环阶等于你所用的法术位）",
+     "var": "pick",
+     "pool": {
+      "from": "spells",
+      "list": "法师",
+      "minLevel": "slot.level",
+      "maxLevel": "slot.level"
+     }
+    },
+    {
+     "kind": "check",
+     "ability": "int",
+     "skill": "奥秘",
+     "dc": "10 + slot.level",
+     "onSuccess": [
+      {
+       "kind": "castFrom",
+       "fromVar": "pick",
+       "to": "target",
+       "cost": [],
+       "activation": "free"
+      }
+     ],
+     "onFail": [
+      {
+       "kind": "resource",
+       "id": "物品次数:万法无常帽",
+       "delta": 1
+      },
+      {
+       "kind": "table",
+       "dice": "1d100",
+       "label": "万法无常帽：狂乱魔法",
+       "rows": [
+        {
+         "min": 1,
+         "max": 50,
+         "text": "你施展一道随机法术（1d10）",
+         "do": [
+          {
+           "kind": "table",
+           "dice": "1d10",
+           "label": "万法无常帽：随机法术",
+           "rows": [
+            {
+             "min": 1,
+             "text": "施展变巨术",
+             "do": [
+              {
+               "kind": "castFrom",
+               "from": "XPHB:spell:变巨/缩小术#cast",
+               "to": "target",
+               "cost": [],
+               "activation": "free"
+              }
+             ]
+            },
+            {
+             "min": 2,
+             "text": "施展缩小术",
+             "do": [
+              {
+               "kind": "castFrom",
+               "from": "XPHB:spell:变巨/缩小术#cast",
+               "to": "target",
+               "cost": [],
+               "activation": "free"
+              }
+             ]
+            },
+            {
+             "min": 3,
+             "text": "施展妖火",
+             "do": [
+              {
+               "kind": "castFrom",
+               "from": "XPHB:spell:妖火#cast",
+               "to": "target",
+               "cost": [],
+               "activation": "free"
+              }
+             ]
+            },
+            {
+             "min": 4,
+             "text": "施展火球术",
+             "do": [
+              {
+               "kind": "castFrom",
+               "from": "XPHB:spell:火球术#cast",
+               "to": "target",
+               "cost": [],
+               "activation": "free"
+              }
+             ]
+            },
+            {
+             "min": 5,
+             "text": "施展造风术",
+             "do": [
+              {
+               "kind": "castFrom",
+               "from": "XPHB:spell:造风术#cast",
+               "to": "target",
+               "cost": [],
+               "activation": "free"
+              }
+             ]
+            },
+            {
+             "min": 6,
+             "text": "施展隐形术",
+             "do": [
+              {
+               "kind": "castFrom",
+               "from": "XPHB:spell:隐形术#cast",
+               "to": "self",
+               "cost": [],
+               "activation": "free"
+              }
+             ]
+            },
+            {
+             "min": 7,
+             "text": "施展闪电束",
+             "do": [
+              {
+               "kind": "castFrom",
+               "from": "XPHB:spell:闪电束#cast",
+               "to": "target",
+               "cost": [],
+               "activation": "free"
+              }
+             ]
+            },
+            {
+             "min": 8,
+             "text": "施展魅影之力",
+             "do": [
+              {
+               "kind": "castFrom",
+               "from": "XPHB:spell:魅影之力#cast",
+               "to": "target",
+               "cost": [],
+               "activation": "free"
+              }
+             ]
+            },
+            {
+             "min": 9,
+             "text": "施展变形术",
+             "do": [
+              {
+               "kind": "castFrom",
+               "from": "XPHB:spell:变形术#cast",
+               "to": "target",
+               "cost": [],
+               "activation": "free"
+              }
+             ]
+            },
+            {
+             "min": 10,
+             "text": "施展臭云术",
+             "do": [
+              {
+               "kind": "castFrom",
+               "from": "XPHB:spell:臭云术#cast",
+               "to": "target",
+               "cost": [],
+               "activation": "free"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "min": 51,
+         "max": 55,
+         "text": "你相信刚刚发生了惊人的事而陷入震慑，直至你的下个回合结束",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "inline": {
+            "name": "万法无常帽：震慑",
+            "implies": [
+             "XPHB:condition:震慑"
+            ],
+            "duration": {
+             "until": {
+              "at": "turnEnd",
+              "of": "bearer",
+              "nth": 1
+             }
+            }
+           }
+          }
+         ]
+        },
+        {
+         "min": 56,
+         "max": 60,
+         "text": "30尺内一处10尺立方充满无害的蝴蝶，1分钟后消散（手动处理）"
+        },
+        {
+         "min": 61,
+         "max": 65,
+         "text": "你从帽子里拽出一个非魔法物件（1d4：强酸、炽火胶、撬棍、点燃的火把）"
+        },
+        {
+         "min": 66,
+         "max": 70,
+         "text": "你忍受魔法疾病的发作，陷入中毒1小时",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "inline": {
+            "name": "万法无常帽：中毒",
+            "implies": [
+             "XPHB:condition:中毒"
+            ],
+            "duration": {
+             "hours": 1
+            }
+           }
+          }
+         ]
+        },
+        {
+         "min": 71,
+         "max": 75,
+         "text": "你陷入石化，直至你的下个回合结束",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "inline": {
+            "name": "万法无常帽：石化",
+            "implies": [
+             "XPHB:condition:石化"
+            ],
+            "duration": {
+             "until": {
+              "at": "turnEnd",
+              "of": "bearer",
+              "nth": 1
+             }
+            }
+           }
+          }
+         ]
+        },
+        {
+         "min": 76,
+         "max": 80,
+         "text": "你从帽子里拽出一个非魔法物件（1d4：匕首、带爪钩的绳索、铁蒺藜、价值50GP的宝石）"
+        },
+        {
+         "min": 81,
+         "max": 85,
+         "text": "一名不受你控制的生物出现在你身旁1小时（1d4：骆驼、蟒蛇、大象、骡子，手动处理）"
+        },
+        {
+         "min": 86,
+         "max": 90,
+         "text": "一群敌对的蝙蝠群从帽子里飞出，占据你的空间并攻击你（手动处理）"
+        },
+        {
+         "min": 91,
+         "max": 95,
+         "text": "30尺内出现一扇10尺直径的双向传送门，保持到你下个回合结束，DM决定通往何方"
+        },
+        {
+         "min": 96,
+         "max": 100,
+         "text": "你从帽子里拽出一件魔法物品（1d6：1-3普通、4-5非普通、6珍稀），DM选择，未消耗则1小时后消失"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

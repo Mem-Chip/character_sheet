@@ -1,0 +1,85 @@
+{
+  "resources": [
+    {
+      "id": "物品次数:淬毒匕首",
+      "name": "淬毒匕首",
+      "formula": 1,
+      "recovery": "long"
+    }
+  ],
+  "name": "淬毒匕首",
+  "automation": "full",
+  "text": "+1 固定加值已在人物卡处理。以附赠动作为匕首覆毒，持续 1 分钟（次日黎明前只能用一次）。覆毒期间用这把武器命中生物后，毒液消失，被命中的生物做 DC 15 体质豁免，失败受 2d10 毒素伤害并中毒 1 分钟（命中时自动结算）。",
+  "actions": [
+    {
+      "id": "use",
+      "name": "淬毒匕首：覆毒",
+      "activation": "bonus",
+      "cost": [
+        {
+          "resource": "物品次数:淬毒匕首"
+        }
+      ],
+      "targeting": {
+        "type": "self"
+      },
+      "root": [
+        {
+          "kind": "applyEffect",
+          "to": "self",
+          "template": "淬毒匕首：毒液"
+        }
+      ]
+    }
+  ],
+  "triggers": [
+    {
+      "id": "poison",
+      "label": "淬毒匕首：毒素爆发",
+      "on": "attackHit",
+      "role": "actor",
+      "window": "after",
+      "when": "attack.weapon && includes(attack.item, '淬毒匕首') && self.hasEffect('淬毒匕首：毒液')",
+      "do": [
+        {
+          "kind": "removeEffect",
+          "from": "self",
+          "match": {
+            "name": "淬毒匕首：毒液"
+          }
+        },
+        {
+          "kind": "save",
+          "ability": "con",
+          "dc": 15,
+          "onFail": [
+            {
+              "kind": "damage",
+              "dice": "2d10",
+              "type": "毒素"
+            },
+            {
+              "kind": "applyEffect",
+              "to": "target",
+              "template": "XPHB:condition:中毒",
+              "duration": {
+                "minutes": 1
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "effects": {
+    "淬毒匕首：毒液": {
+      "duration": {
+        "minutes": 1
+      },
+      "tags": [
+        "magical"
+      ],
+      "text": "匕首上覆着毒液，持续 1 分钟；用它命中生物后消失。"
+    }
+  }
+}

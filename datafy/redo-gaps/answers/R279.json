@@ -1,0 +1,59 @@
+{
+ "name": "复苏秘法",
+ "automation": "full",
+ "text": "附赠动作，花一个法术位治愈自身：选择要掷的生命骰数量（至少 1 枚，至多「环阶」枚：2 环 2 枚，每高一环多 1 枚，且不能超过剩余的生命骰），掷出的点数合计加施法属性调整值恢复生命值，这些生命骰被消耗。",
+ "actions": [
+  {
+   "id": "cast",
+   "name": "复苏秘法",
+   "activation": "bonus",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 2
+     }
+    }
+   ],
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "if",
+     "when": "self.hitDiceLeft() > 0",
+     "then": [
+      {
+       "kind": "number",
+       "prompt": "复苏秘法：花几枚生命骰（至多等于法术位环阶）",
+       "var": "n",
+       "min": 1,
+       "max": "min(slot.level, self.hitDiceLeft())",
+       "default": "min(slot.level, self.hitDiceLeft())"
+      },
+      {
+       "kind": "hitDie",
+       "n": "vars.n",
+       "to": "self",
+       "var": "hd"
+      },
+      {
+       "kind": "heal",
+       "amount": "vars.hd + self.spell.mod",
+       "to": "self"
+      }
+     ],
+     "else": [
+      {
+       "kind": "note",
+       "text": "复苏秘法：没有剩余的生命骰，法术不起效"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

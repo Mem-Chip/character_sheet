@@ -1,0 +1,680 @@
+{
+ "name": "元素武器",
+ "automation": "partial",
+ "text": "触碰一把非魔法武器，使其成为魔法武器并选择强酸、寒冷、火焰、闪电、雷鸣之一。持续时间内，用它攻击的攻击检定加值（3-4环+1，5-6环+2，7环以上+3），命中时额外造成1d4 / 2d4 / 3d4所选类型伤害。附魔自己的武器时直接选定是哪把，只对这把生效；附魔别人手里的武器时，加值挂在对方身上、每次攻击问一句是不是这把武器。「非魔法武器」前提请自己确认。",
+ "actions": [
+  {
+   "id": "cast",
+   "name": "元素武器",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 3
+     }
+    }
+   ],
+   "concentration": {
+    "hours": 1
+   },
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": "touch"
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "元素武器：附魔谁的武器？",
+     "options": [
+      {
+       "label": "我自己的武器：强酸",
+       "do": [
+        {
+         "kind": "choose",
+         "prompt": "附魔哪把武器？",
+         "var": "w",
+         "pool": {
+          "from": "attacks"
+         }
+        },
+        {
+         "kind": "if",
+         "when": "slot.level >= 7",
+         "then": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "元素武器：强酸3",
+           "state": {
+            "weapon": "vars.w"
+           }
+          }
+         ],
+         "else": [
+          {
+           "kind": "if",
+           "when": "slot.level >= 5",
+           "then": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：强酸2",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ],
+           "else": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：强酸1",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "label": "我自己的武器：寒冷",
+       "do": [
+        {
+         "kind": "choose",
+         "prompt": "附魔哪把武器？",
+         "var": "w",
+         "pool": {
+          "from": "attacks"
+         }
+        },
+        {
+         "kind": "if",
+         "when": "slot.level >= 7",
+         "then": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "元素武器：寒冷3",
+           "state": {
+            "weapon": "vars.w"
+           }
+          }
+         ],
+         "else": [
+          {
+           "kind": "if",
+           "when": "slot.level >= 5",
+           "then": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：寒冷2",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ],
+           "else": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：寒冷1",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "label": "我自己的武器：火焰",
+       "do": [
+        {
+         "kind": "choose",
+         "prompt": "附魔哪把武器？",
+         "var": "w",
+         "pool": {
+          "from": "attacks"
+         }
+        },
+        {
+         "kind": "if",
+         "when": "slot.level >= 7",
+         "then": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "元素武器：火焰3",
+           "state": {
+            "weapon": "vars.w"
+           }
+          }
+         ],
+         "else": [
+          {
+           "kind": "if",
+           "when": "slot.level >= 5",
+           "then": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：火焰2",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ],
+           "else": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：火焰1",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "label": "我自己的武器：闪电",
+       "do": [
+        {
+         "kind": "choose",
+         "prompt": "附魔哪把武器？",
+         "var": "w",
+         "pool": {
+          "from": "attacks"
+         }
+        },
+        {
+         "kind": "if",
+         "when": "slot.level >= 7",
+         "then": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "元素武器：闪电3",
+           "state": {
+            "weapon": "vars.w"
+           }
+          }
+         ],
+         "else": [
+          {
+           "kind": "if",
+           "when": "slot.level >= 5",
+           "then": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：闪电2",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ],
+           "else": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：闪电1",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "label": "我自己的武器：雷鸣",
+       "do": [
+        {
+         "kind": "choose",
+         "prompt": "附魔哪把武器？",
+         "var": "w",
+         "pool": {
+          "from": "attacks"
+         }
+        },
+        {
+         "kind": "if",
+         "when": "slot.level >= 7",
+         "then": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "元素武器：雷鸣3",
+           "state": {
+            "weapon": "vars.w"
+           }
+          }
+         ],
+         "else": [
+          {
+           "kind": "if",
+           "when": "slot.level >= 5",
+           "then": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：雷鸣2",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ],
+           "else": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "元素武器：雷鸣1",
+             "state": {
+              "weapon": "vars.w"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "label": "触碰的那个生物的武器",
+       "do": [
+        {
+         "kind": "choose",
+         "prompt": "元素武器：选择伤害类型",
+         "var": "elem",
+         "options": [
+          {
+           "label": "强酸"
+          },
+          {
+           "label": "寒冷"
+          },
+          {
+           "label": "火焰"
+          },
+          {
+           "label": "闪电"
+          },
+          {
+           "label": "雷鸣"
+          }
+         ]
+        },
+        {
+         "kind": "applyEffect",
+         "template": "元素武器",
+         "to": "target",
+         "state": {
+          "type": "vars.elem",
+          "slot": "slot.level"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "元素武器": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "rollMods": [
+    {
+     "on": {
+      "kind": "attack",
+      "attack": {
+       "weapon": true
+      }
+     },
+     "who": "bearer",
+     "when": "ask('这次攻击使用的是受元素武器加持的武器吗？')",
+     "op": "add",
+     "value": "cond(effect.state.slot >= 7, 3, cond(effect.state.slot >= 5, 2, 1))",
+     "label": "元素武器：攻击加值"
+    }
+   ],
+   "triggers": [
+    {
+     "id": "elementalDamage",
+     "label": "元素武器：额外伤害",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "before",
+     "when": "attack.weapon && ask('这次伤害来自受元素武器加持的武器吗？')",
+     "do": [
+      {
+       "kind": "addDamage",
+       "dice": "cond(effect.state.slot >= 7, 3d4, cond(effect.state.slot >= 5, 2d4, 1d4))",
+       "type": "effect.state.type"
+      }
+     ]
+    }
+   ]
+  },
+  "元素武器：强酸1": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "1",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "1d4",
+       "type": "强酸"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+1，命中时额外造成1d4强酸伤害。"
+  },
+  "元素武器：强酸2": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "2",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "2d4",
+       "type": "强酸"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+2，命中时额外造成2d4强酸伤害。"
+  },
+  "元素武器：强酸3": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "3",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "3d4",
+       "type": "强酸"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+3，命中时额外造成3d4强酸伤害。"
+  },
+  "元素武器：寒冷1": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "1",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "1d4",
+       "type": "寒冷"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+1，命中时额外造成1d4寒冷伤害。"
+  },
+  "元素武器：寒冷2": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "2",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "2d4",
+       "type": "寒冷"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+2，命中时额外造成2d4寒冷伤害。"
+  },
+  "元素武器：寒冷3": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "3",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "3d4",
+       "type": "寒冷"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+3，命中时额外造成3d4寒冷伤害。"
+  },
+  "元素武器：火焰1": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "1",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "1d4",
+       "type": "火焰"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+1，命中时额外造成1d4火焰伤害。"
+  },
+  "元素武器：火焰2": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "2",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "2d4",
+       "type": "火焰"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+2，命中时额外造成2d4火焰伤害。"
+  },
+  "元素武器：火焰3": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "3",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "3d4",
+       "type": "火焰"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+3，命中时额外造成3d4火焰伤害。"
+  },
+  "元素武器：闪电1": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "1",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "1d4",
+       "type": "闪电"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+1，命中时额外造成1d4闪电伤害。"
+  },
+  "元素武器：闪电2": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "2",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "2d4",
+       "type": "闪电"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+2，命中时额外造成2d4闪电伤害。"
+  },
+  "元素武器：闪电3": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "3",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "3d4",
+       "type": "闪电"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+3，命中时额外造成3d4闪电伤害。"
+  },
+  "元素武器：雷鸣1": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "1",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "1d4",
+       "type": "雷鸣"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+1，命中时额外造成1d4雷鸣伤害。"
+  },
+  "元素武器：雷鸣2": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "2",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "2d4",
+       "type": "雷鸣"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+2，命中时额外造成2d4雷鸣伤害。"
+  },
+  "元素武器：雷鸣3": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "weaponMods": [
+    {
+     "weapon": "effect.state.weapon",
+     "attackBonus": "3",
+     "magic": true,
+     "extra": [
+      {
+       "dice": "3d4",
+       "type": "雷鸣"
+      }
+     ]
+    }
+   ],
+   "text": "被你附魔的武器成为魔法武器，攻击检定+3，命中时额外造成3d4雷鸣伤害。"
+  }
+ }
+}

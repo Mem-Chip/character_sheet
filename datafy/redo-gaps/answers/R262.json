@@ -1,0 +1,112 @@
+{
+ "name": "安定心神",
+ "automation": "partial",
+ "text": "专注至多 1 分钟。60 尺内一点为中心 20 尺半径球状区域内的类人生物须进行魅力豁免（可自愿失败），失败则由你为每个生物选一种效应。镇定：免疫魅惑和恐慌，已有的这两种状态在持续时间内被压制（结束后恢复），已自动。冷漠：对你选择的敌对生物态度变为冷漠，受到伤害或看到盟友受伤时结束；态度和「看到盟友受伤」引擎不管，需手动处理。",
+ "actions": [
+  {
+   "id": "cast",
+   "name": "安定心神",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 2
+     }
+    }
+   ],
+   "concentration": {
+    "minutes": 1
+   },
+   "targeting": {
+    "type": "area",
+    "range": 60,
+    "area": {
+     "shape": "sphere",
+     "radius": 20
+    },
+    "filter": "target.type == '类人生物'"
+   },
+   "root": [
+    {
+     "kind": "forEach",
+     "in": "area",
+     "do": [
+      {
+       "kind": "save",
+       "ability": "cha",
+       "dc": "self.spell.dc",
+       "onFail": [
+        {
+         "kind": "choose",
+         "prompt": "安定心神：选择效应",
+         "options": [
+          {
+           "label": "镇定（免疫魅惑与恐慌）",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "template": "镇定",
+             "to": "target"
+            }
+           ]
+          },
+          {
+           "label": "冷漠（对敌对生物变为冷漠态度）",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "template": "冷漠",
+             "to": "target"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "镇定": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "statics": [
+    {
+     "kind": "conditionImmune",
+     "values": [
+      "魅惑",
+      "恐慌"
+     ]
+    }
+   ],
+   "text": "免疫魅惑和恐慌状态；若已陷入这些状态，则在持续时间内被压制。",
+   "suppresses": [
+    "魅惑",
+    "恐慌"
+   ]
+  },
+  "冷漠": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "duration": {
+    "endsOn": [
+     {
+      "event": "damageTaken"
+     }
+    ]
+   },
+   "text": "对你选择的敌对生物，态度变为冷漠；受到伤害或看到盟友受到伤害时结束（态度与「看到盟友受伤」引擎不管，需手动结束）。"
+  }
+ }
+}

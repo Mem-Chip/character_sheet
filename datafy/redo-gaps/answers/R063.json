@@ -1,0 +1,134 @@
+{
+ "name": "咒火专家",
+ "automation": "partial",
+ "text": "【咒火燎原】每回合一次，施展的法术造成光耀伤害时，可以消耗并投掷至多两枚生命值骰，把骰值总和加进这道法术的其中一次伤害掷骰：施展法术时问你要不要用、花几颗（只有会造成光耀伤害的法术才值得用），骰值加在这次施法造成伤害的第一笔掷骰上。【焦灼咒火】你造成光耀伤害的伤害掷骰无视光耀抗性：武器攻击命中、施展法术时自动生效；别的来源（光环、区域等）的光耀伤害请手动处理。",
+ "triggers": [
+  {
+   "id": "spellfire-burn",
+   "label": "咒火专家：咒火燎原",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "limit": "oncePerTurn",
+   "when": "action.kind == 'spell' && self.hitDiceLeft() > 0",
+   "do": [
+    {
+     "kind": "number",
+     "prompt": "咒火燎原：花几颗未消耗的生命值骰？（至多 2 颗，总值加进这道法术的一次光耀伤害掷骰）",
+     "var": "n",
+     "min": 0,
+     "max": "min(2, self.hitDiceLeft())",
+     "default": 1
+    },
+    {
+     "kind": "if",
+     "when": "vars.n > 0",
+     "then": [
+      {
+       "kind": "hitDie",
+       "n": "vars.n",
+       "to": "self",
+       "var": "hd"
+      },
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "name": "咒火燎原",
+       "state": {
+        "hd": "vars.hd"
+       },
+       "inline": {
+        "text": "这次法术造成光耀伤害时加上花掉的生命值骰总值。",
+        "duration": {
+         "rounds": 1,
+         "endsOn": [
+          {
+           "event": "actionDone"
+          }
+         ]
+        },
+        "rollMods": [
+         {
+          "on": {
+           "kind": "damage",
+           "spell": true
+          },
+          "who": "bearer",
+          "when": "action.kind == 'spell' && action.damage.type == '光耀' && action.marks.spellfireBurn != true",
+          "op": "add",
+          "value": "effect.state.hd",
+          "label": "咒火专家：咒火燎原加生命值骰",
+          "mark": "spellfireBurn"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "scorching-weapon",
+   "label": "咒火专家：焦灼咒火（武器）",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "when": "attack.weapon",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "name": "焦灼咒火",
+     "inline": {
+      "text": "这次攻击 / 施法的伤害无视对光耀伤害的抗性。",
+      "duration": {
+       "rounds": 1,
+       "endsOn": [
+        {
+         "event": "actionDone"
+        }
+       ]
+      },
+      "flags": {
+       "ignores": [
+        "resistance:光耀"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "scorching-spell",
+   "label": "咒火专家：焦灼咒火（法术）",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "before",
+   "when": "action.kind == 'spell'",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "name": "焦灼咒火",
+     "inline": {
+      "text": "这次攻击 / 施法的伤害无视对光耀伤害的抗性。",
+      "duration": {
+       "rounds": 1,
+       "endsOn": [
+        {
+         "event": "actionDone"
+        }
+       ]
+      },
+      "flags": {
+       "ignores": [
+        "resistance:光耀"
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

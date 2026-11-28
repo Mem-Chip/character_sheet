@@ -1,0 +1,25 @@
+{
+ "name": "奉献灵光",
+ "automation": "partial",
+ "text": "守护灵光内的盟友免疫魅惑（半径随圣武士等级：18 级灵光增效起 30 尺，已自动）。你自己的魅惑免疫在静态层。陷入魅惑的盟友进入灵光时该状态暂时无效：引擎的灵光不能压制已有状态，请人工处理。",
+ "auras": [
+  {
+   "id": "devotion",
+   "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
+   "affects": "allies",
+   "includeSelf": false,
+   "requires": "!self.has('失能')",
+   "stackKey": "奉献灵光",
+   "grant": {
+    "statics": [
+     {
+      "kind": "conditionImmune",
+      "values": [
+       "魅惑"
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

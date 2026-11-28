@@ -1,0 +1,35 @@
+{
+  "name": "威仪作锦",
+  "automation": "partial",
+  "text": "以附赠动作无需法术位施展命令术，同时获得无上的美貌，持续 1 分钟（专注，专注结束时提前结束）。持续期间，你每个回合都能再用一个附赠动作无需法术位施展命令术。点「威仪作锦」或「威仪作锦：命令术」会付掉附赠动作，并临时给你一个免法术位的命令术动作（本回合有效），再点它施展。引擎不管：被你魅惑的生物对抗此特性施放的命令术时自动豁免失败，请在命令术的豁免结果里手动改（它是魅惑状态就当失败）。",
+  "actions": [
+    {
+      "id": "use",
+      "name": "威仪作锦",
+      "activation": "bonus",
+      "cost": [{ "resource": "majesty" }],
+      "concentration": { "minutes": 1 },
+      "targeting": { "type": "self" },
+      "root": [
+        { "kind": "applyEffect", "to": "self", "template": "威仪作锦" },
+        { "kind": "grantAction", "key": "grant:majesty-command", "from": "XPHB:spell:命令术#cast", "cost": [], "activation": "free", "until": "turnEnd" }
+      ]
+    },
+    {
+      "id": "command",
+      "name": "威仪作锦：命令术",
+      "activation": "bonus",
+      "requires": "self.hasEffect('威仪作锦') && turn.isMine",
+      "targeting": { "type": "self" },
+      "root": [
+        { "kind": "grantAction", "key": "grant:majesty-command", "from": "XPHB:spell:命令术#cast", "cost": [], "activation": "free", "until": "turnEnd" }
+      ]
+    }
+  ],
+  "effects": {
+    "威仪作锦": {
+      "tags": ["magical"],
+      "text": "无上的美貌：持续至多 1 分钟（专注）。持续时间内每个你的回合都可以用附赠动作无需法术位施展命令术。"
+    }
+  }
+}

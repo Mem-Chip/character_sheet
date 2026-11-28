@@ -1,0 +1,76 @@
+{
+ "name": "兽力威能",
+ "automation": "partial",
+ "text": "每当你激活狂暴时选一项。已自动：进入狂暴时弹出选择，选中的那项在这次狂暴里生效（狂暴结束自动失效）。雄狮：5 尺内不以你为目标的敌人攻击检定劣势；角羊：近战命中体型不超过大型的生物时可令其倒地。要人处理：猎鹰（未着护甲时飞行速度等于速度）引擎没有飞行；雄狮「也不以另一个选了雄狮的野蛮人为目标」的例外只排除了你自己，其他野蛮人请自行判断。",
+ "triggers": [
+  {
+   "id": "choose",
+   "label": "兽力威能：激活狂暴时选择",
+   "on": "effectApplied",
+   "role": "target",
+   "window": "after",
+   "when": "event.name == '狂暴'",
+   "do": [
+    {
+     "kind": "choose",
+     "prompt": "兽力威能：这次狂暴选哪一项？",
+     "options": [
+      { "label": "猎鹰（未着护甲时飞行速度等于速度）", "do": [ { "kind": "applyEffect", "to": "self", "template": "兽力威能：猎鹰" } ] },
+      { "label": "雄狮（5 尺内的敌人不攻击你时劣势）", "do": [ { "kind": "applyEffect", "to": "self", "template": "兽力威能：雄狮" } ] },
+      { "label": "角羊（近战命中可令其倒地）", "do": [ { "kind": "applyEffect", "to": "self", "template": "兽力威能：角羊" } ] }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "goat",
+   "label": "兽力威能：角羊（倒地）",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "attack.melee && target.size != '巨型' && target.size != '超巨型' && self.hasEffect('兽力威能：角羊')",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "target",
+     "template": "XPHB:condition:倒地"
+    }
+   ]
+  }
+ ],
+ "auras": [
+  {
+   "id": "lion",
+   "radius": 5,
+   "affects": "enemies",
+   "includeSelf": false,
+   "requires": "self.hasEffect('兽力威能：雄狮')",
+   "grant": {
+    "rollMods": [
+     {
+      "on": { "kind": "attack" },
+      "who": "bearer",
+      "when": "target.id != source.id",
+      "op": "disadv",
+      "label": "兽力威能：雄狮（5 尺内的敌人）"
+     }
+    ]
+   }
+  }
+ ],
+ "effects": {
+  "兽力威能：猎鹰": {
+   "text": "这次狂暴选了猎鹰：未着护甲时飞行速度等于你的速度（引擎不管飞行，自行处理）。",
+   "duration": { "endsOn": [ { "event": "effectEnded", "when": "event.name == '狂暴'" } ] }
+  },
+  "兽力威能：雄狮": {
+   "text": "这次狂暴选了雄狮。",
+   "duration": { "endsOn": [ { "event": "effectEnded", "when": "event.name == '狂暴'" } ] }
+  },
+  "兽力威能：角羊": {
+   "text": "这次狂暴选了角羊。",
+   "duration": { "endsOn": [ { "event": "effectEnded", "when": "event.name == '狂暴'" } ] }
+  }
+ }
+}

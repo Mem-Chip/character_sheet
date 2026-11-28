@@ -1,0 +1,41 @@
+{
+ "name": "灵感织衣",
+ "automation": "partial",
+ "text": "附赠动作消耗一次诗人激励：选你 60 尺内至多魅力调整值（至少 1）个互相可见的生物，各获得临时生命值（3 级 5 点，5 级 8，10 级 11，15 级 14）。获得者可以用反应移动至多其速度、不引发借机攻击：引擎给每人一笔免费移动，自己在地图上拖棋子并扣反应。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "灵感织衣",
+   "activation": "bonus",
+   "cost": [
+    {
+     "resource": "诗人激励"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": "max(1, mod.cha)",
+    "range": 60,
+    "filter": "canSee(self, target) && canSee(target, self)"
+   },
+   "root": [
+    {
+     "kind": "tempHp",
+     "amount": "cond(self.levelOf('吟游诗人') >= 15, 14, cond(self.levelOf('吟游诗人') >= 10, 11, cond(self.levelOf('吟游诗人') >= 5, 8, 5)))",
+     "to": "target"
+    },
+    {
+     "kind": "move",
+     "mode": "walk",
+     "ft": "target.speed",
+     "to": "target",
+     "provoke": false
+    },
+    {
+     "kind": "note",
+     "text": "获得临时生命值的生物可以用其反应移动至多等同于其速度的距离，不引发借机攻击（已给每人一笔免费移动，在地图上拖棋子；反应自己扣）。"
+    }
+   ]
+  }
+ ]
+}

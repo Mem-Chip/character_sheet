@@ -1,0 +1,77 @@
+{
+ "name": "亡灵仆役",
+ "automation": "partial",
+ "text": "【活化死尸】始终准备，长休前可免法术位施展一次，施展时可把有效环阶提升一环（法术本身请手动放置亡灵）。【不死坚韧】你施展会召唤亡灵的死灵法术时，亡灵生命值上限和当前生命值增加（智力调整值 + 法师等级的一半，向下取整；对「召唤」出的亡灵自动，「创造」出的请手动）。【凋零打击】你 60 尺内由你操控的亡灵以攻击检定命中时，额外造成智力调整值（至少 1）的黯蚀伤害（自动）。",
+ "actions": [
+  {
+   "id": "free-animate-dead",
+   "name": "亡灵仆役：无需法术位施展活化死尸",
+   "activation": {
+    "minutes": 1
+   },
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "resource": "undead-thralls"
+    }
+   ],
+   "root": [
+    {
+     "kind": "note",
+     "text": "无需法术位施展活化死尸（施法时间 1 分钟；可将有效环阶提升一环）。召唤出的亡灵请按法术手动放置。"
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "withering-strike",
+   "label": "亡灵仆役：凋零打击（额外黯蚀伤害）",
+   "on": "attackHit",
+   "role": "any",
+   "window": "before",
+   "when": "attacker.summoner == self.id && attacker.type == '不死生物' && dist(self, attacker) <= 60",
+   "do": [
+    {
+     "kind": "addDamage",
+     "dice": "max(1, self.mod.int)",
+     "type": "黯蚀"
+    }
+   ]
+  },
+  {
+   "id": "undead-fortitude",
+   "label": "亡灵仆役：不死坚韧",
+   "on": "summoned",
+   "role": "actor",
+   "window": "after",
+   "when": "action.spell.school == '死灵' && target.type == '不死生物'",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "target",
+     "inline": {
+      "name": "亡灵仆役：不死坚韧",
+      "duration": {
+       "manual": true
+      },
+      "statics": [
+       {
+        "kind": "hpMax",
+        "bonus": "source.mod.int + floor(source.levelOf('法师') / 2)"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "heal",
+     "amount": "self.mod.int + floor(self.levelOf('法师') / 2)",
+     "to": "target"
+    }
+   ]
+  }
+ ]
+}

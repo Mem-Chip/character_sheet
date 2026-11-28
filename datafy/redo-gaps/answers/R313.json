@@ -1,0 +1,753 @@
+{
+ "name": "狂野魔法浪涌",
+ "automation": "partial",
+ "text": "一回合一次，消耗法术位施展术士法术后可骰 1d20，骰出 20 则在狂野魔法浪涌表（1d100）上掷骰。已自动：掷骰与能自动结算的效果；位面传送、变形、随机生物等无法自动结算的行用日志提示，请手动处理。浪涌若是法术，不受超魔法影响。",
+ "actions": [
+  {
+   "id": "surge",
+   "name": "狂野魔法浪涌：掷浪涌表",
+   "activation": "free",
+   "root": [
+    {
+     "kind": "table",
+     "dice": "1d100",
+     "label": "狂野魔法浪涌",
+     "rows": [
+      {
+       "min": 1,
+       "max": 4,
+       "text": "下 1 分钟内每个自己回合开始时重骰本表（跳过本结果）",
+       "do": [
+        {
+         "kind": "note",
+         "text": "狂野魔法浪涌：下 1 分钟内，你每次回合开始时重骰本表，并跳过本结果（手动）"
+        }
+       ]
+      },
+      {
+       "min": 5,
+       "max": 8,
+       "text": "友善生物出现 1 分钟",
+       "do": [
+        {
+         "kind": "table",
+         "dice": "1d4",
+         "label": "友善生物",
+         "rows": [
+          {
+           "min": 1,
+           "text": "二元魔冢"
+          },
+          {
+           "min": 2,
+           "text": "呋噜"
+          },
+          {
+           "min": 3,
+           "text": "单元魔冢"
+          },
+          {
+           "min": 4,
+           "text": "独角兽"
+          }
+         ]
+        },
+        {
+         "kind": "note",
+         "text": "狂野魔法浪涌：该生物出现在 60 尺内随机空位，由 DM 控制，1 分钟后消失（手动）"
+        }
+       ]
+      },
+      {
+       "min": 9,
+       "max": 12,
+       "text": "1 分钟内每个自己回合开始时恢复 5 生命值",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "name": "狂野浪涌：回春",
+         "inline": {
+          "name": "狂野浪涌：回春",
+          "duration": {
+           "minutes": 1
+          },
+          "triggers": [
+           {
+            "id": "regen",
+            "label": "狂野浪涌：回春",
+            "on": "turnStarted",
+            "role": "actor",
+            "do": [
+             {
+              "kind": "heal",
+              "to": "self",
+              "amount": 5
+             }
+            ]
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "min": 13,
+       "max": 16,
+       "text": "下 1 分钟内施展第一个需要豁免的法术时，目标豁免劣势",
+       "do": [
+        {
+         "kind": "note",
+         "text": "狂野魔法浪涌：下 1 分钟内你施展的第一个需要豁免的法术，其目标的豁免具有劣势（手动）"
+        }
+       ]
+      },
+      {
+       "min": 17,
+       "max": 20,
+       "text": "获得一个持续 1 分钟的效应",
+       "do": [
+        {
+         "kind": "table",
+         "dice": "1d8",
+         "label": "浪涌小效应",
+         "rows": [
+          {
+           "min": 1,
+           "text": "空灵音乐环绕"
+          },
+          {
+           "min": 2,
+           "text": "体型增大一级"
+          },
+          {
+           "min": 3,
+           "text": "脸上长出羽毛络腮胡"
+          },
+          {
+           "min": 4,
+           "text": "说话必须大声喊叫"
+          },
+          {
+           "min": 5,
+           "text": "10 尺内飞舞虚幻蝴蝶"
+          },
+          {
+           "min": 6,
+           "text": "第三只眼：感知（察觉）检定优势",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "狂野浪涌：第三只眼",
+             "inline": {
+              "name": "狂野浪涌：第三只眼",
+              "duration": {
+               "minutes": 1
+              },
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "察觉"
+                },
+                "who": "bearer",
+                "op": "adv",
+                "label": "狂野浪涌：第三只眼"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "min": 7,
+           "text": "说话吐粉色泡泡"
+          },
+          {
+           "min": 8,
+           "text": "皮肤透出蓝色，持续 24 小时（移除诅咒可结束）"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "min": 21,
+       "max": 24,
+       "text": "1 分钟内动作法术变为附赠动作",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "name": "狂野浪涌：迅捷",
+         "inline": {
+          "name": "狂野浪涌：迅捷",
+          "duration": {
+           "minutes": 1
+          },
+          "actionMods": [
+           {
+            "on": {
+             "tag": "spell",
+             "activation": "action"
+            },
+            "activation": "bonus"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "min": 25,
+       "max": 28,
+       "text": "被传送到星光位面，到下回合结束",
+       "do": [
+        {
+         "kind": "note",
+         "text": "狂野魔法浪涌：你被传送到星光位面，直到你的下一回合结束，之后回到原来的空间（手动）"
+        }
+       ]
+      },
+      {
+       "min": 29,
+       "max": 32,
+       "text": "下一道造成伤害的法术伤害骰取最大值",
+       "do": [
+        {
+         "kind": "note",
+         "text": "狂野魔法浪涌：下 1 分钟内你施展的下一道造成伤害的法术，伤害不掷骰而取所有伤害骰的最大值（手动）"
+        }
+       ]
+      },
+      {
+       "min": 33,
+       "max": 36,
+       "text": "1 分钟内具有所有伤害类型的抗性",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "name": "狂野浪涌：全抗性",
+         "inline": {
+          "name": "狂野浪涌：全抗性",
+          "duration": {
+           "minutes": 1
+          },
+          "statics": [
+           {
+            "kind": "resistAll"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "min": 37,
+       "max": 40,
+       "text": "变成盆栽到下个回合开始",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "name": "狂野浪涌：盆栽",
+         "inline": {
+          "name": "狂野浪涌：盆栽",
+          "duration": {
+           "until": {
+            "at": "turnStart",
+            "of": "bearer",
+            "nth": 1
+           }
+          },
+          "implies": [
+           "XPHB:condition:失能"
+          ],
+          "statics": [
+           {
+            "kind": "vuln",
+            "values": [
+             "钝击",
+             "穿刺",
+             "挥砍",
+             "火焰",
+             "寒冷",
+             "闪电",
+             "雷鸣",
+             "强酸",
+             "毒素",
+             "黯蚀",
+             "光耀",
+             "心灵",
+             "力场"
+            ]
+           }
+          ],
+          "text": "失能，所有伤害类型易伤；生命值降到 0 则恢复原形（手动）"
+         }
+        }
+       ]
+      },
+      {
+       "min": 41,
+       "max": 44,
+       "text": "1 分钟内每回合附赠动作传送至多 20 尺",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "name": "狂野浪涌：闪现",
+         "inline": {
+          "name": "狂野浪涌：闪现",
+          "duration": {
+           "minutes": 1
+          },
+          "grants": [
+           "teleport"
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "min": 45,
+       "max": 48,
+       "text": "你和至多 3 名生物隐形 1 分钟",
+       "do": [
+        {
+         "kind": "chooseTargets",
+         "prompt": "狂野浪涌：另外至多 3 名 30 尺内你选择的生物也获得隐形",
+         "from": "all",
+         "within": {
+          "ft": "30"
+         },
+         "exclude": [
+          "self"
+         ],
+         "count": "3",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "name": "狂野浪涌：隐形",
+           "inline": {
+            "name": "狂野浪涌：隐形",
+            "implies": [
+             "XPHB:condition:隐形"
+            ],
+            "duration": {
+             "minutes": 1,
+             "endsOn": [
+              {
+               "event": "d20Rolled",
+               "when": "event.roller == self.id && event.kind == 'attack'"
+              },
+              {
+               "event": "spellCast",
+               "when": "event.actor == self.id"
+              },
+              {
+               "event": "damageApplied",
+               "when": "event.source == self.id"
+              }
+             ]
+            }
+           }
+          }
+         ]
+        },
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "name": "狂野浪涌：隐形",
+         "inline": {
+          "name": "狂野浪涌：隐形",
+          "implies": [
+           "XPHB:condition:隐形"
+          ],
+          "duration": {
+           "minutes": 1,
+           "endsOn": [
+            {
+             "event": "d20Rolled",
+             "when": "event.roller == self.id && event.kind == 'attack'"
+            },
+            {
+             "event": "spellCast",
+             "when": "event.actor == self.id"
+            },
+            {
+             "event": "damageApplied",
+             "when": "event.source == self.id"
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      {
+       "min": 49,
+       "max": 52,
+       "text": "1 分钟内灵体盾牌 AC +2，免疫魔法飞弹",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "name": "狂野浪涌：灵体盾牌",
+         "inline": {
+          "name": "狂野浪涌：灵体盾牌",
+          "duration": {
+           "minutes": 1
+          },
+          "statics": [
+           {
+            "kind": "ac",
+            "bonus": 2
+           }
+          ],
+          "text": "同时免疫魔法飞弹（手动）"
+         }
+        }
+       ]
+      },
+      {
+       "min": 53,
+       "max": 56,
+       "text": "本回合额外一个动作",
+       "do": [
+        {
+         "kind": "economy",
+         "action": 1
+        }
+       ]
+      },
+      {
+       "min": 57,
+       "max": 60,
+       "text": "施展一道随机法术（不用专注，持续到最长时间）",
+       "do": [
+        {
+         "kind": "table",
+         "dice": "1d10",
+         "label": "随机法术",
+         "rows": [
+          {
+           "min": 1,
+           "text": "困惑术"
+          },
+          {
+           "min": 2,
+           "text": "火球术"
+          },
+          {
+           "min": 3,
+           "text": "云雾术"
+          },
+          {
+           "min": 4,
+           "text": "飞行术（60 尺内随机生物）"
+          },
+          {
+           "min": 5,
+           "text": "油腻术"
+          },
+          {
+           "min": 6,
+           "text": "浮空术（自己）"
+          },
+          {
+           "min": 7,
+           "text": "魔法飞弹（5 环）"
+          },
+          {
+           "min": 8,
+           "text": "镜影术"
+          },
+          {
+           "min": 9,
+           "text": "变形术（自己，失败变山羊）"
+          },
+          {
+           "min": 10,
+           "text": "识破隐形"
+          }
+         ]
+        },
+        {
+         "kind": "note",
+         "text": "狂野魔法浪涌：请手动施展上面掷出的法术（免法术位，无需专注）"
+        }
+       ]
+      },
+      {
+       "min": 61,
+       "max": 64,
+       "text": "1 分钟内触碰的非魔法可燃物起火",
+       "do": [
+        {
+         "kind": "note",
+         "text": "狂野魔法浪涌：下 1 分钟内你触碰的任何未被着装或携带的非魔法可燃物件都会燃起火焰，受到 1d4 火焰伤害（手动）"
+        }
+       ]
+      },
+      {
+       "min": 65,
+       "max": 68,
+       "text": "1 小时内死亡则立刻复活",
+       "do": [
+        {
+         "kind": "note",
+         "text": "狂野魔法浪涌：下 1 小时内你若死亡，立刻如同被转生术复活（手动）"
+        }
+       ]
+      },
+      {
+       "min": 69,
+       "max": 72,
+       "text": "恐慌到下一回合结束",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "template": "XPHB:condition:恐慌",
+         "duration": {
+          "until": {
+           "at": "turnEnd",
+           "of": "bearer",
+           "nth": 1
+          }
+         }
+        }
+       ]
+      },
+      {
+       "min": 73,
+       "max": 76,
+       "text": "传送至多 60 尺",
+       "do": [
+        {
+         "kind": "move",
+         "mode": "teleport",
+         "ft": "60",
+         "to": "self"
+        }
+       ]
+      },
+      {
+       "min": 77,
+       "max": 80,
+       "text": "60 尺内随机生物中毒 1d4 小时",
+       "do": [
+        {
+         "kind": "note",
+         "text": "狂野魔法浪涌：60 尺内一名随机生物中毒，持续 1d4 小时（手动）"
+        }
+       ]
+      },
+      {
+       "min": 81,
+       "max": 84,
+       "text": "1 分钟内发出 30 尺明亮光照，5 尺内结束回合的生物目盲",
+       "do": [
+        {
+         "kind": "note",
+         "text": "狂野魔法浪涌：下 1 分钟内你发出半径 30 尺的明亮光照；在你 5 尺内结束回合的生物目盲到其下个回合结束（手动）"
+        }
+       ]
+      },
+      {
+       "min": 85,
+       "max": 88,
+       "text": "至多三名 30 尺内生物受 1d10 黯蚀，你回血",
+       "do": [
+        {
+         "kind": "chooseTargets",
+         "prompt": "狂野浪涌：至多 3 名 30 尺内可见的生物受到 1d10 黯蚀伤害",
+         "from": "all",
+         "within": {
+          "ft": "30"
+         },
+         "exclude": [
+          "self"
+         ],
+         "count": "3",
+         "do": [
+          {
+           "kind": "damage",
+           "dice": "1d10",
+           "type": "黯蚀"
+          }
+         ]
+        },
+        {
+         "kind": "heal",
+         "to": "self",
+         "amount": "action.damageTotal"
+        }
+       ]
+      },
+      {
+       "min": 89,
+       "max": 92,
+       "text": "至多三名 30 尺内生物受 4d10 闪电",
+       "do": [
+        {
+         "kind": "chooseTargets",
+         "prompt": "狂野魔法浪涌：至多 3 名 30 尺内可见的生物受到 4d10 闪电伤害",
+         "from": "all",
+         "within": {
+          "ft": "30"
+         },
+         "exclude": [
+          "self"
+         ],
+         "count": "3",
+         "do": [
+          {
+           "kind": "damage",
+           "dice": "4d10",
+           "type": "闪电"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "min": 93,
+       "max": 96,
+       "text": "1 分钟内你和 30 尺内所有生物对穿刺易伤",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "name": "狂野浪涌：穿刺易伤",
+         "inline": {
+          "name": "狂野浪涌：穿刺易伤",
+          "duration": {
+           "minutes": 1
+          },
+          "statics": [
+           {
+            "kind": "vuln",
+            "values": [
+             "穿刺"
+            ]
+           }
+          ],
+          "text": "30 尺内其他生物也易伤穿刺（手动）"
+         }
+        }
+       ]
+      },
+      {
+       "min": 97,
+       "max": 100,
+       "text": "投 1d6 得到恢复类效应",
+       "do": [
+        {
+         "kind": "table",
+         "dice": "1d6",
+         "label": "浪涌恢复",
+         "rows": [
+          {
+           "min": 1,
+           "text": "你恢复 2d10 生命值",
+           "do": [
+            {
+             "kind": "heal",
+             "to": "self",
+             "amount": "2d10"
+            }
+           ]
+          },
+          {
+           "min": 2,
+           "text": "300 尺内一名盟友恢复 2d10 生命值（手动）"
+          },
+          {
+           "min": 3,
+           "text": "你恢复一个已消耗的最低环阶法术位（手动）"
+          },
+          {
+           "min": 4,
+           "text": "300 尺内一名盟友恢复一个最低环阶法术位（手动）"
+          },
+          {
+           "min": 5,
+           "text": "重获所有已消耗的术法点",
+           "do": [
+            {
+             "kind": "resource",
+             "id": "sorcery_points",
+             "delta": "99"
+            }
+           ]
+          },
+          {
+           "min": 6,
+           "text": "17-20 一行的所有效应同时作用（手动）"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "teleport",
+   "name": "狂野浪涌：闪现 20 尺",
+   "activation": "bonus",
+   "requires": "self.hasEffect('狂野浪涌：闪现')",
+   "root": [
+    {
+     "kind": "move",
+     "mode": "teleport",
+     "ft": "20",
+     "to": "self"
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "surge",
+   "label": "狂野魔法浪涌：骰 1d20",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "limit": "oncePerTurn",
+   "when": "action.kind == 'spell' && action.spell.slot > 0 && includes(action.spell.lists, '术士')",
+   "do": [
+    {
+     "kind": "table",
+     "dice": "1d20",
+     "label": "狂野魔法浪涌：骰 1d20（20 触发）",
+     "rows": [
+      {
+       "min": 1,
+       "max": 19,
+       "text": "没有骰出 20，无事发生"
+      },
+      {
+       "min": 20,
+       "text": "骰出 20：在狂野魔法浪涌表上掷骰",
+       "do": [
+        {
+         "kind": "castFrom",
+         "from": "XPHB:术士:狂野魔法浪涌:3#surge",
+         "to": "self"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,43 @@
+{
+ "name": "恐惧之锤",
+ "automation": "partial",
+ "text": "持握期间可以魔法动作消耗1充能释放恐惧波动，30尺内你所选择的每个生物须通过DC 15感知豁免，否则陷入恐慌1分钟。恐慌期间不能发动借机攻击（已自动处理）；其回合内必须尽可能向远离你的方向移动、只能疾走或尝试摆脱阻碍移动的效应、无处可逃时可以回避（引擎不管强制移动，需手动遵守）。该生物每个自己回合结束时可再次豁免，成功则效应提前结束。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "恐惧波动",
+   "activation": "action",
+   "cost": [
+    { "resource": "物品充能:恐惧之锤", "n": 1 }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 20,
+    "range": 30
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "wis",
+     "dc": 15,
+     "onFail": [
+      { "kind": "applyEffect", "template": "恐惧之锤恐慌", "to": "target" }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "恐惧之锤恐慌": {
+   "name": "恐惧之锤：恐慌",
+   "tags": ["magical"],
+   "implies": ["XPHB:condition:恐慌"],
+   "flags": { "cannot": ["opportunityAttack"] },
+   "duration": {
+    "minutes": 1,
+    "saveEnds": { "ability": "wis", "dc": 15, "at": "turnEnd" }
+   },
+   "text": "恐慌1分钟。回合内必须尽可能向远离恐惧之锤持有者的方向移动，不能发动借机攻击，只能执行疾走或尝试摆脱阻止移动的效应（无处可逃时可回避）。每个自己回合结束时可进行DC 15感知豁免，成功则结束。"
+  }
+ }
+}

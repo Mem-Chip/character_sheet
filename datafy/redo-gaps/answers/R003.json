@@ -1,0 +1,184 @@
+{
+ "name": "死之尊主",
+ "automation": "partial",
+ "text": "在持有法术书期间获得两个增益。【亡灵增幅】附赠动作，60 尺内由你的死灵法术创造或召唤的亡灵各获得等同于法师等级的临时生命值，长休恢复 1 次（目标由你在列表里点选，引擎不认识「由你创造」）。【湮灭亡灵】可见的亡灵被降至 0 生命值时可以让它爆裂：掷「未消耗生命值骰数量的一半（向上取整，至少 1）」颗 d6，它 10 尺内每个生物做敏捷豁免（DC 用你的法术豁免 DC），失败受等同掷骰结果的暗蚀伤害并在其下个回合开始前无法执行反应，成功减半。你自己控制（召唤）的亡灵降到 0 时会问你要不要爆裂（触发器）；不受你控制的亡灵降到 0 时用「湮灭亡灵：爆裂」反应，要付一个反应和一个五环及以上的法术位。未消耗生命值骰数引擎读不到，会问你；10 尺范围内的生物由你在列表里勾选（没有地图时按目测）。",
+ "triggers": [
+  {
+   "id": "burst-own",
+   "label": "死之尊主：湮灭亡灵（你控制的亡灵）",
+   "on": "reducedTo0",
+   "role": "ally",
+   "window": "after",
+   "optional": true,
+   "when": "target.type == '不死生物' && target.summoner == self.id && canSee(self, target)",
+   "do": [
+    {
+     "kind": "number",
+     "prompt": "这只亡灵还有几颗未消耗的生命值骰？（掷骰数 = 它的一半，向上取整，至少 1 颗 d6）",
+     "var": "hd",
+     "min": 1,
+     "max": 30,
+     "default": 2
+    },
+    {
+     "kind": "chooseTargets",
+     "prompt": "选出这只亡灵 10 尺光环内的生物（你自己也算；没有地图时请自己看距离）",
+     "from": "all",
+     "count": "30",
+     "min": "0",
+     "within": {
+      "ft": "10",
+      "of": "target"
+     },
+     "do": [
+      {
+       "kind": "save",
+       "ability": "dex",
+       "dc": "self.spell.dc",
+       "onFail": [
+        {
+         "kind": "damage",
+         "dice": "(max(1, ceil(vars.hd / 2)))d6",
+         "type": "暗蚀",
+         "id": "burst"
+        },
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "name": "湮灭亡灵",
+         "inline": {
+          "text": "湮灭亡灵：在其下个回合开始前无法执行反应。",
+          "flags": {
+           "blocks": [
+            "reaction"
+           ]
+          },
+          "duration": {
+           "until": {
+            "at": "turnStart",
+            "of": "bearer",
+            "nth": 1
+           }
+          }
+         }
+        }
+       ],
+       "onSuccess": [
+        {
+         "kind": "damage",
+         "ref": "burst",
+         "scale": 0.5
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "id": "empower",
+   "name": "亡灵增幅：给亡灵临时生命值",
+   "activation": "bonus",
+   "cost": [
+    {
+     "resource": "undead-empowerment"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": "30",
+    "range": 60,
+    "filter": "target.type == '不死生物' && target.id != self.id && target.isAllyOf(self)"
+   },
+   "root": [
+    {
+     "kind": "tempHp",
+     "amount": "self.levelOf('法师')"
+    }
+   ]
+  },
+  {
+   "id": "necrotic-burst",
+   "name": "湮灭亡灵：爆裂",
+   "activation": "reaction",
+   "cost": [
+    {
+     "slot": {
+      "min": 5
+     }
+    }
+   ],
+   "trigger": {
+    "on": "reducedTo0",
+    "role": "any",
+    "window": "after",
+    "when": "target.type == '不死生物' && target.summoner != self.id && canSee(self, target)"
+   },
+   "root": [
+    {
+     "kind": "number",
+     "prompt": "这只亡灵还有几颗未消耗的生命值骰？（掷骰数 = 它的一半，向上取整，至少 1 颗 d6）",
+     "var": "hd",
+     "min": 1,
+     "max": 30,
+     "default": 2
+    },
+    {
+     "kind": "chooseTargets",
+     "prompt": "选出这只亡灵 10 尺光环内的生物（你自己也算；没有地图时请自己看距离）",
+     "from": "all",
+     "count": "30",
+     "min": "0",
+     "within": {
+      "ft": "10",
+      "of": "target"
+     },
+     "do": [
+      {
+       "kind": "save",
+       "ability": "dex",
+       "dc": "self.spell.dc",
+       "onFail": [
+        {
+         "kind": "damage",
+         "dice": "(max(1, ceil(vars.hd / 2)))d6",
+         "type": "暗蚀",
+         "id": "burst"
+        },
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "name": "湮灭亡灵",
+         "inline": {
+          "text": "湮灭亡灵：在其下个回合开始前无法执行反应。",
+          "flags": {
+           "blocks": [
+            "reaction"
+           ]
+          },
+          "duration": {
+           "until": {
+            "at": "turnStart",
+            "of": "bearer",
+            "nth": 1
+           }
+          }
+         }
+        }
+       ],
+       "onSuccess": [
+        {
+         "kind": "damage",
+         "ref": "burst",
+         "scale": 0.5
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

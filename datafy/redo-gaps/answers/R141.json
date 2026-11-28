@@ -1,0 +1,49 @@
+{
+ "name": "招牌法术",
+ "automation": "partial",
+ "text": "建卡时选定两道三环法术作为招牌法术。每次短休或长休之间，每道可以不消耗法术位以三环施展一次（资源池 signature，上限 2）；升环施展仍须消耗法术位。已自动：以 3 环施展 3 环法术后，会问「这是不是你选定的招牌法术」，确认就消耗 1 次招牌法术次数并退还那个 3 环法术位。「招牌法术（不消耗法术位）」按钮只是记次数的提醒，用了它就不要再用施法后的退还，免得扣两次。两道各一次要自己分清。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "招牌法术（不消耗法术位）",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "resource": "signature"
+    }
+   ],
+   "root": [
+    {
+     "kind": "note",
+     "text": "以三环施展所选的招牌法术之一，不消耗法术位；法术效果由人处理（更省事的做法：直接施法，施法后在提问里确认招牌法术退还法术位）。"
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "refund-signature",
+   "label": "招牌法术：消耗招牌次数退还 3 环法术位",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "action.kind == 'spell' && action.spell.slot == 3 && action.spell.level == 3 && self.resource('signature') > 0 && ask('这是你选定的招牌法术吗？')",
+   "cost": [
+    {
+     "resource": "signature"
+    }
+   ],
+   "do": [
+    {
+     "kind": "refund",
+     "what": "slot"
+    }
+   ]
+  }
+ ]
+}

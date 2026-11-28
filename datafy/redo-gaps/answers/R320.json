@@ -1,0 +1,60 @@
+{
+ "name": "应答之剑",
+ "automation": "full",
+ "text": "攻击与伤害掷骰 +3（人物卡已处理）。持握此剑时，你可以用反应，用手上的这把武器对触及内对你造成了伤害的生物发动一次近战攻击：攻击检定具有优势，伤害忽略目标对本次伤害的任何免疫或抗性。",
+ "actions": [
+  {
+   "id": "riposte",
+   "name": "应答之剑：反击",
+   "activation": "reaction",
+   "trigger": {
+    "on": "damageTaken",
+    "role": "target",
+    "window": "after",
+    "aim": "actor",
+    "when": "attacker.id != self.id"
+   },
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": "reach"
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "应答之剑：用这把剑反击（原文只能用此武器）",
+     "var": "w",
+     "pool": {
+      "from": "attacks",
+      "melee": true,
+      "held": true
+     }
+    },
+    {
+     "kind": "castFrom",
+     "fromVar": "w",
+     "to": "target",
+     "cost": [],
+     "with": {
+      "rollMods": [
+       {
+        "on": {
+         "kind": "attack"
+        },
+        "who": "bearer",
+        "op": "adv",
+        "label": "应答之剑：反击具有优势"
+       }
+      ],
+      "flags": {
+       "ignores": [
+        "resistance",
+        "immunity"
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,112 @@
+{
+ "name": "剑歌",
+ "automation": "partial",
+ "text": "附赠动作唤起剑歌（前提：没穿护甲、没持盾；次数 = 智力调整值，至少 1 次，长休恢复），持续 1 分钟。期间：AC +智力调整值（最低 +1）、速度 +10 尺、敏捷（体操）检定优势、维持专注的体质豁免加智力调整值；用武器攻击时攻击与伤害改用智力调整值（引擎对所有武器都换，不分熟练与否，用不熟练的武器时请自己留意）。陷入失能、用双手武器（带「双手」词条）攻击时剑歌自动结束；中途穿上护甲或持盾引擎看不到，请自己把效应移除。使用奥术回想（短休时）会问你要不要恢复一次剑歌次数。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "剑歌",
+   "activation": "bonus",
+   "cost": [
+    {
+     "resource": "bladesong"
+    }
+   ],
+   "requires": "!self.wearing('LA') && !self.wearing('MA') && !self.wearing('HA') && !self.wearing('S') && !self.hasEffect('剑歌')",
+   "root": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "剑歌"
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "regain-on-arcane-recovery",
+   "label": "剑歌：奥术回想恢复使用次数",
+   "on": "restCompleted",
+   "role": "actor",
+   "optional": true,
+   "when": "event.kind == 'short' && ask('这次短休是否使用了奥术回想？')",
+   "do": [
+    {
+     "kind": "resource",
+     "id": "bladesong",
+     "delta": 1
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "剑歌": {
+   "text": "AC 增加智力调整值（最低+1）；速度增加 10 尺；敏捷（体操）检定具有优势；维持专注的体质豁免增加智力调整值；武器攻击与伤害改用智力调整值。陷入失能、用双手武器攻击时结束；穿甲、持盾时请手动结束。",
+   "duration": {
+    "minutes": 1,
+    "endsOn": [
+     {
+      "event": "effectApplied",
+      "when": "event.bearer == self.id && self.has('失能')"
+     }
+    ]
+   },
+   "statics": [
+    {
+     "kind": "ac",
+     "bonus": "max(1, self.mod.int)"
+    },
+    {
+     "kind": "speed",
+     "bonus": 10
+    }
+   ],
+   "weaponMods": [
+    {
+     "ability": "int"
+    }
+   ],
+   "rollMods": [
+    {
+     "on": {
+      "kind": "check",
+      "ability": "dex",
+      "skill": "体操"
+     },
+     "who": "bearer",
+     "op": "adv",
+     "label": "剑歌：敏捷（体操）检定具有优势"
+    },
+    {
+     "on": {
+      "kind": "concentration",
+      "ability": "con"
+     },
+     "who": "bearer",
+     "op": "add",
+     "value": "self.mod.int",
+     "label": "剑歌：维持专注的体质豁免增加智力调整值"
+    }
+   ],
+   "triggers": [
+    {
+     "id": "two-handed-ends",
+     "label": "剑歌：用双手武器攻击时结束",
+     "on": "d20Rolled",
+     "role": "actor",
+     "window": "after",
+     "when": "roll.kind == 'attack' && attack.weapon && includes(attack.props, '双手')",
+     "do": [
+      {
+       "kind": "removeEffect",
+       "match": {
+        "name": "剑歌"
+       },
+       "from": "self"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "name": "生机勃发之恩惠",
+ "automation": "partial",
+ "text": "【超健康】你获得临时生命值时，这个数值 +5（自动）。【超恢复】你花生命骰恢复生命值时，每颗骰取最大值：花生命骰发生在休息记账里，引擎碰不到，请手动按最大值算。",
+ "triggers": [
+  {
+   "id": "overhealth",
+   "label": "生机勃发之恩惠：超健康",
+   "on": "tempHpIncoming",
+   "role": "target",
+   "window": "before",
+   "modify": [
+    {
+     "op": "addToRoll",
+     "value": "5"
+    }
+   ]
+  }
+ ]
+}

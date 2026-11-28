@@ -1,0 +1,98 @@
+{
+ "name": "仇敌誓言",
+ "automation": "full",
+ "text": "执行攻击动作时消耗一次引导神力，对 30 尺内你能看见的一个生物立下仇敌誓言：接下来 1 分钟你对它的攻击检定具有优势。誓言目标生命值降到 0 时，你可以（无需动作）把誓言换到另一个 30 尺内你可见的生物身上（自动问你，换目标后时长从 1 分钟重新计，剩余时长请自己留意）。「必须在执行攻击动作时用」请自己把握，引擎只要求是你的回合。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "仇敌誓言",
+   "activation": "free",
+   "requires": "turn.isMine",
+   "cost": [
+    {
+     "resource": "channel-divinity"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 30,
+    "filter": "canSee(self, target)"
+   },
+   "root": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "仇敌誓言",
+     "state": {
+      "target": "target"
+     }
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "swap",
+   "label": "仇敌誓言：誓言目标降到 0，换目标",
+   "on": "damageTaken",
+   "role": "any",
+   "window": "after",
+   "optional": true,
+   "when": "self.hasEffect('仇敌誓言') && target.hp <= 0 && target.id == self.effect('仇敌誓言').state.target",
+   "do": [
+    {
+     "kind": "chooseTargets",
+     "prompt": "仇敌誓言：换给哪个生物？（30 尺内你可见）",
+     "from": "all",
+     "count": "1",
+     "min": "0",
+     "within": {
+      "ft": "30"
+     },
+     "exclude": [
+      "self",
+      "target"
+     ],
+     "filter": "canSee(self, target) && target.hp > 0",
+     "do": [
+      {
+       "kind": "removeEffect",
+       "match": {
+        "name": "仇敌誓言"
+       },
+       "from": "self"
+      },
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "template": "仇敌誓言",
+       "state": {
+        "target": "target"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "仇敌誓言": {
+   "text": "1 分钟内，对誓言目标的攻击检定具有优势。",
+   "duration": {
+    "minutes": 1
+   },
+   "rollMods": [
+    {
+     "on": {
+      "kind": "attack"
+     },
+     "who": "bearer",
+     "when": "target.id == effect.state.target",
+     "op": "adv",
+     "label": "仇敌誓言"
+    }
+   ]
+  }
+ }
+}

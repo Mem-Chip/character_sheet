@@ -80,7 +80,8 @@ export function smoke(key: string, entry: Entry, files: RuleFile[], owner: Comba
   const run = (cmd: Command, what: string, retryForce = true): DispatchResult => {
     const before = s.events.length;
     let r = drive(s.dispatch(cmd), what);
-    if (r.status === 'rejected' && retryForce && cmd.type === 'useAction' && !/规则执行出错/.test(r.reason)) {
+    // 使用条件（requires）不满足的不强制：那种动作只在条件成立时用得上（「身上有某效应时才能挣脱」），强制跑只会读到空的 state
+    if (r.status === 'rejected' && retryForce && cmd.type === 'useAction' && !/规则执行出错|使用条件不满足/.test(r.reason)) {
       notes.push(`${what}：${r.reason}（改为强制执行再试）`);
       r = drive(s.dispatch({ ...cmd, force: true }), what);
     }

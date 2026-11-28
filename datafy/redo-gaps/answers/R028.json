@@ -1,0 +1,19 @@
+{
+ "name": "光耀之魂",
+ "automation": "partial",
+ "text": "获得光耀伤害抗性（人物卡已算）。每回合一次，你施展的法术造成光耀或火焰伤害时，可把魅力调整值加到其中一个目标所受的伤害上。已自动：每次施法只加一次（对一个目标），会确认本回合还没用过；「每回合一次」跨多次施法需你自己把握。",
+ "rollMods": [
+  {
+   "on": {
+    "kind": "damage",
+    "spell": true
+   },
+   "who": "bearer",
+   "when": "self.mod.cha > 0 && action.kind == 'spell' && action.marks.soul != true && (action.damage.type == '光耀' || action.damage.type == '火焰' || ask('这次法术伤害包含光耀或火焰伤害吗？')) && ask('本回合还没用过光耀之魂，要给这个目标加魅力调整值吗？')",
+   "op": "add",
+   "value": "self.mod.cha",
+   "label": "光耀之魂：伤害加魅力调整值",
+   "mark": "soul"
+  }
+ ]
+}

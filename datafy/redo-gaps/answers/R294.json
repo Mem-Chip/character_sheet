@@ -1,0 +1,85 @@
+{
+ "name": "飞蝇斗篷",
+ "automation": "partial",
+ "text": "以附赠动作唤起蚊蝇灵光（以你为中心 5 尺），持续到你失能或以附赠动作解消。魅力（威吓）检定优势，其他魅力检定劣势；在灵光内开始回合的生物受到等同于你魅力调整值的毒素伤害（最低 0，自动）。灵光无法穿透掩护，引擎不管。短休或长休恢复。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "飞蝇斗篷",
+   "activation": "bonus",
+   "cost": [
+    {
+     "resource": "cloakOfFlies"
+    }
+   ],
+   "root": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "飞蝇斗篷"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "飞蝇斗篷": {
+   "text": "蚊蝇灵光（5 尺）：魅力（威吓）检定具有优势，其他魅力检定具有劣势；在灵光内开始回合的生物受到你魅力调整值点毒素伤害（最低 0 点）。持续至陷入失能或以附赠动作主动解消。",
+   "duration": {
+    "manual": true,
+    "endsOn": [
+     {
+      "event": "effectApplied",
+      "when": "self.has('失能')"
+     }
+    ]
+   },
+   "rollMods": [
+    {
+     "on": {
+      "kind": "check",
+      "ability": "cha",
+      "skill": "威吓"
+     },
+     "who": "bearer",
+     "op": "adv",
+     "label": "飞蝇斗篷：威吓优势"
+    },
+    {
+     "on": {
+      "kind": "check",
+      "ability": "cha"
+     },
+     "who": "bearer",
+     "when": "roll.skill != '威吓'",
+     "op": "disadv",
+     "label": "飞蝇斗篷：其他魅力检定劣势"
+    }
+   ],
+   "aura": {
+    "id": "cloak-of-flies",
+    "radius": 5,
+    "affects": "all",
+    "includeSelf": false,
+    "grant": {
+     "triggers": [
+      {
+       "id": "flies-damage",
+       "label": "飞蝇斗篷：回合开始毒素伤害",
+       "on": "turnStarted",
+       "role": "actor",
+       "window": "after",
+       "when": "source.mod.cha > 0",
+       "do": [
+        {
+         "kind": "damage",
+         "dice": "source.mod.cha",
+         "type": "毒素"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}

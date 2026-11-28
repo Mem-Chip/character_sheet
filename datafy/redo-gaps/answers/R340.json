@@ -1,0 +1,28 @@
+{
+ "name": "法术溯回之恩惠",
+ "automation": "full",
+ "text": "每当你使用一环到四环的法术位施展法术时，投掷 1d4。若掷骰结果与你消耗的法术位环阶一致，则该法术位不会被消耗。已自动：用 1–4 环法术位施法后自动掷 1d4，点数等于环阶就退还那个法术位。",
+ "triggers": [
+  {
+   "id": "spell-recall",
+   "label": "法术溯回之恩惠：免费施法",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "after",
+   "when": "action.kind == 'spell' && action.spell.slot >= 1 && action.spell.slot <= 4 && action.spell.level >= 1",
+   "do": [
+    {
+     "kind": "table",
+     "dice": "1d4",
+     "label": "法术溯回之恩惠",
+     "rows": [
+      { "min": 1, "text": "掷出 1", "do": [ { "kind": "if", "when": "action.spell.slot == 1", "then": [ { "kind": "refund", "what": "slot" } ] } ] },
+      { "min": 2, "text": "掷出 2", "do": [ { "kind": "if", "when": "action.spell.slot == 2", "then": [ { "kind": "refund", "what": "slot" } ] } ] },
+      { "min": 3, "text": "掷出 3", "do": [ { "kind": "if", "when": "action.spell.slot == 3", "then": [ { "kind": "refund", "what": "slot" } ] } ] },
+      { "min": 4, "text": "掷出 4", "do": [ { "kind": "if", "when": "action.spell.slot == 4", "then": [ { "kind": "refund", "what": "slot" } ] } ] }
+     ]
+    }
+   ]
+  }
+ ]
+}

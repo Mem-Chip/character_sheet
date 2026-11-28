@@ -1,0 +1,31 @@
+{
+  "name": "强韧召唤",
+  "automation": "full",
+  "text": "当你使用法术位施展一道咒法法术来召唤或创造一个生物时，该生物第一次出现时获得等同于你法师等级两倍的临时生命值；只要它还拥有这些临时生命值，就具有除力场、暗蚀、心灵、光耀之外所有伤害类型的抗性。引擎在召唤物入场时自动处理：给它 2 × 法师等级点临时生命值，并挂上抗性效应；抗性效应会在它受伤后临时生命值归零时自动结束（用「受伤后临时生命值 = 0」近似「只要还拥有这些临时生命值」）。只对咒法学派、用法术位（1 环以上）施展的召唤法术生效。",
+  "triggers": [
+    {
+      "id": "durable",
+      "label": "强韧召唤：给召唤物临时生命值与抗性",
+      "on": "summoned",
+      "role": "actor",
+      "window": "after",
+      "when": "action.kind == 'spell' && action.spell.school == '咒法' && action.spell.level >= 1",
+      "do": [
+        { "kind": "tempHp", "amount": "2 * self.levelOf('法师')", "to": "target" },
+        {
+          "kind": "applyEffect",
+          "to": "target",
+          "name": "强韧召唤",
+          "inline": {
+            "tags": ["durable-summons"],
+            "statics": [
+              { "kind": "resist", "values": ["钝击", "穿刺", "挥砍", "火焰", "寒冷", "闪电", "雷鸣", "强酸", "毒素"] }
+            ],
+            "duration": { "endsOn": [{ "event": "damageTaken", "when": "self.tempHp == 0" }] },
+            "text": "强韧召唤：只要这个生物还拥有召唤时获得的临时生命值，就具有除力场、暗蚀、心灵、光耀之外所有伤害类型的抗性。临时生命值被打光时这个效应自动结束。"
+          }
+        }
+      ]
+    }
+  ]
+}

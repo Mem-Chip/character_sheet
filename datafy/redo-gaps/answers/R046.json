@@ -1,0 +1,56 @@
+{
+  "name": "活力药水",
+  "automation": "partial",
+  "text": "以附赠动作饮下：移除你的全部力竭等级，结束你的中毒状态（都自动）。接下来 24 小时内你消耗生命值骰恢复生命值时直接取最大值：生命骰是在休息里花的，引擎的战斗里没有花生命骰的治疗可以改，请自己按最大值算。",
+  "actions": [
+    {
+      "id": "use",
+      "name": "活力药水",
+      "activation": "bonus",
+      "tags": [
+        "item",
+        "magical"
+      ],
+      "cost": [
+        {
+          "resource": "物品:活力药水"
+        }
+      ],
+      "targeting": {
+        "type": "self"
+      },
+      "root": [
+        {
+          "kind": "removeEffect",
+          "match": {
+            "key": "XPHB:condition:力竭"
+          },
+          "from": "self"
+        },
+        {
+          "kind": "removeEffect",
+          "match": {
+            "implies": "中毒"
+          },
+          "from": "self"
+        },
+        {
+          "kind": "applyEffect",
+          "to": "self",
+          "template": "活力药水"
+        }
+      ]
+    }
+  ],
+  "effects": {
+    "活力药水": {
+      "duration": {
+        "hours": 24
+      },
+      "tags": [
+        "magical"
+      ],
+      "text": "接下来 24 小时内，消耗生命值骰来恢复生命值时直接取用最大值（请自己按最大值算）。"
+    }
+  }
+}

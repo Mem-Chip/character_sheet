@@ -1,0 +1,41 @@
+{
+ "name": "超凡强韧之恩惠",
+ "automation": "full",
+ "text": "生命值上限 +40 在人物卡静态层。每当你恢复生命值时额外恢复等于体质调整值的生命值；之后直到下个你的回合开始才能再次受益。",
+ "triggers": [
+  {
+   "id": "vigor",
+   "label": "超凡强韧之恩惠：额外恢复体质调整值",
+   "on": "healIncoming",
+   "role": "target",
+   "window": "before",
+   "optional": true,
+   "when": "!self.hasEffect('超凡强韧之恩惠：冷却') && self.mod.con > 0",
+   "modify": [
+    {
+     "op": "addToRoll",
+     "value": "self.mod.con"
+    }
+   ],
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "超凡强韧之恩惠：冷却"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "超凡强韧之恩惠：冷却": {
+   "text": "直到你的下个回合开始前，不能再受益于额外恢复。",
+   "duration": {
+    "until": {
+     "at": "turnStart",
+     "of": "bearer",
+     "nth": 1
+    }
+   }
+  }
+ }
+}

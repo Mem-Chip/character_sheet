@@ -1,0 +1,263 @@
+{
+ "name": "降咒",
+ "automation": "partial",
+ "text": "触碰生物进行感知豁免，失败被诅咒并承受四种效应之一：1. 对施法者攻击劣势；2. 所选属性检定与豁免劣势；3. 每回合开始感知豁免，失败被迫回避（需人工裁定）；4. 施法者的攻击或法术造成伤害时额外 1d8 黯蚀伤害。升环：4 环可专注至多10分钟，5环及以上不需专注（5-6环8小时，7-8环24小时；9环本应持续到解除，这里按24小时算，请自己延长）。",
+ "actions": [
+  {
+   "id": "cast",
+   "name": "降咒",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 3
+     }
+    }
+   ],
+   "concentration": {
+    "minutes": 1
+   },
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": "touch"
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "wis",
+     "dc": "self.spell.dc",
+     "onFail": [
+      {
+       "kind": "choose",
+       "prompt": "降咒：选择一项诅咒效应",
+       "options": [
+        {
+         "label": "攻击劣势：目标对你的攻击检定具有劣势",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "template": "降咒：攻击劣势",
+           "to": "target"
+          }
+         ]
+        },
+        {
+         "label": "属性劣势：选择属性的检定和豁免劣势",
+         "do": [
+          {
+           "kind": "choose",
+           "prompt": "降咒：选择劣势属性",
+           "var": "abil",
+           "options": [
+            {
+             "label": "力量",
+             "value": "str"
+            },
+            {
+             "label": "敏捷",
+             "value": "dex"
+            },
+            {
+             "label": "体质",
+             "value": "con"
+            },
+            {
+             "label": "智力",
+             "value": "int"
+            },
+            {
+             "label": "感知",
+             "value": "wis"
+            },
+            {
+             "label": "魅力",
+             "value": "cha"
+            }
+           ]
+          },
+          {
+           "kind": "applyEffect",
+           "template": "降咒：属性劣势",
+           "to": "target",
+           "state": {
+            "ability": "vars.abil"
+           }
+          }
+         ]
+        },
+        {
+         "label": "行动受阻：回合开始豁免，失败被迫回避",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "template": "降咒：行动受阻",
+           "to": "target"
+          }
+         ]
+        },
+        {
+         "label": "额外伤害：你对其造成伤害时额外受到 1d8 暗蚀伤害",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "template": "降咒：额外伤害",
+           "to": "target"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "降咒：攻击劣势": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "text": "目标对施法者的攻击检定具有劣势。",
+   "rollMods": [
+    {
+     "on": {
+      "kind": "attack"
+     },
+     "who": "bearer",
+     "when": "target != null && source != null && target.id == source.id",
+     "op": "disadv",
+     "label": "降咒：对施法者攻击劣势"
+    }
+   ]
+  },
+  "降咒：属性劣势": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "text": "目标使用所选属性进行的属性检定和豁免检定具有劣势。",
+   "rollMods": [
+    {
+     "on": {
+      "kind": [
+       "check",
+       "save"
+      ]
+     },
+     "who": "bearer",
+     "when": "effect.state.ability != null && roll.ability == effect.state.ability",
+     "op": "disadv",
+     "label": "降咒：属性检定/豁免劣势"
+    }
+   ]
+  },
+  "降咒：行动受阻": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "text": "目标在其每回合开始时必须进行一次感知豁免，豁免失败则在该回合中被迫执行回避动作（需手动限制动作）。",
+   "triggers": [
+    {
+     "id": "turn-save",
+     "label": "降咒：回合开始感知豁免",
+     "on": "turnStarted",
+     "role": "actor",
+     "do": [
+      {
+       "kind": "save",
+       "ability": "wis",
+       "dc": "source.spell.dc",
+       "onFail": [
+        {
+         "kind": "note",
+         "text": "降咒：感知豁免失败，本回合被迫执行回避动作。"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "降咒：额外伤害": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "text": "施法者的攻击检定或法术对目标造成伤害时，目标额外受到 1d8 黯蚀伤害（每次攻击 / 施法一次）。",
+   "triggers": [
+    {
+     "id": "extra-damage",
+     "label": "降咒：额外暗蚀伤害",
+     "on": "damageTaken",
+     "role": "target",
+     "when": "attacker.id == source.id && (damage.isAttack || damage.spell) && action.marks.curse != true",
+     "do": [
+      {
+       "kind": "mark",
+       "name": "curse"
+      },
+      {
+       "kind": "damage",
+       "dice": "1d8",
+       "type": "黯蚀",
+       "to": "self"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "triggers": [
+  {
+   "id": "bestow-4",
+   "label": "降咒：4 环专注10分钟",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "before",
+   "when": "event.key == 'XPHB:spell:降咒' && action.spell.slot == 4",
+   "do": [
+    {
+     "kind": "modifyCast",
+     "durationMult": "10"
+    }
+   ]
+  },
+  {
+   "id": "bestow-5",
+   "label": "降咒：5-6 环无需专注8小时",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "before",
+   "when": "event.key == 'XPHB:spell:降咒' && action.spell.slot >= 5 && action.spell.slot <= 6",
+   "do": [
+    {
+     "kind": "modifyCast",
+     "noConcentration": true,
+     "durationMult": "480"
+    }
+   ]
+  },
+  {
+   "id": "bestow-7",
+   "label": "降咒：7 环以上无需专注24小时",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "before",
+   "when": "event.key == 'XPHB:spell:降咒' && action.spell.slot >= 7",
+   "do": [
+    {
+     "kind": "modifyCast",
+     "noConcentration": true,
+     "durationMult": "1440"
+    }
+   ]
+  }
+ ]
+}

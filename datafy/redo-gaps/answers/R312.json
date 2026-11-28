@@ -1,0 +1,132 @@
+{
+ "name": "困惑术",
+ "automation": "partial",
+ "text": "专注至多 1 分钟。90 尺内 10 尺半径球状区域的生物进行感知豁免，失败陷入困惑：不能执行反应和附赠动作，每个回合开始掷 1d10 查表（引擎替你掷，并按结果扣掉动作 / 移动力），回合结束时可重新豁免结束效应。表里「随机方向移动」「攻击随机生物」需手动执行；升环增加的半径（每高四环 +5 尺）需自己选范围。",
+ "actions": [
+  {
+   "id": "cast",
+   "name": "困惑术",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 4
+     }
+    }
+   ],
+   "concentration": {
+    "minutes": 1
+   },
+   "targeting": {
+    "type": "area",
+    "range": 90,
+    "area": {
+     "shape": "sphere",
+     "radius": 10
+    }
+   },
+   "root": [
+    {
+     "kind": "forEach",
+     "in": "area",
+     "do": [
+      {
+       "kind": "save",
+       "ability": "wis",
+       "dc": "self.spell.dc",
+       "onFail": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "困惑"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "困惑": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "flags": {
+    "blocks": [
+     "reaction",
+     "bonus"
+    ]
+   },
+   "duration": {
+    "minutes": 1,
+    "saveEnds": {
+     "ability": "wis",
+     "at": "turnEnd"
+    }
+   },
+   "text": "不能执行反应和附赠动作。每个回合开始时掷 1d10 决定行为：1-向随机方向移动；2~6-不移动也不行动；7~8-对触及内随机生物发动近战攻击；9~10-自由行动。回合结束时可重做感知豁免。",
+   "triggers": [
+    {
+     "id": "confuse-roll",
+     "label": "困惑术：回合开始掷行为表",
+     "on": "turnStarted",
+     "role": "actor",
+     "do": [
+      {
+       "kind": "table",
+       "dice": "1d10",
+       "label": "困惑术",
+       "rows": [
+        {
+         "min": 1,
+         "text": "不执行任何动作，用掉所有移动力向随机方向移动（1d4：1 北、2 东、3 南、4 西，手动移动）",
+         "do": [
+          {
+           "kind": "economy",
+           "action": -1,
+           "move": "-self.speed"
+          }
+         ]
+        },
+        {
+         "min": 2,
+         "max": 6,
+         "text": "不移动也不执行任何动作",
+         "do": [
+          {
+           "kind": "economy",
+           "action": -1,
+           "move": "-self.speed"
+          }
+         ]
+        },
+        {
+         "min": 7,
+         "max": 8,
+         "text": "不移动，用攻击动作对触及内一名随机生物发动一次近战攻击（触及内没有生物则本回合不行动，手动结算）",
+         "do": [
+          {
+           "kind": "economy",
+           "move": "-self.speed"
+          }
+         ]
+        },
+        {
+         "min": 9,
+         "max": 10,
+         "text": "自行决定本回合行为"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

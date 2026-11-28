@@ -1,0 +1,35 @@
+{
+  "name": "锐锋之油",
+  "automation": "partial",
+  "text": "消耗品。花 1 分钟把油涂在一把近战武器上（只对非魔法、造成挥砍或穿刺伤害的近战武器有效，请自己确认），之后它变成 +3 武器（攻击和伤害 +3，视为魔法武器；油渗入后没有时间限制，请手动摘掉）。涂在二十发弹药上的用法引擎不管，请手动处理。",
+  "actions": [
+    {
+      "id": "use",
+      "name": "涂抹锐锋之油",
+      "activation": { "minutes": 1 },
+      "cost": [{ "resource": "物品:锐锋之油" }],
+      "targeting": { "type": "self" },
+      "root": [
+        {
+          "kind": "choose",
+          "prompt": "涂在哪把近战武器上？（必须是非魔法、造成挥砍或穿刺伤害的）",
+          "var": "w",
+          "pool": { "from": "attacks", "melee": true },
+          "options": []
+        },
+        {
+          "kind": "applyEffect",
+          "to": "self",
+          "name": "锐锋之油",
+          "state": { "weapon": "vars.w" },
+          "inline": {
+            "duration": { "manual": true },
+            "tags": ["magical"],
+            "weaponMods": [{ "weapon": "effect.state.weapon", "bonus": "3", "magic": true }],
+            "text": "涂了锐锋之油的武器变为 +3 武器（攻击检定和伤害 +3，视为魔法武器）。"
+          }
+        }
+      ]
+    }
+  ]
+}

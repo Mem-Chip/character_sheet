@@ -1,0 +1,100 @@
+{
+ "name": "虫群孳生",
+ "automation": "partial",
+ "text": "迫使 30 尺内你能看见的一名生物体质豁免，失败受 1d6 毒素伤害（5 级 2d6、11 级 3d6、17 级 4d6），并且如果它能移动、速度至少 5 尺，就向随机方向移动 5 尺（自动掷 1d4：1 北 2 南 3 东 4 西，不引发借机攻击）。引擎只给目标一笔 5 尺的免费移动，请按日志里的方向自己拖棋子；那个方向被挡住就不动。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "虫群孳生",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 30
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "con",
+     "dc": "self.spell.dc",
+     "onFail": [
+      {
+       "kind": "damage",
+       "dice": "(1 + floor((self.level + 1) / 6))d6",
+       "type": "毒素"
+      },
+      {
+       "kind": "if",
+       "when": "target.speed >= 5 && ask('这个目标现在能移动吗？（被擒抱、失能、速度被降为 0 等都不能移动）')",
+       "then": [
+        {
+         "kind": "table",
+         "dice": "1d4",
+         "label": "虫群孳生：乱窜方向",
+         "rows": [
+          {
+           "min": 1,
+           "text": "向北移动 5 尺（被挡住就不动）",
+           "do": [
+            {
+             "kind": "move",
+             "mode": "walk",
+             "ft": "5",
+             "to": "target",
+             "provoke": false
+            }
+           ]
+          },
+          {
+           "min": 2,
+           "text": "向南移动 5 尺（被挡住就不动）",
+           "do": [
+            {
+             "kind": "move",
+             "mode": "walk",
+             "ft": "5",
+             "to": "target",
+             "provoke": false
+            }
+           ]
+          },
+          {
+           "min": 3,
+           "text": "向东移动 5 尺（被挡住就不动）",
+           "do": [
+            {
+             "kind": "move",
+             "mode": "walk",
+             "ft": "5",
+             "to": "target",
+             "provoke": false
+            }
+           ]
+          },
+          {
+           "min": 4,
+           "text": "向西移动 5 尺（被挡住就不动）",
+           "do": [
+            {
+             "kind": "move",
+             "mode": "walk",
+             "ft": "5",
+             "to": "target",
+             "provoke": false
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

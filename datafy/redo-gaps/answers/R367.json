@@ -1,0 +1,168 @@
+{
+ "name": "世界树之奇旅",
+ "automation": "partial",
+ "text": "激活狂暴时可以传送至多 60 尺，到你可见的未占据空间；狂暴期间也能以附赠动作传送。每次狂暴一次，可以把距离提升到 150 尺并带上你 10 尺内至多 6 个自愿生物（它们各自落在你目的地 10 尺内）。已自动：进入狂暴后会问你要不要传送；狂暴期间有附赠动作；150 尺那一档每次狂暴只能选一次（狂暴结束后恢复）。要人处理：目的地是否可见、是否未占据，以及同伴的落点，在地图上点选时自己把握。",
+ "triggers": [
+  {
+   "id": "enter",
+   "label": "世界树之奇旅：激活狂暴时传送",
+   "on": "effectApplied",
+   "role": "target",
+   "window": "after",
+   "optional": true,
+   "when": "event.name == '狂暴'",
+   "do": [
+    {
+     "kind": "choose",
+     "prompt": "世界树之奇旅：怎么传送？",
+     "var": "far",
+     "options": [
+      {
+       "label": "传送至多 60 尺",
+       "value": "near"
+      },
+      {
+       "label": "传送至多 150 尺，并带上至多 6 个自愿生物（每次狂暴一次）",
+       "value": "far",
+       "when": "!self.hasEffect('世界树之奇旅·远距已用')"
+      }
+     ]
+    },
+    {
+     "kind": "if",
+     "when": "vars.far == 'far'",
+     "then": [
+      {
+       "kind": "chooseTargets",
+       "prompt": "带上谁？（你 10 尺内至多 6 个自愿生物，各自落在你目的地 10 尺内；落点在地图上点）",
+       "from": "all",
+       "count": "6",
+       "min": "0",
+       "exclude": [
+        "self"
+       ],
+       "within": {
+        "ft": "10"
+       },
+       "do": [
+        {
+         "kind": "move",
+         "mode": "teleport",
+         "ft": 160
+        }
+       ]
+      },
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "inline": {
+        "name": "世界树之奇旅·远距已用",
+        "text": "这次狂暴里已用过 150 尺的传送。",
+        "duration": {
+         "endsOn": [
+          {
+           "event": "effectEnded",
+           "when": "event.name == '狂暴'"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "kind": "move",
+       "mode": "teleport",
+       "ft": 150
+      }
+     ],
+     "else": [
+      {
+       "kind": "move",
+       "mode": "teleport",
+       "ft": 60
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "id": "use",
+   "name": "世界树之奇旅：传送",
+   "activation": "bonus",
+   "requires": "self.hasEffect('狂暴')",
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "世界树之奇旅：怎么传送？",
+     "var": "far",
+     "options": [
+      {
+       "label": "传送至多 60 尺",
+       "value": "near"
+      },
+      {
+       "label": "传送至多 150 尺，并带上至多 6 个自愿生物（每次狂暴一次）",
+       "value": "far",
+       "when": "!self.hasEffect('世界树之奇旅·远距已用')"
+      }
+     ]
+    },
+    {
+     "kind": "if",
+     "when": "vars.far == 'far'",
+     "then": [
+      {
+       "kind": "chooseTargets",
+       "prompt": "带上谁？（你 10 尺内至多 6 个自愿生物，各自落在你目的地 10 尺内；落点在地图上点）",
+       "from": "all",
+       "count": "6",
+       "min": "0",
+       "exclude": [
+        "self"
+       ],
+       "within": {
+        "ft": "10"
+       },
+       "do": [
+        {
+         "kind": "move",
+         "mode": "teleport",
+         "ft": 160
+        }
+       ]
+      },
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "inline": {
+        "name": "世界树之奇旅·远距已用",
+        "text": "这次狂暴里已用过 150 尺的传送。",
+        "duration": {
+         "endsOn": [
+          {
+           "event": "effectEnded",
+           "when": "event.name == '狂暴'"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "kind": "move",
+       "mode": "teleport",
+       "ft": 150
+      }
+     ],
+     "else": [
+      {
+       "kind": "move",
+       "mode": "teleport",
+       "ft": 60
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

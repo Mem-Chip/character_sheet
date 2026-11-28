@@ -1,0 +1,67 @@
+{
+ "name": "拨挡攻击",
+ "automation": "full",
+ "text": "当你被一次伤害中包含钝击、穿刺或挥砍伤害的攻击检定命中时，你可以用反应把这次攻击对你造成的伤害减少 1d10 + 你的敏捷调整值 + 你的武僧等级。已自动化：只对攻击造成的钝击 / 穿刺 / 挥砍伤害弹出（豁免法术、坠落、陷阱不会问）；减伤后若伤害被减到 0 且你还有功力，会问你是否花 1 点功力重新定向：近战选 5 尺内、远程选 60 尺内的一个生物（掩护与视线由你判断），它做敏捷豁免（DC 8 + 感知调整值 + 熟练加值），失败受 2 个武艺骰 + 你的敏捷调整值、与原攻击同类型的伤害。",
+ "triggers": [
+  {
+   "id": "deflect",
+   "label": "拨挡攻击",
+   "on": "damageIncoming",
+   "role": "target",
+   "window": "before",
+   "optional": true,
+   "cost": [
+    { "economy": "reaction" }
+   ],
+   "when": "damage.isAttack && (damage.type == '钝击' || damage.type == '穿刺' || damage.type == '挥砍')",
+   "modify": [
+    {
+     "op": "reduceDamage",
+     "value": "1d10 + self.mod.dex + self.levelOf('武僧')"
+    }
+   ],
+   "do": [
+    {
+     "kind": "if",
+     "when": "self.resource('功力') >= 1 && (damage.amount <= 0 || ask('拨挡攻击：这次攻击的伤害被减到 0 了吗？（是的话可以花 1 点功力把部分伤害重新定向）'))",
+     "then": [
+      {
+       "kind": "if",
+       "when": "ask('拨挡攻击：花 1 点功力把部分伤害重新定向吗？')",
+       "then": [
+        {
+         "kind": "resource",
+         "id": "功力",
+         "delta": -1
+        },
+        {
+         "kind": "chooseTargets",
+         "prompt": "拨挡攻击：重新定向给谁？（近战 5 尺内；远程 60 尺内且不在掩护后；你要看得见）",
+         "from": "all",
+         "count": "1",
+         "min": "1",
+         "exclude": ["self"],
+         "within": { "ft": "cond(attack.melee, 5, 60)" },
+         "do": [
+          {
+           "kind": "save",
+           "ability": "dex",
+           "dc": "8 + self.mod.wis + self.pb",
+           "onFail": [
+            {
+             "kind": "damage",
+             "dice": "classTable('武艺') + classTable('武艺') + self.mod.dex",
+             "type": "damage.type"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

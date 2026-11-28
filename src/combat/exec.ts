@@ -141,6 +141,8 @@ export function resolveBool(tx: Tx, e: ExprSrc, scope: ScopeData, askTo: Id, lab
 
 export function runNodes(tx: Tx, nodes: Node[] | undefined, ctx: ExecCtx): void {
   if (!nodes?.length) return;
+  // 触发器 / 区域 / 效应的 do 不是从动作进来的，没有现成的伤害定义表：就地从这批节点里收（「豁免成功受一半」的 ref 才找得到）
+  if (!ctx.damageDefs) ctx = { ...ctx, damageDefs: collectDamageDefs(nodes) };
   const dmg = nodes.filter((n): n is Extract<Node, { kind: 'damage' }> => n.kind === 'damage');
   // 写在第一个伤害节点前面的 choose / number / modify 先做：伤害要用选出来的类型、减伤要先于反击
   const first = nodes.findIndex((n) => n.kind === 'damage');

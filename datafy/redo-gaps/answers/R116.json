@@ -1,0 +1,144 @@
+{
+ "name": "兽性狂暴",
+ "automation": "partial",
+ "text": "每当你激活狂暴时，从熊 / 鹰 / 狼里选一项：激活狂暴后用「兽性狂暴：选择形态」选一次（free 动作，只在狂暴期间可用），选定的形态会挂成一个随狂暴结束的效应。【熊】除力场、心灵、黯蚀、光耀外所有伤害类型（钝击、穿刺、挥砍、火焰、寒冷、闪电、雷鸣、强酸、毒素）的抗性。【狼】半径 5 尺的灵光：你 5 尺内的敌人被攻击时具有优势，你自己不算（原文是盟友的攻击，第三方攻击同一个敌人时多出来的优势请忽略）。【鹰】狂暴期间可以用一个附赠动作同时撤离与疾走（「兽性狂暴：鹰（撤离与疾走）」，选了鹰才可用）。「进入狂暴的那个附赠动作里顺带撤离与疾走」引擎没有时机可挂，那一下请直接用上面这个附赠动作条目。",
+ "actions": [
+  {
+   "id": "pick",
+   "name": "兽性狂暴：选择形态",
+   "activation": "free",
+   "requires": "self.hasEffect('狂暴') && !self.hasEffect('兽性狂暴：熊') && !self.hasEffect('兽性狂暴：鹰') && !self.hasEffect('兽性狂暴：狼')",
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "兽性狂暴：这次狂暴选哪一项？",
+     "options": [
+      {
+       "label": "熊",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "template": "兽性狂暴：熊"
+        }
+       ]
+      },
+      {
+       "label": "鹰",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "template": "兽性狂暴：鹰"
+        }
+       ]
+      },
+      {
+       "label": "狼",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "template": "兽性狂暴：狼"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "use",
+   "name": "兽性狂暴：鹰（撤离与疾走）",
+   "activation": "bonus",
+   "requires": "self.hasEffect('兽性狂暴：鹰')",
+   "root": [
+    {
+     "kind": "economy",
+     "move": "self.speed"
+    },
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "XPHB:action:撤离#撤离"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "兽性狂暴：熊": {
+   "name": "兽性狂暴：熊",
+   "text": "狂暴期间，除力场、心灵、黯蚀、光耀外所有伤害类型的抗性。",
+   "duration": {
+    "endsOn": [
+     {
+      "event": "effectEnded",
+      "when": "event.name == '狂暴'"
+     }
+    ]
+   },
+   "statics": [
+    {
+     "kind": "resist",
+     "values": [
+      "钝击",
+      "穿刺",
+      "挥砍",
+      "火焰",
+      "寒冷",
+      "闪电",
+      "雷鸣",
+      "强酸",
+      "毒素"
+     ]
+    }
+   ]
+  },
+  "兽性狂暴：鹰": {
+   "name": "兽性狂暴：鹰",
+   "text": "狂暴期间，可以用一个附赠动作同时撤离与疾走。",
+   "duration": {
+    "endsOn": [
+     {
+      "event": "effectEnded",
+      "when": "event.name == '狂暴'"
+     }
+    ]
+   }
+  },
+  "兽性狂暴：狼": {
+   "name": "兽性狂暴：狼",
+   "text": "狂暴期间，你的盟友对你 5 尺内的敌人的攻击检定具有优势。",
+   "duration": {
+    "endsOn": [
+     {
+      "event": "effectEnded",
+      "when": "event.name == '狂暴'"
+     }
+    ]
+   },
+   "aura": {
+    "id": "wolf",
+    "radius": 5,
+    "affects": "enemies",
+    "includeSelf": false,
+    "grant": {
+     "rollMods": [
+      {
+       "on": {
+        "kind": "attack"
+       },
+       "who": "against",
+       "when": "attacker.id != source.id",
+       "op": "adv",
+       "label": "兽性狂暴：狼（5 尺内的敌人）"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

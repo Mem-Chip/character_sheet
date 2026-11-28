@@ -1,0 +1,68 @@
+{
+ "name": "战斗魔法",
+ "automation": "full",
+ "text": "施展一道施法时间为动作的法术后，本回合可用附赠动作用一把武器发动一次攻击。选武器后攻击检定、伤害由引擎结算。",
+ "actions": [
+  {
+   "id": "weapon",
+   "name": "战斗魔法：附赠动作武器攻击",
+   "activation": "bonus",
+   "tags": [],
+   "requires": "turn.isMine && self.hasEffect('战斗魔法')",
+   "targeting": {
+    "type": "creature",
+    "count": 1
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "战斗魔法：用哪一把武器攻击",
+     "pool": {
+      "from": "attacks"
+     },
+     "var": "w"
+    },
+    {
+     "kind": "castFrom",
+     "fromVar": "w",
+     "to": "target",
+     "cost": []
+    },
+    {
+     "kind": "removeEffect",
+     "from": "self",
+     "match": {
+      "name": "战斗魔法"
+     }
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "id": "on-spell",
+   "label": "战斗魔法：施法触发",
+   "on": "spellCast",
+   "role": "actor",
+   "when": "action.kind == 'spell' && action.economy == 'action'",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "name": "战斗魔法",
+     "duration": {
+      "until": {
+       "at": "turnEnd",
+       "of": "bearer",
+       "nth": 0
+      }
+     },
+     "inline": {
+      "name": "战斗魔法",
+      "text": "本回合施展了一动作法术，可以以附赠动作进行一次武器攻击。"
+     }
+    }
+   ]
+  }
+ ]
+}

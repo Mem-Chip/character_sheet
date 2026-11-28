@@ -1,0 +1,54 @@
+{
+ "name": "警戒",
+ "automation": "full",
+ "text": "一名你可见的生物移动进你持握的近战武器的触及范围时，你可以用反应花 1 枚卓越骰对它做一次武器攻击；命中则把卓越骰加进伤害。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "警戒",
+   "activation": "reaction",
+   "trigger": {
+    "on": "enteredReach",
+    "role": "target",
+    "aim": "actor"
+   },
+   "cost": [
+    {
+     "resource": "卓越骰"
+    }
+   ],
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "警戒：用哪件武器攻击？",
+     "pool": {
+      "from": "attacks",
+      "melee": true,
+      "held": true
+     },
+     "var": "w"
+    },
+    {
+     "kind": "castFrom",
+     "fromVar": "w",
+     "to": "target",
+     "cost": [],
+     "with": {
+      "name": "警戒",
+      "rollMods": [
+       {
+        "on": {
+         "kind": "damage"
+        },
+        "who": "bearer",
+        "op": "addDice",
+        "value": "cond(self.levelOf('战士') >= 18, 1d12, cond(self.levelOf('战士') >= 10, 1d10, 1d8))",
+        "label": "警戒：卓越骰加入伤害"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "辟矢夺箭手套",
+  "automation": "partial",
+  "text": "被远程或投掷武器的攻击命中、且你至少空着一只手时，可以用反应减少 1d10 + 敏捷调整值的伤害（「空着一只手」请自己确认）。若伤害减到 0，你可以抓住击中你的抛掷物（抓取物品引擎不管，请手动处理）。",
+  "triggers": [
+    {
+      "id": "deflect",
+      "label": "辟矢夺箭",
+      "on": "damageIncoming",
+      "role": "target",
+      "window": "before",
+      "optional": true,
+      "when": "damage.isAttack && attack.weapon && attack.ranged",
+      "cost": [{ "economy": "reaction" }],
+      "modify": [{ "op": "reduceDamage", "value": "1d10 + self.mod.dex" }]
+    }
+  ]
+}

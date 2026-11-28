@@ -1,0 +1,108 @@
+{
+ "name": "斗转星移",
+ "automation": "partial",
+ "text": "反应（长休前一次）：你能看见的敌人的攻击检定命中你后，令该次攻击伤害减半，并迫使攻击者做感知豁免（DC 为你的法术豁免 DC），失败则受到等同于你实际承受伤害的心灵伤害（已自动，按受伤后的实际数值结算）。可消耗一个契约魔法法术位重置使用权。魅惑免疫在人物卡数据里只是说明，战斗里不会自动拦下魅惑，请人工处理。",
+ "triggers": [
+  {
+   "id": "bewilder",
+   "label": "斗转星移：伤害减半并反击攻击者",
+   "on": "attackHit",
+   "role": "target",
+   "window": "before",
+   "optional": true,
+   "when": "attacker.isEnemyOf(self) && canSee(self, attacker)",
+   "cost": [
+    {
+     "economy": "reaction"
+    },
+    {
+     "resource": "beguiling-defenses"
+    }
+   ],
+   "modify": [
+    {
+     "op": "halveDamage"
+    }
+   ],
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "斗转星移：反击",
+     "state": {
+      "atk": "attacker"
+     }
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "斗转星移：反击": {
+   "name": "斗转星移：反击",
+   "text": "这次攻击伤害结算后，攻击者做感知豁免，失败则受到等同于你承受伤害的心灵伤害。",
+   "duration": {
+    "until": {
+     "at": "turnEnd",
+     "of": "bearer",
+     "nth": 0
+    }
+   },
+   "triggers": [
+    {
+     "id": "rebuke",
+     "label": "斗转星移：攻击者的感知豁免与心灵反击",
+     "on": "damageTaken",
+     "role": "target",
+     "window": "after",
+     "when": "damage.amount > 0 && attacker.id == effect.state.atk",
+     "do": [
+      {
+       "kind": "save",
+       "to": "attacker",
+       "ability": "wis",
+       "dc": "self.spell.dc",
+       "onFail": [
+        {
+         "kind": "damage",
+         "to": "attacker",
+         "dice": "damage.amount",
+         "type": "心灵"
+        }
+       ]
+      },
+      {
+       "kind": "removeEffect",
+       "from": "self",
+       "match": {
+        "name": "斗转星移：反击"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "actions": [
+  {
+   "id": "use",
+   "name": "斗转星移：消耗契约魔法法术位重置",
+   "activation": "free",
+   "requires": "self.resource('beguiling-defenses') < 1",
+   "cost": [
+    {
+     "slot": {
+      "min": 1,
+      "max": 5
+     }
+    }
+   ],
+   "root": [
+    {
+     "kind": "resource",
+     "id": "beguiling-defenses",
+     "delta": 1
+    }
+   ]
+  }
+ ]
+}

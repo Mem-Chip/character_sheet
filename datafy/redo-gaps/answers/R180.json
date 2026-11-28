@@ -1,0 +1,173 @@
+{
+ "name": "心灵之刃",
+ "automation": "partial",
+ "text": "执行攻击动作时塑出心灵之刃攻击（近战 1d6，或投掷远程 60 尺，伤害 1d6 心灵，攻击与伤害按力量 / 敏捷取高）；本回合用过后可以附赠动作再化一把攻击（1d4）。「另一只手空闲」由人确认；借机攻击时化刃、远程的远射程（120 尺）劣势由人处理。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "心灵之刃",
+   "activation": "none",
+   "cost": [
+    {
+     "economy": "attack"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": "reach"
+   },
+   "tags": [
+    "weapon"
+   ],
+   "root": [
+    {
+     "kind": "attack",
+     "bonus": "self.pb + max(self.mod.str, self.mod.dex)",
+     "attack": {
+      "melee": true,
+      "weapon": true,
+      "ability": "dex",
+      "damageType": "心灵",
+      "item": "心灵之刃"
+     },
+     "onHit": [
+      {
+       "kind": "damage",
+       "dice": "1d6 + max(self.mod.str, self.mod.dex)",
+       "type": "心灵"
+      }
+     ]
+    },
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "心灵之刃：本回合已化刃"
+    }
+   ]
+  },
+  {
+   "id": "useRanged",
+   "name": "心灵之刃（远程）",
+   "activation": "none",
+   "cost": [
+    {
+     "economy": "attack"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 60
+   },
+   "tags": [
+    "weapon"
+   ],
+   "root": [
+    {
+     "kind": "attack",
+     "bonus": "self.pb + max(self.mod.str, self.mod.dex)",
+     "attack": {
+      "ranged": true,
+      "weapon": true,
+      "ability": "dex",
+      "damageType": "心灵",
+      "item": "心灵之刃"
+     },
+     "onHit": [
+      {
+       "kind": "damage",
+       "dice": "1d6 + max(self.mod.str, self.mod.dex)",
+       "type": "心灵"
+      }
+     ]
+    },
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "心灵之刃：本回合已化刃"
+    }
+   ]
+  },
+  {
+   "id": "bonus",
+   "name": "心灵之刃（附赠）",
+   "activation": "bonus",
+   "requires": "turn.isMine && self.hasEffect('心灵之刃：本回合已化刃') && ask('另一只手空闲吗？')",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": "reach"
+   },
+   "tags": [
+    "weapon"
+   ],
+   "root": [
+    {
+     "kind": "attack",
+     "bonus": "self.pb + max(self.mod.str, self.mod.dex)",
+     "attack": {
+      "melee": true,
+      "weapon": true,
+      "ability": "dex",
+      "damageType": "心灵",
+      "item": "心灵之刃"
+     },
+     "onHit": [
+      {
+       "kind": "damage",
+       "dice": "1d4 + max(self.mod.str, self.mod.dex)",
+       "type": "心灵"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "bonusRanged",
+   "name": "心灵之刃（附赠，远程）",
+   "activation": "bonus",
+   "requires": "turn.isMine && self.hasEffect('心灵之刃：本回合已化刃') && ask('另一只手空闲吗？')",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 60
+   },
+   "tags": [
+    "weapon"
+   ],
+   "root": [
+    {
+     "kind": "attack",
+     "bonus": "self.pb + max(self.mod.str, self.mod.dex)",
+     "attack": {
+      "ranged": true,
+      "weapon": true,
+      "ability": "dex",
+      "damageType": "心灵",
+      "item": "心灵之刃"
+     },
+     "onHit": [
+      {
+       "kind": "damage",
+       "dice": "1d4 + max(self.mod.str, self.mod.dex)",
+       "type": "心灵"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "心灵之刃：本回合已化刃": {
+   "text": "本回合已用心灵之刃攻击，可以用附赠动作再化出一把。",
+   "duration": {
+    "until": {
+     "at": "turnEnd",
+     "of": "bearer",
+     "nth": 0
+    }
+   }
+  }
+ }
+}

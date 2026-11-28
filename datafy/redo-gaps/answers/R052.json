@@ -1,0 +1,61 @@
+{
+ "name": "徒手战斗",
+ "automation": "partial",
+ "text": "徒手打击命中时可改为造成 1d6 + 力量调整值的钝击伤害（没有持握任何武器和盾牌时为 1d8），而非原本的 1 + 力量调整值：写成命中时多加一份「1d6 - 1」（或 1d8 - 1），合起来正好是 1d6 + 力量调整值，重击时骰子照常翻倍。这一半只对没有武艺骰的人生效（武僧有自己的武艺骰，请直接用武艺）。每当你的回合开始时，可以对一个因你受擒的生物造成 1d4 钝击伤害（自动，按受擒状态的施加者认出）。「是否没有持握武器与盾牌」会问你。",
+ "triggers": [
+  {
+   "id": "strike",
+   "label": "徒手战斗：强化徒手打击",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "when": "attack.unarmed && self.levelOf('武僧') == 0",
+   "do": [
+    {
+     "kind": "if",
+     "when": "ask('你这次攻击时没有持握任何武器和盾牌吗？（是：伤害骰为 d8；否：d6）')",
+     "then": [
+      {
+       "kind": "addDamage",
+       "dice": "1d8 - 1",
+       "type": "钝击"
+      }
+     ],
+     "else": [
+      {
+       "kind": "addDamage",
+       "dice": "1d6 - 1",
+       "type": "钝击"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "grappled",
+   "label": "徒手战斗：回合开始对受擒的生物造成 1d4",
+   "on": "turnStarted",
+   "role": "actor",
+   "optional": true,
+   "when": "turn.isMine",
+   "do": [
+    {
+     "kind": "chooseTargets",
+     "prompt": "徒手战斗：对哪个被你擒抱的生物造成 1d4 钝击伤害？",
+     "from": "enemies",
+     "count": "1",
+     "min": "0",
+     "filter": "target.has('受擒') && target.effect('XPHB:condition:受擒').source == self.id",
+     "do": [
+      {
+       "kind": "damage",
+       "dice": "1d4",
+       "type": "钝击"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

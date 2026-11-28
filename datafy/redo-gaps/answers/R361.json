@@ -1,0 +1,124 @@
+{
+ "name": "风暴法球",
+ "automation": "partial",
+ "text": "专注至多 1 分钟。150 尺内一点为中心出现半径 20 尺的强风球体：出现时身处其中的生物做力量豁免，失败受 (环阶 - 2)d6 钝击伤害（4 环 2d6，每高一环 +1d6）；在球体内结束回合的生物也要做这次豁免（每个生物每回合限一次）；球体内是困难地形。持续期间每个你的回合可用附赠动作令球心射出闪电：对距球心 60 尺内的生物进行远程法术攻击（目标在球体内时具有优势，引擎自动判断），命中受 (环阶)d6 闪电伤害。引擎不管：「距球心 60 尺」（动作栏不限距离，请自己把握）、球体周围 30 尺内为聆听所做察觉检定的劣势。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "风暴法球",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 4
+     }
+    }
+   ],
+   "concentration": {
+    "minutes": 1
+   },
+   "targeting": {
+    "type": "area",
+    "range": 150,
+    "area": {
+     "shape": "sphere",
+     "radius": 20
+    }
+   },
+   "root": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "风暴法球",
+     "state": {
+      "lv": "slot.level"
+     }
+    },
+    {
+     "kind": "zone",
+     "name": "风暴法球",
+     "on": [
+      "create",
+      "enter",
+      "turnEnd"
+     ],
+     "affects": "all",
+     "oncePerTurn": true,
+     "difficult": true,
+     "do": [
+      {
+       "kind": "save",
+       "ability": "str",
+       "dc": "self.spell.dc",
+       "onFail": [
+        {
+         "kind": "damage",
+         "dice": "(slot.level - 2)d6",
+         "type": "钝击"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "bolt",
+   "name": "风暴法球：闪电",
+   "activation": "bonus",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "requires": "self.hasEffect('风暴法球') && turn.isMine",
+   "targeting": {
+    "type": "creature",
+    "count": 1
+   },
+   "root": [
+    {
+     "kind": "attack",
+     "attack": {
+      "ranged": true,
+      "spell": true
+     },
+     "onHit": [
+      {
+       "kind": "damage",
+       "dice": "(self.effect('风暴法球').state.lv)d6",
+       "type": "闪电"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "风暴法球": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "rollMods": [
+    {
+     "on": {
+      "kind": "attack",
+      "attack": {
+       "ranged": true,
+       "spell": true
+      }
+     },
+     "who": "bearer",
+     "when": "includes(action.name, '闪电') && inZone(target, self, '风暴法球')",
+     "op": "adv",
+     "label": "风暴法球：目标在球体内，攻击检定具有优势"
+    }
+   ],
+   "text": "维持半径 20 尺的强风球体。每个你的回合可以用附赠动作从球心射出闪电，目标在球体内时攻击检定具有优势。"
+  }
+ }
+}

@@ -1,0 +1,395 @@
+{
+ "name": "迷锁触碰",
+ "automation": "partial",
+ "text": "【迷锁守护】法术攻击命中你、或你对抗法术的豁免失败时，可以用反应在密斯特拉之触表上掷 1d20 得到一个效应（豁免 DC = 8 + 熟练加值 + 该专长提升的属性调整值，这里按智力 / 感知 / 魅力调整值取高）。每次长休恢复熟练加值次。表中力场爆发、震慑你自己、AC +2 自动结算；心灵链接、重力反转、点燃、法术消散、对施法者的震慑豁免、AC 提高后是否改为失手由你自己处理。力场爆发每个生物各掷一次伤害骰（原文没写清是否共用）。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "迷锁触碰：法术攻击命中时",
+   "activation": "reaction",
+   "trigger": {
+    "on": "attackHit",
+    "role": "target",
+    "window": "before",
+    "when": "attack.spell"
+   },
+   "cost": [
+    {
+     "resource": "mythal-ward"
+    }
+   ],
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "table",
+     "dice": "1d20",
+     "label": "密斯特拉之触",
+     "rows": [
+      {
+       "min": 1,
+       "max": 2,
+       "text": "力场爆发：你和 15 尺内每个生物敏捷豁免，失败受触发法术环阶 d8 力场伤害，成功半伤",
+       "do": [
+        {
+         "kind": "save",
+         "to": "self",
+         "ability": "dex",
+         "dc": "8 + self.pb + max(self.mod.int, self.mod.wis, self.mod.cha)",
+         "onFail": [
+          {
+           "kind": "damage",
+           "id": "mf",
+           "dice": "(action.parent.spell.slot)d8",
+           "type": "力场",
+           "to": "self"
+          }
+         ],
+         "onSuccess": [
+          {
+           "kind": "damage",
+           "ref": "mf",
+           "scale": 0.5,
+           "to": "self"
+          }
+         ]
+        },
+        {
+         "kind": "chooseTargets",
+         "prompt": "密斯特拉之触：15 尺内的生物各做敏捷豁免",
+         "from": "all",
+         "count": "30",
+         "min": "30",
+         "within": {
+          "ft": "15"
+         },
+         "exclude": [
+          "self"
+         ],
+         "do": [
+          {
+           "kind": "save",
+           "ability": "dex",
+           "dc": "8 + self.pb + max(self.mod.int, self.mod.wis, self.mod.cha)",
+           "onFail": [
+            {
+             "kind": "damage",
+             "id": "mf2",
+             "dice": "(action.parent.spell.slot)d8",
+             "type": "力场"
+            }
+           ],
+           "onSuccess": [
+            {
+             "kind": "damage",
+             "ref": "mf2",
+             "scale": 0.5
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "min": 3,
+       "max": 7,
+       "text": "你和触发法术的施法者心灵链接 1 小时（请自己记录）",
+       "do": [
+        {
+         "kind": "note",
+         "text": "你和触发法术的施法者建立心灵链接，持续 1 小时。"
+        }
+       ]
+      },
+      {
+       "min": 8,
+       "max": 10,
+       "text": "半径 15 尺、高 60 尺的重力反转 1 分钟（请自己处理）",
+       "do": [
+        {
+         "kind": "note",
+         "text": "以你为中心半径 15 尺、高 60 尺的柱状区域重力反转，持续 1 分钟，如同反转重力。"
+        }
+       ]
+      },
+      {
+       "min": 11,
+       "max": 13,
+       "text": "你和施法者各做体质豁免，失败震慑至其下个回合结束",
+       "do": [
+        {
+         "kind": "save",
+         "to": "self",
+         "ability": "con",
+         "dc": "8 + self.pb + max(self.mod.int, self.mod.wis, self.mod.cha)",
+         "onFail": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "XPHB:condition:震慑",
+           "duration": {
+            "until": {
+             "at": "turnEnd",
+             "of": "bearer",
+             "nth": 1
+            }
+           }
+          }
+         ]
+        },
+        {
+         "kind": "note",
+         "text": "触发法术的施法者也做一次体质豁免（DC 同上），失败则震慑至其下个回合结束，请在施法者身上处理。"
+        }
+       ]
+      },
+      {
+       "min": 14,
+       "max": 17,
+       "text": "你的 AC +2，持续 1 分钟",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "inline": {
+          "name": "迷锁触碰：AC+2",
+          "duration": {
+           "minutes": 1
+          },
+          "statics": [
+           {
+            "kind": "ac",
+            "bonus": 2
+           }
+          ]
+         }
+        },
+        {
+         "kind": "note",
+         "text": "若触发的是法术攻击，AC 提高后可能使它改为失手，请自己重新判定。"
+        }
+       ]
+      },
+      {
+       "min": 18,
+       "max": 19,
+       "text": "施法者 10 尺内无人持有的非魔法易燃物燃烧（请自己处理）",
+       "do": [
+        {
+         "kind": "note",
+         "text": "触发法术的施法者 10 尺内、无人着装或携带的非魔法易燃物被点燃，受 1d4 火焰伤害并开始燃烧。"
+        }
+       ]
+      },
+      {
+       "min": 20,
+       "text": "触发法术消散、不产生效应",
+       "do": [
+        {
+         "kind": "note",
+         "text": "触发法术消散且不产生效应，施展它的动作被浪费；若用法术位施展则不消耗法术位（请自己处理）。"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "save",
+   "name": "迷锁触碰：对抗法术豁免失败时",
+   "activation": "reaction",
+   "trigger": {
+    "on": "saveFailed",
+    "role": "target",
+    "window": "after",
+    "when": "roll.spell"
+   },
+   "cost": [
+    {
+     "resource": "mythal-ward"
+    }
+   ],
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "table",
+     "dice": "1d20",
+     "label": "密斯特拉之触",
+     "rows": [
+      {
+       "min": 1,
+       "max": 2,
+       "text": "力场爆发：你和 15 尺内每个生物敏捷豁免，失败受触发法术环阶 d8 力场伤害，成功半伤",
+       "do": [
+        {
+         "kind": "save",
+         "to": "self",
+         "ability": "dex",
+         "dc": "8 + self.pb + max(self.mod.int, self.mod.wis, self.mod.cha)",
+         "onFail": [
+          {
+           "kind": "damage",
+           "id": "mf",
+           "dice": "(action.parent.spell.slot)d8",
+           "type": "力场",
+           "to": "self"
+          }
+         ],
+         "onSuccess": [
+          {
+           "kind": "damage",
+           "ref": "mf",
+           "scale": 0.5,
+           "to": "self"
+          }
+         ]
+        },
+        {
+         "kind": "chooseTargets",
+         "prompt": "密斯特拉之触：15 尺内的生物各做敏捷豁免",
+         "from": "all",
+         "count": "30",
+         "min": "30",
+         "within": {
+          "ft": "15"
+         },
+         "exclude": [
+          "self"
+         ],
+         "do": [
+          {
+           "kind": "save",
+           "ability": "dex",
+           "dc": "8 + self.pb + max(self.mod.int, self.mod.wis, self.mod.cha)",
+           "onFail": [
+            {
+             "kind": "damage",
+             "id": "mf2",
+             "dice": "(action.parent.spell.slot)d8",
+             "type": "力场"
+            }
+           ],
+           "onSuccess": [
+            {
+             "kind": "damage",
+             "ref": "mf2",
+             "scale": 0.5
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "min": 3,
+       "max": 7,
+       "text": "你和触发法术的施法者心灵链接 1 小时（请自己记录）",
+       "do": [
+        {
+         "kind": "note",
+         "text": "你和触发法术的施法者建立心灵链接，持续 1 小时。"
+        }
+       ]
+      },
+      {
+       "min": 8,
+       "max": 10,
+       "text": "半径 15 尺、高 60 尺的重力反转 1 分钟（请自己处理）",
+       "do": [
+        {
+         "kind": "note",
+         "text": "以你为中心半径 15 尺、高 60 尺的柱状区域重力反转，持续 1 分钟，如同反转重力。"
+        }
+       ]
+      },
+      {
+       "min": 11,
+       "max": 13,
+       "text": "你和施法者各做体质豁免，失败震慑至其下个回合结束",
+       "do": [
+        {
+         "kind": "save",
+         "to": "self",
+         "ability": "con",
+         "dc": "8 + self.pb + max(self.mod.int, self.mod.wis, self.mod.cha)",
+         "onFail": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "XPHB:condition:震慑",
+           "duration": {
+            "until": {
+             "at": "turnEnd",
+             "of": "bearer",
+             "nth": 1
+            }
+           }
+          }
+         ]
+        },
+        {
+         "kind": "note",
+         "text": "触发法术的施法者也做一次体质豁免（DC 同上），失败则震慑至其下个回合结束，请在施法者身上处理。"
+        }
+       ]
+      },
+      {
+       "min": 14,
+       "max": 17,
+       "text": "你的 AC +2，持续 1 分钟",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "inline": {
+          "name": "迷锁触碰：AC+2",
+          "duration": {
+           "minutes": 1
+          },
+          "statics": [
+           {
+            "kind": "ac",
+            "bonus": 2
+           }
+          ]
+         }
+        },
+        {
+         "kind": "note",
+         "text": "若触发的是法术攻击，AC 提高后可能使它改为失手，请自己重新判定。"
+        }
+       ]
+      },
+      {
+       "min": 18,
+       "max": 19,
+       "text": "施法者 10 尺内无人持有的非魔法易燃物燃烧（请自己处理）",
+       "do": [
+        {
+         "kind": "note",
+         "text": "触发法术的施法者 10 尺内、无人着装或携带的非魔法易燃物被点燃，受 1d4 火焰伤害并开始燃烧。"
+        }
+       ]
+      },
+      {
+       "min": 20,
+       "text": "触发法术消散、不产生效应",
+       "do": [
+        {
+         "kind": "note",
+         "text": "触发法术消散且不产生效应，施展它的动作被浪费；若用法术位施展则不消耗法术位（请自己处理）。"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

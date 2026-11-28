@@ -1,0 +1,16 @@
+{
+ "name": "永恒追猎",
+ "automation": "full",
+ "text": "受到伤害不会打断你对猎人印记的专注：为猎人印记做的专注检定自动成功。",
+ "rollMods": [
+  {
+   "on": {
+    "kind": "concentration"
+   },
+   "who": "bearer",
+   "when": "self.hasEffect('猎人印记')",
+   "op": "autoSucceed",
+   "label": "永恒追猎：猎人印记的专注不会被伤害打断"
+  }
+ ]
+}

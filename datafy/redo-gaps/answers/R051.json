@@ -1,0 +1,38 @@
+{
+ "name": "耐性",
+ "automation": "full",
+ "text": "【悍不畏死】死亡豁免检定自动带优势。【高速恢复】附赠动作消耗并投掷一枚生命值骰（先花面数大的），恢复等于掷骰结果的生命值。没有生命值骰时不能用。",
+ "actions": [
+  {
+   "id": "recover",
+   "name": "耐性：高速恢复",
+   "activation": "bonus",
+   "requires": "self.hitDiceLeft() > 0",
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "hitDie",
+     "to": "self",
+     "var": "hd"
+    },
+    {
+     "kind": "heal",
+     "to": "self",
+     "amount": "vars.hd"
+    }
+   ]
+  }
+ ],
+ "rollMods": [
+  {
+   "on": {
+    "kind": "deathSave"
+   },
+   "who": "bearer",
+   "op": "adv",
+   "label": "耐性：悍不畏死"
+  }
+ ]
+}

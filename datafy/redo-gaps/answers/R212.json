@@ -1,0 +1,105 @@
+{
+ "name": "土巨灵之碾压",
+ "automation": "full",
+ "text": "施展至圣斩后，可消耗 1 次引导神力：至圣斩的目标陷入受擒状态，受擒期间处于束缚（逃脱 DC 等于你的法术豁免 DC）。被擒者用「土巨灵之碾压：挣脱」做力量（运动）或敏捷（体操）检定，成功则解除。",
+ "triggers": [
+  {
+   "id": "dao-crush",
+   "label": "土巨灵之碾压",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "action.kind == 'spell' && (action.name == '至圣斩' || action.key == 'XPHB:spell:至圣斩')",
+   "cost": [
+    {
+     "resource": "channel-divinity"
+    }
+   ],
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "target",
+     "template": "土巨灵之碾压",
+     "state": {
+      "dc": "self.spell.dc"
+     }
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "土巨灵之碾压": {
+   "text": "处于受擒状态（逃脱 DC 等于施法者的法术豁免 DC），受擒期间同时处于束缚状态。",
+   "duration": {
+    "manual": true
+   },
+   "implies": [
+    "XPHB:condition:受擒",
+    "XPHB:condition:束缚"
+   ],
+   "grants": [
+    "escape"
+   ]
+  }
+ },
+ "actions": [
+  {
+   "id": "escape",
+   "name": "土巨灵之碾压：挣脱",
+   "activation": "action",
+   "requires": "self.hasEffect('土巨灵之碾压')",
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "挣脱用哪种检定？",
+     "options": [
+      {
+       "label": "力量（运动）",
+       "do": [
+        {
+         "kind": "check",
+         "ability": "str",
+         "skill": "运动",
+         "dc": "self.effect('土巨灵之碾压').state.dc",
+         "onSuccess": [
+          {
+           "kind": "removeEffect",
+           "from": "self",
+           "match": {
+            "name": "土巨灵之碾压"
+           }
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "label": "敏捷（体操）",
+       "do": [
+        {
+         "kind": "check",
+         "ability": "dex",
+         "skill": "体操",
+         "dc": "self.effect('土巨灵之碾压').state.dc",
+         "onSuccess": [
+          {
+           "kind": "removeEffect",
+           "from": "self",
+           "match": {
+            "name": "土巨灵之碾压"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

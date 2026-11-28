@@ -1,0 +1,89 @@
+{
+ "name": "致病辐射",
+ "automation": "partial",
+ "text": "专注至多 10 分钟。120 尺内一点为中心的 30 尺半径绿色微光，留在地图上、随专注消失。生物在某一回合内第一次进入区域、或在其中开始回合时做体质豁免，失败受 4d10 光耀伤害、承受 1 级力竭（自动挂在这道法术的专注上，法术结束时随之移除），并散发 5 尺半径绿光（同一生物每回合只结算一次；法术出现时已在里面的生物要等进入或开始回合才豁免）。绿光让生物无法从隐形中获益、光芒绕过拐角，引擎不处理，请人工判定。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "致病辐射",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 4
+     }
+    }
+   ],
+   "concentration": {
+    "minutes": 10
+   },
+   "targeting": {
+    "type": "area",
+    "range": 120,
+    "area": {
+     "shape": "sphere",
+     "radius": 30
+    }
+   },
+   "root": [
+    {
+     "kind": "zone",
+     "on": [
+      "enter",
+      "turnStart"
+     ],
+     "affects": "all",
+     "oncePerTurn": true,
+     "do": [
+      {
+       "kind": "save",
+       "ability": "con",
+       "dc": "self.spell.dc",
+       "onFail": [
+        {
+         "kind": "damage",
+         "dice": "4d10",
+         "type": "光耀"
+        },
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "XPHB:condition:力竭",
+         "link": true
+        },
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "致病辐射：绿光",
+         "link": true
+        }
+       ]
+      }
+     ],
+     "name": "致病辐射"
+    },
+    {
+     "kind": "note",
+     "text": "光芒绕过拐角；散发绿光的生物无法从隐形中获益（视线与隐形引擎不处理，请人工判定）。"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "致病辐射：绿光": {
+   "tags": [
+    "magical",
+    "spell",
+    "debuff"
+   ],
+   "duration": {
+    "minutes": 10
+   },
+   "text": "散发 5 尺半径的绿色微光；这个光线让生物无法从隐形中获益（引擎不处理隐形，请人工判定）。"
+  }
+ }
+}

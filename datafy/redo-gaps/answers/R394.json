@@ -1,0 +1,25 @@
+{
+ "name": "不灭哨卫",
+ "automation": "full",
+ "text": "当你生命值降至 0 但尚未被直接杀死时，可以选择让生命值降到 1，然后恢复圣武士等级三倍的生命值（合并成一次设定：1 + 3 × 圣武士等级，不超过生命值上限）。每次长休一次。已自动：只在这次伤害没有直接杀死你（降到 0 后剩余的伤害（扣掉临时生命值后）小于你的生命值上限）时提供。不会因魔法而衰老是叙事，不处理。",
+ "triggers": [
+  {
+   "id": "undying",
+   "label": "不灭哨卫",
+   "on": "reducedTo0",
+   "role": "target",
+   "window": "before",
+   "optional": true,
+   "when": "damage.amount - self.tempHp - self.hp < self.hpMax",
+   "cost": [
+    { "resource": "undyingSentinel" }
+   ],
+   "modify": [
+    {
+     "op": "setHp",
+     "value": "min(self.hpMax, 1 + 3 * self.levelOf('圣武士'))"
+    }
+   ]
+  }
+ ]
+}

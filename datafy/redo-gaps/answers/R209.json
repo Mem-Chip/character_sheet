@@ -1,0 +1,100 @@
+{
+ "name": "钢铁之躯",
+ "automation": "partial",
+ "text": "专注至多 1 小时。触碰一名自愿生物：它获得钝击、火焰、穿刺、挥砍抗性，免疫毒素伤害与麻痹、石化、中毒状态；施法时它身上已有的这些状态立即结束（自动）。【人工处理】期间力竭等级不会提升，引擎不拦。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "钢铁之躯",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 8
+     }
+    }
+   ],
+   "concentration": {
+    "hours": 1
+   },
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": "touch"
+   },
+   "root": [
+    {
+     "kind": "removeEffect",
+     "from": "target",
+     "match": {
+      "implies": "麻痹"
+     }
+    },
+    {
+     "kind": "removeEffect",
+     "from": "target",
+     "match": {
+      "implies": "石化"
+     }
+    },
+    {
+     "kind": "removeEffect",
+     "from": "target",
+     "match": {
+      "implies": "中毒"
+     }
+    },
+    {
+     "kind": "applyEffect",
+     "to": "target",
+     "template": "钢铁之躯"
+    },
+    {
+     "kind": "note",
+     "text": "钢铁之躯：法术持续期间目标的力竭等级不会提升（引擎不拦，请人工留意）。"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "钢铁之躯": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "duration": {
+    "hours": 1
+   },
+   "statics": [
+    {
+     "kind": "resist",
+     "values": [
+      "钝击",
+      "火焰",
+      "穿刺",
+      "挥砍"
+     ]
+    },
+    {
+     "kind": "immune",
+     "values": [
+      "毒素"
+     ]
+    },
+    {
+     "kind": "conditionImmune",
+     "values": [
+      "麻痹",
+      "石化",
+      "中毒"
+     ]
+    }
+   ],
+   "text": "力竭等级不会提升；获得对钝击、火焰、穿刺和挥砍伤害的抗性；免疫毒素伤害以及麻痹、石化和中毒状态。"
+  }
+ }
+}

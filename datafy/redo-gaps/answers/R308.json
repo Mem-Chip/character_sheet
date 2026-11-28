@@ -1,0 +1,80 @@
+{
+ "name": "敌群环绕",
+ "automation": "partial",
+ "text": "迫使 120 尺内一名可见生物智力豁免（免疫恐慌者自动通过：请自己判断）。失败则在持续时间内把所有可见生物视作敌人；每次受到伤害时可以重复豁免，成功则结束效应（自动）。选目标时随机选择、必须进行借机攻击，引擎不管，请自己处理。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "敌群环绕",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 3
+     }
+    }
+   ],
+   "concentration": {
+    "minutes": 1
+   },
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 120
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "int",
+     "dc": "self.spell.dc",
+     "onFail": [
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "template": "敌群环绕"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "敌群环绕": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "text": "将所有可见生物视作敌人。选择目标时必须从射程内的可见目标中随机选择；若有生物引发借机攻击必须发动攻击；每次受到伤害时可重复智力豁免以结束此效应。",
+   "triggers": [
+    {
+     "id": "bewilder-resave",
+     "label": "敌群环绕：受伤重复豁免",
+     "on": "damageTaken",
+     "role": "target",
+     "window": "after",
+     "when": "damage.amount > 0",
+     "do": [
+      {
+       "kind": "save",
+       "ability": "int",
+       "dc": "source.spell.dc",
+       "onSuccess": [
+        {
+         "kind": "removeEffect",
+         "match": {
+          "name": "敌群环绕"
+         },
+         "from": "target"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

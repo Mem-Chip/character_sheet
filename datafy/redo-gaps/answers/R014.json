@@ -1,0 +1,32 @@
+{
+ "name": "猎手感知",
+ "automation": "full",
+ "text": "以一个动作，选择 60 尺内你能看见的一个生物，立刻知晓它的伤害抗性、伤害免疫和易伤（被预言系魔法隐瞒的，只会得知它什么都没有，这一条由 DM 把握）。次数等于感知调整值（至少 1 次），长休恢复。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "猎手感知",
+   "activation": "action",
+   "cost": [
+    {
+     "resource": "猎手感知"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 60
+   },
+   "root": [
+    {
+     "kind": "reveal",
+     "what": [
+      "resist",
+      "immune",
+      "vuln"
+     ]
+    }
+   ]
+  }
+ ]
+}

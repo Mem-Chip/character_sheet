@@ -1,0 +1,60 @@
+{
+  "name": "新晋龙巫教徒",
+  "automation": "full",
+  "text": "【龙之舌】习得龙语（静态）。【龙之威】以魔法动作令 30 尺内你可见的一名生物做感知豁免（DC = 8 + 感知调整值 + 熟练加值），失败则陷入恐慌，持续到你的下个回合结束；豁免成功或该效应结束时，目标 24 小时内免疫「龙之威」（引擎在目标身上挂「龙之威免疫」记号，选目标时会排除带记号的）。【饮惧为励】令生物因你陷入恐慌时，若你没有英雄激励，可以消耗一次获得英雄激励（短休或长休恢复）。",
+  "actions": [
+    {
+      "id": "use",
+      "name": "新晋龙巫教徒：龙之威",
+      "activation": "action",
+      "tags": ["magical"],
+      "targeting": {
+        "type": "creature",
+        "count": 1,
+        "range": 30,
+        "filter": "canSee(self, target) && target.id != self.id && !target.hasEffect('龙之威免疫')"
+      },
+      "root": [
+        {
+          "kind": "save",
+          "ability": "wis",
+          "dc": "8 + self.pb + self.mod.wis",
+          "onFail": [
+            { "kind": "applyEffect", "to": "target", "template": "龙之威" },
+            {
+              "kind": "choose",
+              "prompt": "饮惧为励：现在获得英雄激励吗？（短休或长休恢复）",
+              "options": [
+                { "label": "不用" },
+                {
+                  "label": "获得英雄激励",
+                  "when": "self.resource('英雄激励') < 1 && self.resource('drink-fear') > 0",
+                  "do": [
+                    { "kind": "resource", "id": "drink-fear", "delta": -1 },
+                    { "kind": "restore", "resource": "英雄激励", "to": "self" }
+                  ]
+                }
+              ]
+            }
+          ],
+          "onSuccess": [
+            { "kind": "applyEffect", "to": "target", "template": "龙之威免疫" }
+          ]
+        }
+      ]
+    }
+  ],
+  "effects": {
+    "龙之威": {
+      "tags": ["magical"],
+      "implies": ["XPHB:condition:恐慌"],
+      "duration": { "until": { "at": "turnEnd", "of": "source", "nth": 1 } },
+      "onEnd": [{ "kind": "applyEffect", "to": "self", "template": "龙之威免疫" }],
+      "text": "恐慌，持续到施加者的下个回合结束；结束后 24 小时内免疫龙之威。"
+    },
+    "龙之威免疫": {
+      "duration": { "hours": 24 },
+      "text": "24 小时内免疫龙之威的恐慌效应。"
+    }
+  }
+}

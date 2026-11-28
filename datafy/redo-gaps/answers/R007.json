@@ -1,0 +1,46 @@
+{
+ "name": "暴风骤岚之恩惠",
+ "automation": "partial",
+ "text": "【暴风之眼】对闪电与雷鸣伤害具有抗性（生命值高于一半时减半）；浴血期间（生命值不高于一半）对闪电与雷鸣伤害免疫（伤害归零）。【风暴之力】生物对抗你施展的法术所做的豁免具有劣势：引擎在豁免掷骰前读不到这道法术最终会造成什么伤害类型，所以法术还没掷过伤害时会问你一句「是否造成闪电或雷鸣伤害」，回答是才加劣势。",
+ "triggers": [
+  {
+   "id": "storm-eye-resist",
+   "label": "暴风之眼：闪电与雷鸣抗性",
+   "on": "damageIncoming",
+   "role": "target",
+   "window": "before",
+   "when": "self.hp > floor(self.hpMax / 2) && (damage.type == '闪电' || damage.type == '雷鸣')",
+   "modify": [
+    {
+     "op": "halveDamage"
+    }
+   ]
+  },
+  {
+   "id": "storm-eye-immunity",
+   "label": "暴风之眼：浴血免疫闪电与雷鸣",
+   "on": "damageIncoming",
+   "role": "target",
+   "window": "before",
+   "when": "self.hp <= floor(self.hpMax / 2) && (damage.type == '闪电' || damage.type == '雷鸣')",
+   "modify": [
+    {
+     "op": "cancel"
+    }
+   ]
+  },
+  {
+   "id": "storm-power",
+   "label": "风暴之力：对抗电鸣法术豁免劣势",
+   "on": "d20Rolled",
+   "role": "any",
+   "window": "before",
+   "when": "roll.kind == 'save' && roll.spell && action.kind == 'spell' && action.by == self && (action.damage.type == '闪电' || action.damage.type == '雷鸣' || ask('该法术是否造成闪电或雷鸣伤害？'))",
+   "modify": [
+    {
+     "op": "disadv"
+    }
+   ]
+  }
+ ]
+}

@@ -3473,7 +3473,15 @@
    ],
    "grants": [],
    "choices": [],
-   "resources": [],
+   "resources": [
+    {
+     "id": "poison-doses",
+     "name": "毒师：毒药剂数",
+     "formula": "pb",
+     "recovery": "long",
+     "by": "ai"
+    }
+   ],
    "confidence": "high"
   },
   "XPHB:劈砍者": {
@@ -5530,7 +5538,15 @@
    ],
    "grants": [],
    "choices": [],
-   "resources": [],
+   "resources": [
+    {
+     "id": "overchannel",
+     "name": "超限导能次数",
+     "formula": "20",
+     "recovery": "long",
+     "by": "ai"
+    }
+   ],
    "confidence": "high"
   },
   "XPHB:魔契师:唤醒心灵:3": {

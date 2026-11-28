@@ -37,13 +37,13 @@
   },
   "AU:奥法超负荷": {
    "name": "奥法超负荷",
-   "automation": "partial",
-   "text": "习得火焰箭属于人物卡静态层授予。能量如潮：施展塑能法术并造成伤害时，可将熟练加值加入其中一枚伤害骰。法术攻击命中时已自动化；需要豁免的法术引擎无法在伤害窗口直接加值，需手动处理。长休恢复 1 次。",
+   "automation": "full",
+   "text": "习得火焰箭属于人物卡静态层授予。能量如潮：施展一道塑能法术并以之造成伤害时，把熟练加值加进其中一枚伤害骰（总伤害 +熟练加值）；长休恢复 1 次。施展塑能法术时问你要不要用（只有会造成伤害的法术才值得用）；用了之后这次施法造成伤害的第一笔掷骰加上熟练加值，施法结算完效应自动消失。",
    "triggers": [
     {
      "id": "energy-surge",
      "label": "奥法超负荷：能量如潮",
-     "on": "attackHit",
+     "on": "spellCast",
      "role": "actor",
      "window": "before",
      "optional": true,
@@ -55,9 +55,34 @@
      ],
      "do": [
       {
-       "kind": "addDamage",
-       "dice": "self.pb",
-       "type": "attack.damageType"
+       "kind": "applyEffect",
+       "to": "self",
+       "name": "能量如潮",
+       "inline": {
+        "text": "能量如潮：这次塑能法术造成伤害时，熟练加值加入其中一枚伤害骰。",
+        "duration": {
+         "rounds": 1,
+         "endsOn": [
+          {
+           "event": "actionDone"
+          }
+         ]
+        },
+        "rollMods": [
+         {
+          "on": {
+           "kind": "damage",
+           "spell": true
+          },
+          "who": "bearer",
+          "when": "action.kind == 'spell' && action.spell.school == '塑能' && action.marks.energySurge != true",
+          "op": "add",
+          "value": "self.pb",
+          "label": "奥法超负荷：能量如潮加熟练加值",
+          "mark": "energySurge"
+         }
+        ]
+       }
       }
      ]
     }
@@ -69,8 +94,8 @@
   },
   "AU:奥法护佑者": {
    "name": "奥法护佑者",
-   "automation": "partial",
-   "text": "习得抵抗术戏法（静态）。能以附赠动作施展抵抗术戏法，次数等同于熟练加值，长休恢复。【庇护之援】当你执行协助动作辅助盟友的属性检定时，那名盟友获得等同于你熟练加值的临时生命值（协助检定提供临时生命需手动处理）。",
+   "automation": "full",
+   "text": "习得抵抗术戏法属于人物卡静态层。能以附赠动作施展抵抗术戏法，次数等于熟练加值，长休恢复。【庇护之援】你执行协助动作之后会问你要不要用：辅助盟友的属性检定时，选出那名盟友，它获得等于你熟练加值的临时生命值（辅助攻击检定时选「不用」）。",
    "actions": [
     {
      "id": "use",
@@ -97,6 +122,36 @@
        "to": "target",
        "cost": [],
        "activation": "free"
+      }
+     ]
+    }
+   ],
+   "triggers": [
+    {
+     "id": "sheltering-aid",
+     "label": "奥法护佑者：庇护之援",
+     "on": "actionDone",
+     "role": "actor",
+     "window": "after",
+     "optional": true,
+     "when": "action.key == 'XPHB:action:协助'",
+     "do": [
+      {
+       "kind": "chooseTargets",
+       "prompt": "庇护之援：选出你辅助属性检定的那名盟友",
+       "from": "allies",
+       "min": "1",
+       "count": "1",
+       "exclude": [
+        "self"
+       ],
+       "do": [
+        {
+         "kind": "tempHp",
+         "amount": "self.pb",
+         "to": "target"
+        }
+       ]
       }
      ]
     }
@@ -163,8 +218,8 @@
   },
   "AU:奥法艺术家": {
    "name": "奥法艺术家",
-   "automation": "partial",
-   "text": "习得戏法属于人物卡静态层授予。激励魔法：施展幻术法术后，可选 30 尺内一名能看见你的盟友获得英雄激励。长休恢复 1 次。英雄激励需在人物卡上手动记录。",
+   "automation": "full",
+   "text": "习得次级幻象戏法属于人物卡静态层授予。激励魔法：施展幻术法术后，可选 30 尺内一名能看见你的盟友获得英雄激励。长休恢复 1 次。",
    "actions": [
     {
      "id": "use",
@@ -185,12 +240,13 @@
       "type": "creature",
       "count": 1,
       "range": 30,
-      "filter": "target.isAllyOf(self) && canSee(target, self)"
+      "filter": "target.isAllyOf(self) && target.id != self.id && canSee(target, self)"
      },
      "root": [
       {
-       "kind": "note",
-       "text": "激励魔法：目标获得英雄激励（请在人物卡上手动记录）。"
+       "kind": "restore",
+       "resource": "英雄激励",
+       "to": "target"
       }
      ]
     }
@@ -338,7 +394,7 @@
   "AU:缠绕弹": {
    "name": "缠绕弹",
    "automation": "partial",
-   "text": "远程武器攻击命中生物时，消耗一次奥术射击使用次数（短休恢复）：目标额外受到一枚奥术射击骰的挥砍伤害，且必须通过力量豁免，否则陷入束缚状态至多 1 分钟。生物花费动作进行力量（运动）检定挣脱或再次使用时解除需手动处理。",
+   "text": "远程武器攻击命中生物时，消耗一次奥术射击使用次数：目标额外受一枚奥术射击骰的挥砍伤害，并做力量豁免，失败则束缚 1 分钟。被束缚者（或触及范围内的盟友）可以用动作做力量（运动）检定对抗你的奥术射击 DC 来挣脱：被束缚者自己用「缠绕弹：挣脱荆棘」；别人帮忙、以及你再次使用本选项时旧目标解除，请手动处理。",
    "triggers": [
     {
      "id": "grasping",
@@ -368,7 +424,10 @@
         {
          "kind": "applyEffect",
          "to": "target",
-         "template": "荆棘缠绕"
+         "template": "荆棘缠绕",
+         "state": {
+          "dc": "8 + self.pb + self.mod.int"
+         }
         }
        ]
       }
@@ -383,9 +442,40 @@
      },
      "implies": [
       "XPHB:condition:束缚"
+     ],
+     "grants": [
+      "escape"
      ]
     }
    },
+   "actions": [
+    {
+     "id": "escape",
+     "name": "缠绕弹：挣脱荆棘",
+     "activation": "action",
+     "requires": "self.hasEffect('荆棘缠绕')",
+     "targeting": {
+      "type": "self"
+     },
+     "root": [
+      {
+       "kind": "check",
+       "ability": "str",
+       "skill": "运动",
+       "dc": "self.effect('荆棘缠绕').state.dc",
+       "onSuccess": [
+        {
+         "kind": "removeEffect",
+         "from": "self",
+         "match": {
+          "name": "荆棘缠绕"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -763,8 +853,41 @@
   },
   "AU:法师:坟冢之力:6": {
    "name": "坟冢之力",
-   "automation": "manual",
-   "text": "在持有自身法术书期间：【思坟之韧】当你使用奥术回想时，你的力竭等级（若有）降低1级；【朽坏之威】你的法师法术和法师特性的伤害无视对暗蚀伤害的抗性。力竭等级与无视伤害抗性由玩家手动处理。",
+   "automation": "partial",
+   "text": "在持有自身法术书期间：【朽坏之威】你的法师法术的伤害无视对暗蚀伤害的抗性：施展法师法术列表里的法术时自动给你挂上「无视暗蚀抗性」，这次施法结算完就消失；法师职业特性造成的暗蚀伤害引擎不管，请手动处理。【思坟之韧】使用奥术回想时力竭等级降低 1 级：奥术回想不是引擎里的动作，请手动处理。",
+   "triggers": [
+    {
+     "id": "grave-might",
+     "label": "坟冢之力：朽坏之威",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "before",
+     "when": "action.kind == 'spell' && includes(action.spell.lists, '法师')",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "name": "朽坏之威",
+       "inline": {
+        "text": "这次法师法术的伤害无视对暗蚀伤害的抗性。",
+        "duration": {
+         "rounds": 1,
+         "endsOn": [
+          {
+           "event": "actionDone"
+          }
+         ]
+        },
+        "flags": {
+         "ignores": [
+          "resistance:黯蚀"
+         ]
+        }
+       }
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -852,7 +975,28 @@
   "AU:法师:妙法化形:3": {
    "name": "妙法化形",
    "automation": "partial",
-   "text": "始终准备变身术（静态）。每日可无需法术位施展一次变身术，长休恢复。变身术期间依选项获得强化：【水栖适应】水下可以附赠动作疾走；【改变面容】魅力（欺瞒）检定具优势；【天生武器】天生武器伤害提升至 2d6，且维持专注的体质豁免具优势。水下附赠疾走与天生武器伤害由玩家手动处理。",
+   "text": "始终准备变身术（人物卡）。每次长休可免法术位施展一次变身术（用「妙法化形：免费施展变身术」）。变身术期间：【改变面容】魅力（欺瞒）检定具有优势（自动）；【天生武器】维持专注的体质豁免具有优势（自动）；【天生武器】伤害提升到 2d6、【水栖适应】水下用附赠动作疾走由人手动处理。",
+   "actions": [
+    {
+     "id": "use",
+     "name": "妙法化形：免费施展变身术",
+     "activation": "action",
+     "cost": [
+      {
+       "resource": "minor-shapechanger"
+      }
+     ],
+     "root": [
+      {
+       "kind": "grantAction",
+       "from": "XPHB:spell:变身术#cast",
+       "cost": [],
+       "activation": "free",
+       "until": "turnEnd"
+      }
+     ]
+    }
+   ],
    "rollMods": [
     {
      "on": {
@@ -861,7 +1005,7 @@
       "skill": "欺瞒"
      },
      "who": "bearer",
-     "when": "ask('当前处于变身术且选择了改变面容吗？')",
+     "when": "self.hasEffect('改变面容')",
      "op": "adv",
      "label": "妙法化形（改变面容）：魅力（欺瞒）检定具有优势"
     },
@@ -870,7 +1014,7 @@
       "kind": "concentration"
      },
      "who": "bearer",
-     "when": "ask('当前处于变身术且选择了天生武器吗？')",
+     "when": "self.hasEffect('天生武器')",
      "op": "adv",
      "label": "妙法化形（天生武器）：维持专注的体质豁免具有优势"
     }
@@ -916,19 +1060,17 @@
   },
   "AU:法师:强韧召唤:6": {
    "name": "强韧召唤",
-   "automation": "partial",
-   "text": "当你使用法术位施展一道咒法法术来召唤或创造一个生物时，该生物第一次出现时获得等同于你法师等级两倍的临时生命值；只要它还拥有这些临时生命值，就具有除力场、暗蚀、心灵、光耀之外所有伤害类型的抗性。引擎的「召唤」发生在你施展的那道法术的条目里，这条特性没法在它下场的瞬间插进去，所以做成一个不占动作的条目：召唤物上场后，用「强韧召唤：给召唤物临时生命值与抗性」点它一下，会自动给它 2 × 法师等级点临时生命值，并把带抗性的「强韧召唤」效应挂在它身上。抗性效应会在它受伤后已经没有临时生命值了的时候自动结束（引擎只能用「受伤后临时生命值 = 0」来近似「只要还拥有这些临时生命值」）。「这次是不是用了一次法术位」「是不是召唤 / 创造生物的咒法法术」引擎判断不了，请只在符合条件时用这一下。",
-   "actions": [
+   "automation": "full",
+   "text": "当你使用法术位施展一道咒法法术来召唤或创造一个生物时，该生物第一次出现时获得等同于你法师等级两倍的临时生命值；只要它还拥有这些临时生命值，就具有除力场、暗蚀、心灵、光耀之外所有伤害类型的抗性。引擎在召唤物入场时自动处理：给它 2 × 法师等级点临时生命值，并挂上抗性效应；抗性效应会在它受伤后临时生命值归零时自动结束（用「受伤后临时生命值 = 0」近似「只要还拥有这些临时生命值」）。只对咒法学派、用法术位（1 环以上）施展的召唤法术生效。",
+   "triggers": [
     {
      "id": "durable",
-     "name": "强韧召唤：给召唤物临时生命值与抗性",
-     "activation": "free",
-     "targeting": {
-      "type": "creature",
-      "count": 1,
-      "filter": "target.id != self.id && target.isAllyOf(self)"
-     },
-     "root": [
+     "label": "强韧召唤：给召唤物临时生命值与抗性",
+     "on": "summoned",
+     "role": "actor",
+     "window": "after",
+     "when": "action.kind == 'spell' && action.spell.school == '咒法' && action.spell.level >= 1",
+     "do": [
       {
        "kind": "tempHp",
        "amount": "2 * self.levelOf('法师')",
@@ -979,8 +1121,8 @@
   },
   "AU:法师:收割亡灵:10": {
    "name": "收割亡灵",
-   "automation": "partial",
-   "text": "在因受伤陷入浴血但并未被降至0生命值后，你可以立即执行一个反应，将一个由你控制且你可见的亡灵降至0生命值，随后你立即恢复等同于你法师等级的生命值。（目标亡灵降至0生命值需手动处理）",
+   "automation": "full",
+   "text": "因受伤陷入浴血（但没降到 0）后，你可以用反应把一个你控制、你可见的亡灵降至 0 生命值，然后恢复等同于法师等级的生命值。「你控制」按你的盟友亡灵筛。",
    "actions": [
     {
      "id": "use",
@@ -988,7 +1130,7 @@
      "activation": "reaction",
      "trigger": {
       "on": "damageTaken",
-      "role": "actor",
+      "role": "target",
       "window": "after",
       "when": "self.hp > 0 && self.hp <= floor(self.hpMax / 2) && (self.hp + damage.amount) > floor(self.hpMax / 2)"
      },
@@ -999,8 +1141,12 @@
      },
      "root": [
       {
-       "kind": "note",
-       "text": "收割亡灵：把选中的受控亡灵降至 0 生命值（请在目标卡上手动设置）。"
+       "kind": "damage",
+       "dice": "target.hp + target.tempHp",
+       "type": "黯蚀",
+       "to": "target",
+       "ignoreResist": true,
+       "ignoreImmunity": true
       },
       {
        "kind": "heal",
@@ -1069,7 +1215,81 @@
   "AU:法师:死之尊主:14": {
    "name": "死之尊主",
    "automation": "partial",
-   "text": "在持有法术书期间获得两个增益。【亡灵增幅】以一个附赠动作，指定 60 尺范围内任意数量由你使用死灵法术创造或召唤的亡灵，它们各自获得等同于你法师等级的临时生命值；用过一次到长休前不能再用的次数由资源「亡灵增幅」（长休恢复）限制。引擎不认识「由你的死灵法术创造」，目标列表筛的是你的不死生物盟友，选中几只由你在目标里点。【湮灭亡灵】当一名你可见的亡灵被降至 0 生命值时，你可以让它爆裂：掷「它未消耗生命值骰数量的一半（向上取整，至少 1）」颗 d6 并把结果相加，它 10 尺范围内的每个生物做一次敏捷豁免（DC 用你的法术豁免 DC），失败受等同于掷骰结果的暗蚀伤害并在其下个回合开始前无法执行反应，成功只受一半伤害。爆裂用条目「湮灭亡灵：爆裂」：引擎不能以某个生物为中心自动圈范围、也不能在「降到 0」那一刻自己触发条目，请自己选那只亡灵 10 尺内的生物（数量不限，半径靠地图判断）；未消耗生命值骰数引擎读不到，会问你。如果爆裂的是不受你控制的亡灵，你还要用一个反应和一个五环及以上的法术位 —— 引擎不会自动扣，请手动处理（反应扣一次、法术位扣一个）。",
+   "text": "在持有法术书期间获得两个增益。【亡灵增幅】附赠动作，60 尺内由你的死灵法术创造或召唤的亡灵各获得等同于法师等级的临时生命值，长休恢复 1 次（目标由你在列表里点选，引擎不认识「由你创造」）。【湮灭亡灵】可见的亡灵被降至 0 生命值时可以让它爆裂：掷「未消耗生命值骰数量的一半（向上取整，至少 1）」颗 d6，它 10 尺内每个生物做敏捷豁免（DC 用你的法术豁免 DC），失败受等同掷骰结果的暗蚀伤害并在其下个回合开始前无法执行反应，成功减半。你自己控制（召唤）的亡灵降到 0 时会问你要不要爆裂（触发器）；不受你控制的亡灵降到 0 时用「湮灭亡灵：爆裂」反应，要付一个反应和一个五环及以上的法术位。未消耗生命值骰数引擎读不到，会问你；10 尺范围内的生物由你在列表里勾选（没有地图时按目测）。",
+   "triggers": [
+    {
+     "id": "burst-own",
+     "label": "死之尊主：湮灭亡灵（你控制的亡灵）",
+     "on": "reducedTo0",
+     "role": "ally",
+     "window": "after",
+     "optional": true,
+     "when": "target.type == '不死生物' && target.summoner == self.id && canSee(self, target)",
+     "do": [
+      {
+       "kind": "number",
+       "prompt": "这只亡灵还有几颗未消耗的生命值骰？（掷骰数 = 它的一半，向上取整，至少 1 颗 d6）",
+       "var": "hd",
+       "min": 1,
+       "max": 30,
+       "default": 2
+      },
+      {
+       "kind": "chooseTargets",
+       "prompt": "选出这只亡灵 10 尺光环内的生物（你自己也算；没有地图时请自己看距离）",
+       "from": "all",
+       "count": "30",
+       "min": "0",
+       "within": {
+        "ft": "10",
+        "of": "target"
+       },
+       "do": [
+        {
+         "kind": "save",
+         "ability": "dex",
+         "dc": "self.spell.dc",
+         "onFail": [
+          {
+           "kind": "damage",
+           "dice": "(max(1, ceil(vars.hd / 2)))d6",
+           "type": "暗蚀",
+           "id": "burst"
+          },
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "name": "湮灭亡灵",
+           "inline": {
+            "text": "湮灭亡灵：在其下个回合开始前无法执行反应。",
+            "flags": {
+             "blocks": [
+              "reaction"
+             ]
+            },
+            "duration": {
+             "until": {
+              "at": "turnStart",
+              "of": "bearer",
+              "nth": 1
+             }
+            }
+           }
+          }
+         ],
+         "onSuccess": [
+          {
+           "kind": "damage",
+           "ref": "burst",
+           "scale": 0.5
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
    "actions": [
     {
      "id": "empower",
@@ -1082,6 +1302,7 @@
      ],
      "targeting": {
       "type": "creature",
+      "count": "30",
       "range": 60,
       "filter": "target.type == '不死生物' && target.id != self.id && target.isAllyOf(self)"
      },
@@ -1095,9 +1316,19 @@
     {
      "id": "necrotic-burst",
      "name": "湮灭亡灵：爆裂",
-     "activation": "free",
-     "targeting": {
-      "type": "creature"
+     "activation": "reaction",
+     "cost": [
+      {
+       "slot": {
+        "min": 5
+       }
+      }
+     ],
+     "trigger": {
+      "on": "reducedTo0",
+      "role": "any",
+      "window": "after",
+      "when": "target.type == '不死生物' && target.summoner != self.id && canSee(self, target)"
      },
      "root": [
       {
@@ -1109,48 +1340,57 @@
        "default": 2
       },
       {
-       "kind": "save",
-       "ability": "dex",
-       "dc": "self.spell.dc",
-       "onFail": [
+       "kind": "chooseTargets",
+       "prompt": "选出这只亡灵 10 尺光环内的生物（你自己也算；没有地图时请自己看距离）",
+       "from": "all",
+       "count": "30",
+       "min": "0",
+       "within": {
+        "ft": "10",
+        "of": "target"
+       },
+       "do": [
         {
-         "kind": "damage",
-         "dice": "(max(1, ceil(vars.hd / 2)))d6",
-         "type": "暗蚀",
-         "id": "burst"
-        },
-        {
-         "kind": "applyEffect",
-         "to": "target",
-         "name": "湮灭亡灵",
-         "inline": {
-          "text": "湮灭亡灵：在其下个回合开始前无法执行反应（引擎按「反应算 0」实现；怪物身上直接写在触发器里的反应挡不住，请人工看一下）。",
-          "flags": {
-           "blocks": [
-            "reaction"
-           ]
+         "kind": "save",
+         "ability": "dex",
+         "dc": "self.spell.dc",
+         "onFail": [
+          {
+           "kind": "damage",
+           "dice": "(max(1, ceil(vars.hd / 2)))d6",
+           "type": "暗蚀",
+           "id": "burst"
           },
-          "duration": {
-           "until": {
-            "at": "turnStart",
-            "of": "bearer",
-            "nth": 1
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "name": "湮灭亡灵",
+           "inline": {
+            "text": "湮灭亡灵：在其下个回合开始前无法执行反应。",
+            "flags": {
+             "blocks": [
+              "reaction"
+             ]
+            },
+            "duration": {
+             "until": {
+              "at": "turnStart",
+              "of": "bearer",
+              "nth": 1
+             }
+            }
            }
           }
-         }
-        }
-       ],
-       "onSuccess": [
-        {
-         "kind": "damage",
-         "ref": "burst",
-         "scale": 0.5
+         ],
+         "onSuccess": [
+          {
+           "kind": "damage",
+           "ref": "burst",
+           "scale": 0.5
+          }
+         ]
         }
        ]
-      },
-      {
-       "kind": "note",
-       "text": "若爆裂的是不受你控制的亡灵：请手动扣掉你的一个反应与一个五环或更高环阶的法术位（引擎不会自动扣）。"
       }
      ]
     }
@@ -1163,7 +1403,7 @@
   "AU:法师:亡灵仆役:6": {
    "name": "亡灵仆役",
    "automation": "partial",
-   "text": "【活化死尸】你始终准备着法术活化死尸，每长休可免法术位施展一次，施展时可使其有效环阶提升一环。【不死坚韧】施展创造或召唤亡灵的死灵法术时，该亡灵生命值上限和当前生命值增加（智力调整值 + 法师等级的一半，向下取整）。（需手动调整召唤物生命值）【凋零打击】位于你60尺内由你操控的亡灵以攻击检定命中时，造成等同于你智力调整值的额外黯蚀伤害（至少1点）。",
+   "text": "【活化死尸】始终准备，长休前可免法术位施展一次，施展时可把有效环阶提升一环（法术本身请手动放置亡灵）。【不死坚韧】你施展会召唤亡灵的死灵法术时，亡灵生命值上限和当前生命值增加（智力调整值 + 法师等级的一半，向下取整；对「召唤」出的亡灵自动，「创造」出的请手动）。【凋零打击】你 60 尺内由你操控的亡灵以攻击检定命中时，额外造成智力调整值（至少 1）的黯蚀伤害（自动）。",
    "actions": [
     {
      "id": "free-animate-dead",
@@ -1183,7 +1423,7 @@
      "root": [
       {
        "kind": "note",
-       "text": "无需法术位施展活化死尸（施法时间1分钟；可将有效环阶提升一环）。召唤生物请按法术手动放置，并将智力调整值+法师等级一半加至其生命上限与当前生命。"
+       "text": "无需法术位施展活化死尸（施法时间 1 分钟；可将有效环阶提升一环）。召唤出的亡灵请按法术手动放置。"
       }
      ]
     }
@@ -1195,12 +1435,43 @@
      "on": "attackHit",
      "role": "any",
      "window": "before",
-     "when": "attacker.id != self.id && attacker.type == '不死生物' && self.isAllyOf(attacker) && dist(self, attacker) <= 60",
+     "when": "attacker.summoner == self.id && attacker.type == '不死生物' && dist(self, attacker) <= 60",
      "do": [
       {
        "kind": "addDamage",
        "dice": "max(1, self.mod.int)",
        "type": "黯蚀"
+      }
+     ]
+    },
+    {
+     "id": "undead-fortitude",
+     "label": "亡灵仆役：不死坚韧",
+     "on": "summoned",
+     "role": "actor",
+     "window": "after",
+     "when": "action.spell.school == '死灵' && target.type == '不死生物'",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "inline": {
+        "name": "亡灵仆役：不死坚韧",
+        "duration": {
+         "manual": true
+        },
+        "statics": [
+         {
+          "kind": "hpMax",
+          "bonus": "source.mod.int + floor(source.levelOf('法师') / 2)"
+         }
+        ]
+       }
+      },
+      {
+       "kind": "heal",
+       "amount": "self.mod.int + floor(self.levelOf('法师') / 2)",
+       "to": "target"
       }
      ]
     }
@@ -2159,7 +2430,7 @@
   "AU:欺诈弹": {
    "name": "欺诈弹",
    "automation": "partial",
-   "text": "远程武器攻击命中生物时，消耗一次奥术射击使用次数（短休恢复）：目标额外受到两枚奥术射击骰的心灵伤害，且必须通过感知豁免，否则直到你的下个回合开始前陷入魅惑状态。选择盟友作为魅惑者以及魅惑者伤害/强迫豁免提前结束魅惑需手动处理。",
+   "text": "远程武器攻击命中生物时，消耗一次奥术射击使用次数：目标额外受两枚奥术射击骰的心灵伤害，并做感知豁免，失败则魅惑到你的下个回合开始前。魅惑者按你本人算：你攻击它、伤害它或迫使它豁免，魅惑自动提前结束。【人工处理】把目标 30 尺内的一名盟友当作魅惑者做不到（引擎里魅惑者永远是你）。",
    "triggers": [
     {
      "id": "beguiling",
@@ -2211,6 +2482,76 @@
      },
      "implies": [
       "XPHB:condition:魅惑"
+     ],
+     "triggers": [
+      {
+       "id": "b1",
+       "label": "欺诈弹：魅惑者攻击，魅惑结束",
+       "on": "attackHit",
+       "role": "target",
+       "window": "after",
+       "when": "attacker.id == source.id",
+       "do": [
+        {
+         "kind": "removeEffect",
+         "from": "self",
+         "match": {
+          "key": "AU:欺诈弹#魅惑"
+         }
+        }
+       ]
+      },
+      {
+       "id": "b2",
+       "label": "欺诈弹：魅惑者攻击，魅惑结束",
+       "on": "attackMissed",
+       "role": "target",
+       "window": "after",
+       "when": "attacker.id == source.id",
+       "do": [
+        {
+         "kind": "removeEffect",
+         "from": "self",
+         "match": {
+          "key": "AU:欺诈弹#魅惑"
+         }
+        }
+       ]
+      },
+      {
+       "id": "b3",
+       "label": "欺诈弹：魅惑者造成伤害，魅惑结束",
+       "on": "damageTaken",
+       "role": "target",
+       "window": "after",
+       "when": "attacker.id == source.id",
+       "do": [
+        {
+         "kind": "removeEffect",
+         "from": "self",
+         "match": {
+          "key": "AU:欺诈弹#魅惑"
+         }
+        }
+       ]
+      },
+      {
+       "id": "b4",
+       "label": "欺诈弹：魅惑者迫使豁免，魅惑结束",
+       "on": "saveForced",
+       "role": "target",
+       "window": "after",
+       "when": "attacker.id == source.id",
+       "do": [
+        {
+         "kind": "removeEffect",
+         "from": "self",
+         "match": {
+          "key": "AU:欺诈弹#魅惑"
+         }
+        }
+       ]
+      }
      ]
     }
    },
@@ -2664,8 +3005,8 @@
   },
   "AU:死灵专家": {
    "name": "死灵专家",
-   "automation": "partial",
-   "text": "【额外法术】始终准备死灵专家法术表对应的法术。【操纵生命】当你使用法术位施展一道死灵法术时，你可以立即投掷至多两枚未消耗的生命值骰，恢复等于骰值加法术位环阶的生命值。（消耗生命骰与掷骰治疗需手动处理）",
+   "automation": "full",
+   "text": "【额外法术】始终准备死灵专家法术表对应的法术（人物卡处理）。【操纵生命】用法术位施展死灵法术后，可以花至多两枚未用的生命骰：自动掷出，恢复等于骰值总和加所用法术位环阶的生命值。",
    "triggers": [
     {
      "id": "manipulate-life",
@@ -2674,11 +3015,32 @@
      "role": "actor",
      "window": "after",
      "optional": true,
-     "when": "action.kind == 'spell' && action.spell.school == '死灵' && action.spell.slot > 0",
+     "when": "action.kind == 'spell' && action.spell.school == '死灵' && action.spell.slot > 0 && self.hitDiceLeft() > 0",
      "do": [
       {
-       "kind": "note",
-       "text": "死灵专家：可消耗至多两枚生命骰，恢复等于生命骰结果加所消耗法术位环阶的生命值，请手动结算。"
+       "kind": "number",
+       "prompt": "死灵专家：花几枚生命骰？",
+       "var": "n",
+       "min": 0,
+       "max": "min(2, self.hitDiceLeft())",
+       "default": "min(2, self.hitDiceLeft())"
+      },
+      {
+       "kind": "if",
+       "when": "vars.n > 0",
+       "then": [
+        {
+         "kind": "hitDie",
+         "n": "vars.n",
+         "to": "self",
+         "var": "hd"
+        },
+        {
+         "kind": "heal",
+         "amount": "vars.hd + action.spell.slot",
+         "to": "self"
+        }
+       ]
       }
      ]
     }
@@ -2690,8 +3052,75 @@
   },
   "AU:塑能专家": {
    "name": "塑能专家",
-   "automation": "manual",
-   "text": "额外法术属于人物卡静态层授予。塑能助燃：每回合一次，施展塑能法术并以之造成伤害时，可投掷至多两枚未消耗的生命值骰并将骰值总值加入该法术的其中一枚伤害骰，并消耗那些生命值骰。生命值骰面数、消耗与伤害加值由玩家手动处理。",
+   "automation": "partial",
+   "text": "额外法术属于人物卡静态层授予。塑能助燃：每回合一次，施展塑能法术并以之造成伤害时，可以投掷至多两枚你未消耗的生命值骰，把总值加进这道法术的其中一枚伤害骰（总伤害 +骰值），那些生命值骰随即被消耗。施展塑能法术时问你要不要用、花几颗（只有会造成伤害的法术才值得用）；骰值加在这次施法造成伤害的第一笔掷骰上。",
+   "triggers": [
+    {
+     "id": "empowered-fire",
+     "label": "塑能专家：塑能助燃",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "limit": "oncePerTurn",
+     "when": "action.kind == 'spell' && action.spell.school == '塑能' && self.hitDiceLeft() > 0",
+     "do": [
+      {
+       "kind": "number",
+       "prompt": "塑能助燃：花几颗未消耗的生命值骰？（至多 2 颗，掷出的总值加进这道法术的一枚伤害骰）",
+       "var": "n",
+       "min": 0,
+       "max": "min(2, self.hitDiceLeft())",
+       "default": 1
+      },
+      {
+       "kind": "if",
+       "when": "vars.n > 0",
+       "then": [
+        {
+         "kind": "hitDie",
+         "n": "vars.n",
+         "to": "self",
+         "var": "hd"
+        },
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "name": "塑能助燃",
+         "state": {
+          "hd": "vars.hd"
+         },
+         "inline": {
+          "text": "塑能助燃：这次塑能法术造成伤害时，加上花掉的生命值骰的总值。",
+          "duration": {
+           "rounds": 1,
+           "endsOn": [
+            {
+             "event": "actionDone"
+            }
+           ]
+          },
+          "rollMods": [
+           {
+            "on": {
+             "kind": "damage",
+             "spell": true
+            },
+            "who": "bearer",
+            "when": "action.kind == 'spell' && action.marks.hdBoost != true",
+            "op": "add",
+            "value": "effect.state.hd",
+            "label": "塑能专家：塑能助燃加生命值骰",
+            "mark": "hdBoost"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -2912,17 +3341,19 @@
   },
   "AU:武僧:凝神击:11": {
    "name": "凝神击",
-   "automation": "partial",
-   "text": "当你使用震慑拳时，无论目标是否豁免成功，直至你下个回合开始，目标在对抗你法术的豁免检定上具有劣势。",
+   "automation": "full",
+   "text": "当你使用震慑拳时，无论目标是否豁免成功，直至你下个回合开始，目标在对抗你法术的豁免检定上具有劣势。（震慑拳的体质豁免一结算完，不论成败都会给目标挂上这个效应；只认震慑拳那次豁免。）",
    "triggers": [
     {
      "id": "focusedStrike",
      "label": "凝神击",
-     "on": "attackHit",
+     "on": [
+      "saveFailed",
+      "saveSucceeded"
+     ],
      "role": "actor",
      "window": "after",
-     "optional": true,
-     "when": "turn.isMine && ask('本次命中是否使用了震慑拳？')",
+     "when": "includes(roll.against, '震慑')",
      "do": [
       {
        "kind": "applyEffect",
@@ -2944,10 +3375,11 @@
      "rollMods": [
       {
        "on": {
-        "kind": "save"
+        "kind": "save",
+        "spell": true
        },
        "who": "bearer",
-       "when": "action.kind == 'spell' && action.by == source",
+       "when": "action.by == source",
        "op": "disadv",
        "label": "凝神击：对抗法术豁免劣势"
       }
@@ -3374,7 +3806,7 @@
   "AU:战士:宗师射术:18": {
    "name": "宗师射术",
    "automation": "partial",
-   "text": "当一名你可见的生物对你进行攻击检定并失手时，你能以反应向远离攻击者的方向移动至多等于你速度一半的距离，且不会因此引发借机攻击。其后作为该反应的一部分，若攻击者还处在你的武器射程范围内，你可以对其进行一次远程攻击检定。（远程反击需在武器行手动发起）",
+   "text": "一名你可见的生物对你攻击失手时，可用反应向远离攻击者的方向移动至多速度一半、不引发借机攻击（给你一笔免费移动，在地图上自己拖棋子，方向请自己把握），再对攻击者发起一次远程攻击。攻击会在你拖动之前就结算（引擎不会等你走完），攻击者是否仍在武器射程内请自己确认。",
    "actions": [
     {
      "id": "use",
@@ -3389,17 +3821,41 @@
      },
      "root": [
       {
-       "kind": "economy",
-       "move": "floor(self.speed / 2)"
-      },
-      {
-       "kind": "applyEffect",
+       "kind": "move",
+       "mode": "walk",
+       "ft": "floor(self.speed / 2)",
        "to": "self",
-       "template": "XPHB:action:撤离#撤离"
+       "provoke": false
       },
       {
-       "kind": "note",
-       "text": "宗师射术：向远离攻击者的方向移动至多半速且不引发借机攻击；若攻击者仍在武器射程内，请在武器行对其进行一次远程攻击。"
+       "kind": "choose",
+       "prompt": "宗师射术：对攻击者发起远程攻击吗？（攻击者须仍在武器射程内）",
+       "options": [
+        {
+         "label": "攻击",
+         "do": [
+          {
+           "kind": "choose",
+           "prompt": "用哪把远程武器？",
+           "pool": {
+            "from": "attacks",
+            "ranged": true
+           },
+           "var": "mw",
+           "options": []
+          },
+          {
+           "kind": "castFrom",
+           "fromVar": "mw",
+           "to": "attacker",
+           "cost": []
+          }
+         ]
+        },
+        {
+         "label": "不攻击"
+        }
+       ]
       }
      ]
     }
@@ -3492,8 +3948,8 @@
   },
   "AU:咒能爆发之恩惠": {
    "name": "咒能爆发之恩惠",
-   "automation": "partial",
-   "text": "【法术过载】当你使用法术位施展一道造成伤害的法术时，你可以令其魔法能量爆发涌动。该法术伤害骰投出的1和2都视为3，且受到该法术伤害的生物陷入倒地状态。每短休、长休或投掷先攻时恢复一次。（受损生物倒地需手动处理）",
+   "automation": "full",
+   "text": "【法术过载】用法术位施展一道造成伤害的法术时，可以令魔法能量爆发：这道法术的伤害骰掷出的 1 和 2 都视为 3，受到这道法术伤害的生物陷入倒地。用过之后，直到你投掷先攻、完成长休或短休才能再用（短休恢复由资源池管，掷先攻时由下面的触发器恢复）。这次施法结算完效应自动消失。",
    "actions": [
     {
      "id": "use",
@@ -3517,11 +3973,12 @@
        "name": "法术过载",
        "inline": {
         "duration": {
-         "until": {
-          "at": "turnEnd",
-          "of": "bearer",
-          "nth": 0
-         }
+         "rounds": 1,
+         "endsOn": [
+          {
+           "event": "actionDone"
+          }
+         ]
         },
         "rollMods": [
          {
@@ -3534,12 +3991,29 @@
           "value": 3,
           "label": "法术过载：伤害骰1和2视为3"
          }
+        ],
+        "text": "法术过载：这次法术的伤害骰 1 和 2 视为 3，受到伤害的生物倒地。",
+        "triggers": [
+         {
+          "id": "prone",
+          "label": "法术过载：受到伤害的生物倒地",
+          "on": "damageTaken",
+          "role": "actor",
+          "window": "after",
+          "when": "damage.spell && damage.amount > 0",
+          "do": [
+           {
+            "kind": "applyEffect",
+            "to": "target",
+            "template": "XPHB:condition:倒地",
+            "duration": {
+             "manual": true
+            }
+           }
+          ]
+         }
         ]
        }
-      },
-      {
-       "kind": "note",
-       "text": "法术过载：本次法术伤害骰中1和2视为3（已自动生效）；受到该法术伤害的生物陷入倒地状态，请手动处理。"
       }
      ]
     }
@@ -3794,7 +4268,7 @@
   "AU:spell:沉鱼落雁": {
    "name": "沉鱼落雁",
    "automation": "partial",
-   "text": "专注至多 1 分钟。选择 60 尺内可见生物进行魅力豁免，失败则陷入魅惑与失能状态。若距你超过 5 尺，其回合内将径直向你移动；若在其回合结束时处于你 5 尺内，受到 4d8（每升一环 +1d8）心灵伤害。进入伤害地形可重掷豁免；后续回合可使用动作指定新目标（移动轨迹与升环伤害需手动处理）。",
+   "text": "专注至多 1 分钟。选 60 尺内可见生物做魅力豁免，失败陷入魅惑与失能。回合结束时若在你 5 尺内，受 4d8 心灵伤害（每高于 7 环一环 +1d8，已按施法环阶自动算）。后续回合可用动作指定新目标。【人工处理】它回合内向你移动的轨迹、进入伤害性地形可重复豁免、不能指定已成功豁免的生物。",
    "actions": [
     {
      "id": "use",
@@ -3821,6 +4295,14 @@
       "filter": "canSee(self, target)"
      },
      "root": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "template": "沉鱼落雁：施法环阶",
+       "state": {
+        "lvl": "slot.level"
+       }
+      },
       {
        "kind": "save",
        "ability": "cha",
@@ -3862,7 +4344,10 @@
         {
          "kind": "applyEffect",
          "to": "target",
-         "template": "沉鱼落雁"
+         "template": "沉鱼落雁",
+         "state": {
+          "lvl": "self.effect('沉鱼落雁：施法环阶').state.lvl"
+         }
         }
        ]
       }
@@ -3889,7 +4374,7 @@
        "do": [
         {
          "kind": "damage",
-         "dice": "4d8",
+         "dice": "(4 + max(0, effect.state.lvl - 7))d8",
          "type": "心灵",
          "to": "self"
         }
@@ -3897,6 +4382,13 @@
       }
      ],
      "text": "陷入魅惑与失能状态；向施法者径直移动；在其回合结束时若处于施法者 5 尺内受到心灵伤害；即将进入伤害性地形可重复豁免以尝试结束此效应。"
+    },
+    "沉鱼落雁：施法环阶": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "text": "记下这次施法用的法术位环阶，指定新目标和回合末伤害用。"
     }
    },
    "tags": [
@@ -4058,8 +4550,8 @@
   },
   "AU:spell:改写命运": {
    "name": "改写命运",
-   "automation": "partial",
-   "text": "1 反应（60 尺内可见生物 d20 检定失败时执行）。该生物以优势重新进行该检定并必须使用新结果；若最终成功，则获得 6d10 临时生命值（重骰与临时生命值需手动处理）。",
+   "automation": "full",
+   "text": "1 反应（60 尺内你能看见的生物 d20 检定失败时）。该生物以优势重新进行该检定并必须使用新结果（先重掷一颗取新值，再按优势补一颗取高）；若重掷后成功，它获得 6d10 临时生命值。",
    "actions": [
     {
      "id": "use",
@@ -4069,6 +4561,7 @@
       "on": "d20Rolled",
       "role": "any",
       "window": "before",
+      "aim": "actor",
       "when": "roll.failing && within(self, combatant(roll.roller), 60) && canSee(self, combatant(roll.roller))"
      },
      "tags": [
@@ -4089,8 +4582,28 @@
      },
      "root": [
       {
-       "kind": "note",
-       "text": "失败于该 d20 检定的生物以优势重新进行该检定并使用新结果；若最终检定成功，该生物获得 6d10 临时生命值。"
+       "kind": "modify",
+       "modify": [
+        {
+         "op": "reroll",
+         "die": "d20",
+         "keep": "new"
+        },
+        {
+         "op": "adv"
+        }
+       ]
+      },
+      {
+       "kind": "if",
+       "when": "!roll.failing",
+       "then": [
+        {
+         "kind": "tempHp",
+         "amount": "6d10",
+         "to": "target"
+        }
+       ]
       }
      ]
     }
@@ -4103,7 +4616,7 @@
   "AU:spell:钢铁之躯": {
    "name": "钢铁之躯",
    "automation": "partial",
-   "text": "专注至多 1 小时。触碰一名自愿生物化作活着的钢铁。法术结束前，目标力竭等级不会提升；具有对钝击、火焰、穿刺和挥砍伤害的抗性；免疫毒素伤害以及麻痹、石化和中毒状态。施法时目标身上的麻痹、石化或中毒状态立即结束（力竭与状态解除需手动处理）。",
+   "text": "专注至多 1 小时。触碰一名自愿生物：它获得钝击、火焰、穿刺、挥砍抗性，免疫毒素伤害与麻痹、石化、中毒状态；施法时它身上已有的这些状态立即结束（自动）。【人工处理】期间力竭等级不会提升，引擎不拦。",
    "actions": [
     {
      "id": "use",
@@ -4130,13 +4643,34 @@
      },
      "root": [
       {
+       "kind": "removeEffect",
+       "from": "target",
+       "match": {
+        "implies": "麻痹"
+       }
+      },
+      {
+       "kind": "removeEffect",
+       "from": "target",
+       "match": {
+        "implies": "石化"
+       }
+      },
+      {
+       "kind": "removeEffect",
+       "from": "target",
+       "match": {
+        "implies": "中毒"
+       }
+      },
+      {
        "kind": "applyEffect",
        "to": "target",
        "template": "钢铁之躯"
       },
       {
        "kind": "note",
-       "text": "目标身上的麻痹、石化或中毒状态立即结束；持续时间内力竭等级不会提升。"
+       "text": "钢铁之躯：法术持续期间目标的力竭等级不会提升（引擎不拦，请人工留意）。"
       }
      ]
     }
@@ -4419,7 +4953,7 @@
   "AU:spell:汲能术": {
    "name": "汲能术",
    "automation": "partial",
-   "text": "专注至多 1 分钟。汲取 60 尺内一名可见生物的生命。目标进行敏捷豁免，失败受 (1 + slot.level)d8 暗蚀伤害并受汲能触须连接；成功受半伤且法术结束。造成伤害时你恢复等同于伤害一半的生命值。法术持续期间在你的每个回合可用附赠动作自动对目标造成 2d8 暗蚀伤害并恢复一半数值生命值。目标超出 60 尺或具有掩护时法术结束（恢复生命值、距离与掩护需手动判定）。",
+   "text": "专注至多 1 分钟。汲取 60 尺内一名可见生物的生命。目标做敏捷豁免，失败受 (1 + 环阶)d8 暗蚀伤害，成功受半伤且法术结束（引擎自动结束专注）。此后每个你的回合可用附赠动作自动对目标造成 2d8 暗蚀伤害。该法术每次对目标造成伤害时，你恢复所造成暗蚀伤害一半的生命值（自动）。目标超出 60 尺或对你具有掩护时法术结束：引擎不判断，请手动结束专注。",
    "actions": [
     {
      "id": "use",
@@ -4453,11 +4987,7 @@
         {
          "kind": "damage",
          "dice": "(1 + slot.level)d8",
-         "type": "暗蚀"
-        },
-        {
-         "kind": "note",
-         "text": "汲能术：你恢复等同于目标受到暗蚀伤害一半的生命值，请手动处理恢复"
+         "type": "黯蚀"
         },
         {
          "kind": "applyEffect",
@@ -4469,12 +4999,11 @@
         {
          "kind": "damage",
          "dice": "(1 + slot.level)d8",
-         "type": "暗蚀",
+         "type": "黯蚀",
          "scale": 0.5
         },
         {
-         "kind": "note",
-         "text": "汲能术：你恢复等同于目标受到暗蚀伤害一半的生命值，请手动处理恢复"
+         "kind": "endConcentration"
         }
        ]
       }
@@ -4494,11 +5023,25 @@
       {
        "kind": "damage",
        "dice": "2d8",
-       "type": "暗蚀"
-      },
+       "type": "黯蚀"
+      }
+     ]
+    }
+   ],
+   "triggers": [
+    {
+     "id": "leech",
+     "label": "汲能术：恢复一半伤害的生命值",
+     "on": "damageTaken",
+     "role": "actor",
+     "window": "after",
+     "optional": true,
+     "when": "includes(action.name, '汲能术') && damage.amount > 0",
+     "do": [
       {
-       "kind": "note",
-       "text": "汲能术：你恢复等同于目标受到暗蚀伤害一半的生命值，请手动处理恢复"
+       "kind": "heal",
+       "amount": "floor(damage.amount / 2)",
+       "to": "self"
       }
      ]
     }
@@ -4512,7 +5055,7 @@
      "duration": {
       "minutes": 1
      },
-     "text": "在法术持续期间的每个你的回合中，都可以用附赠动作对目标自动造成 2d8 暗蚀伤害，并恢复一半数值生命值。目标超出 60 尺或具有掩护时法术结束。"
+     "text": "法术持续期间，每个你的回合可以用附赠动作对目标自动造成 2d8 暗蚀伤害。目标超出 60 尺或具有掩护时法术结束。"
     }
    },
    "tags": [
@@ -4577,7 +5120,7 @@
   "AU:spell:距离失真": {
    "name": "距离失真",
    "automation": "partial",
-   "text": "专注至多 10 分钟。在 120 尺内以一点为中心 60 尺球状区域创造空间膨胀幻象。对施法时区域内可见生物、以及持续期间进入区域或在其中结束回合的生物（每回合限一次），可选择其一：【天旋地转】智力豁免，失败受 2d10 心灵伤害且区域对其视为困难地形至其回合结束（单体困难地形需人工处理）；【缩地成寸】速度增加 20 尺至其下一回合结束。引擎自动在进入与结束回合时触发判定。",
+   "text": "专注至多 10 分钟。在 120 尺内以一点为中心 60 尺球状区域创造空间膨胀幻象。对区域内你可见的每个生物（施法时已经在里面的、之后进入的、在里面结束回合的，每个生物每回合限一次），你可以选择其一：【天旋地转】智力豁免，失败受 2d10 心灵伤害，且球状区域对其视为困难地形，持续至其回合结束；【缩地成寸】速度增加 20 尺，持续至其下一回合结束。引擎自动在出现、进入、回合结束时问你选哪种（可以选不影响）。引擎不管「只管你可见的」和「对单个生物视为困难地形」：前者请自己把握，后者请手动记。",
    "actions": [
     {
      "id": "use",
@@ -4607,15 +5150,25 @@
      },
      "root": [
       {
-       "kind": "forEach",
-       "in": "area",
+       "kind": "zone",
+       "name": "距离失真",
+       "on": [
+        "create",
+        "enter",
+        "turnEnd"
+       ],
+       "affects": "all",
+       "oncePerTurn": true,
        "do": [
         {
          "kind": "choose",
-         "prompt": "为该生物选择距离失真效应",
+         "prompt": "距离失真：对这个生物选哪种效应？",
          "options": [
           {
-           "label": "天旋地转",
+           "label": "不影响"
+          },
+          {
+           "label": "天旋地转（智力豁免，失败 2d10 心灵伤害）",
            "do": [
             {
              "kind": "save",
@@ -4629,14 +5182,14 @@
               },
               {
                "kind": "note",
-               "text": "球状区域对其视为困难地形，持续至其回合结束（单体困难地形请人工处理）。"
+               "text": "球状区域对其视为困难地形，持续至其回合结束（单个生物的困难地形请手动处理）。"
               }
              ]
             }
            ]
           },
           {
-           "label": "缩地成寸",
+           "label": "缩地成寸（速度 +20 尺）",
            "do": [
             {
              "kind": "applyEffect",
@@ -4648,55 +5201,6 @@
          ]
         }
        ]
-      },
-      {
-       "kind": "zone",
-       "on": [
-        "enter",
-        "turnEnd"
-       ],
-       "affects": "all",
-       "oncePerTurn": true,
-       "do": [
-        {
-         "kind": "choose",
-         "prompt": "为该生物选择距离失真效应",
-         "options": [
-          {
-           "label": "天旋地转",
-           "do": [
-            {
-             "kind": "save",
-             "ability": "int",
-             "dc": "self.spell.dc",
-             "onFail": [
-              {
-               "kind": "damage",
-               "dice": "2d10",
-               "type": "心灵"
-              },
-              {
-               "kind": "note",
-               "text": "球状区域对其视为困难地形，持续至其回合结束（单体困难地形请人工处理）。"
-              }
-             ]
-            }
-           ]
-          },
-          {
-           "label": "缩地成寸",
-           "do": [
-            {
-             "kind": "applyEffect",
-             "to": "target",
-             "template": "缩地成寸"
-            }
-           ]
-          }
-         ]
-        }
-       ],
-       "name": "距离失真"
       }
      ]
     }
@@ -5293,7 +5797,7 @@
   "AU:spell:靡叶生华": {
    "name": "靡叶生华",
    "automation": "partial",
-   "text": "在 60 尺内以一点为中心的 10 尺半径球状区域内唤起死气与生机。区域内由你选择的每个生物进行体质豁免，失败受 (1 + slot.level)d6 暗蚀伤害，成功受半伤。此外，区域内一个由你选择的生物能消耗并投掷一枚其未使用的生命值骰（升环施法时每高一环可多消耗投掷 1 颗），恢复等于骰值总和加你的施法属性调整值的生命值（生命骰消耗与恢复需手动处理）。",
+   "text": "60 尺内一点为中心 10 尺半径球内，每个生物体质豁免，失败受 (1 + slot.level)d6 黯蚀伤害，成功半伤；区域内非魔法植物枯萎。区域内一个你选的生物可以花生命骰（升环每高一环多 1 颗，自动花、自动掷）恢复骰值合计 + 施法属性调整值的生命值。哪些生物在球内、你选哪些生物受伤害，请自己把握（引擎对球内所有生物结算）。",
    "actions": [
     {
      "id": "use",
@@ -5332,7 +5836,7 @@
            "kind": "damage",
            "id": "wither",
            "dice": "(1 + slot.level)d6",
-           "type": "暗蚀"
+           "type": "黯蚀"
           }
          ],
          "onSuccess": [
@@ -5346,8 +5850,29 @@
        ]
       },
       {
-       "kind": "note",
-       "text": "所选区域内的一名生物可消耗并投掷 1 枚未使用的生命值骰（升环每高一环多 1 枚），恢复等同于骰值加施法属性调整值的生命值（由玩家手动处理）。"
+       "kind": "chooseTargets",
+       "prompt": "靡叶生华：球内一个生物花生命骰恢复（不选就跳过）",
+       "from": "all",
+       "count": "1",
+       "do": [
+        {
+         "kind": "hitDie",
+         "n": "slot.level - 1",
+         "to": "target",
+         "var": "hd"
+        },
+        {
+         "kind": "if",
+         "when": "vars.hd > 0",
+         "then": [
+          {
+           "kind": "heal",
+           "amount": "vars.hd + self.spell.mod",
+           "to": "target"
+          }
+         ]
+        }
+       ]
       }
      ]
     }
@@ -5482,7 +6007,7 @@
   "AU:spell:瞥见亘古一瞬": {
    "name": "瞥见亘古一瞬",
    "automation": "partial",
-   "text": "持续 1 分钟。欺骗 120 尺内一名可见生物，目标必须进行一次智力豁免。豁免失败受到 10d12 心灵伤害并陷入麻痹状态。被麻痹期间，目标可在每个回合结束时重复此豁免；失败获得一层力竭，成功则法术结束。5 尺内生物可用动作将其摇醒以提前结束法术（力竭与摇醒需手动处理）。",
+   "text": "持续 1 分钟。120 尺内一名可见生物做智力豁免，失败受 10d12 心灵伤害并麻痹。麻痹期间每个回合结束重复豁免，成功则法术结束，失败则获得一层力竭（豁免失败后的力竭尝试自动加；若结算窗口没触发请手动加）。其 5 尺内的其他生物用动作把它摇醒可提前结束法术：请手动移除效应。",
    "actions": [
     {
      "id": "use",
@@ -5543,7 +6068,24 @@
      "implies": [
       "XPHB:condition:麻痹"
      ],
-     "text": "陷入麻痹状态。每个回合结束时重复智力豁免，失败则获得一层力竭，成功则结束此效应。5 尺内生物可用动作将其摇醒以结束法术。"
+     "text": "陷入麻痹状态。每个回合结束时重复智力豁免，失败则获得一层力竭，成功则结束此效应。5 尺内生物可用动作将其摇醒以结束法术。",
+     "triggers": [
+      {
+       "id": "exhaust",
+       "label": "瞥见亘古一瞬：回合末豁免失败获得一层力竭",
+       "on": "saveFailed",
+       "role": "target",
+       "window": "after",
+       "when": "turn.isMine && includes(roll.against, '麻痹')",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "template": "XPHB:condition:力竭"
+        }
+       ]
+      }
+     ]
     }
    },
    "tags": [
@@ -5717,23 +6259,23 @@
   },
   "AU:spell:刹时预知": {
    "name": "刹时预知",
-   "automation": "manual",
-   "text": "1 反应（在你失败于一次 d20 检定或一名生物以攻击检定命中你时执行）。你将你失败的 d20 检定改为掷出 20，或将触发该法术的攻击检定改为掷出 1（结果修改需由人手动处理）。",
+   "automation": "full",
+   "text": "1 反应：你失败于一次 d20 检定时，把它改为 20；或一名生物以攻击检定命中你时，把那次攻击检定改为 1。",
    "actions": [
     {
      "id": "use",
      "name": "刹时预知",
      "activation": "reaction",
-     "trigger": {
-      "on": "d20Rolled",
-      "role": "any",
-      "window": "before",
-      "when": "ask('是你失败于一次 d20 检定，或一名生物以攻击检定命中你吗？')"
-     },
      "tags": [
       "spell",
       "magical"
      ],
+     "trigger": {
+      "on": "d20Rolled",
+      "role": "any",
+      "window": "before",
+      "when": "(attacker.id == self.id && roll.failing) || (roll.kind == 'attack' && target.id == self.id && attacker.id != self.id && !roll.failing)"
+     },
      "cost": [
       {
        "slot": {
@@ -5746,8 +6288,30 @@
      },
      "root": [
       {
-       "kind": "note",
-       "text": "将你失败的 d20 检定改为掷出 20，或将命中你的攻击检定改为掷出 1。"
+       "kind": "if",
+       "when": "attacker.id == self.id",
+       "then": [
+        {
+         "kind": "modify",
+         "modify": [
+          {
+           "op": "setD20",
+           "value": "20"
+          }
+         ]
+        }
+       ],
+       "else": [
+        {
+         "kind": "modify",
+         "modify": [
+          {
+           "op": "setD20",
+           "value": "1"
+          }
+         ]
+        }
+       ]
       }
      ]
     }
@@ -5829,7 +6393,7 @@
   "AU:spell:闪电之环": {
    "name": "闪电之环",
    "automation": "partial",
-   "text": "专注至多 10 分钟。10 尺光环环绕自身，生物进入或在其内结束回合时，可迫使其进行体质豁免，失败受 3d6 闪电加 3d6 雷鸣伤害并陷入耳聋 1 分钟，成功受半伤。法术激活期间，可以魔法动作发射 60 尺长、5 尺宽的电能线，线状区域内生物敏捷豁免，失败受 6d6 闪电伤害，成功受半伤（光环进入/结束回合触发需手动处理）。",
+   "text": "专注至多 10 分钟。10 尺光环环绕自身：光环内生物在自己回合结束时体质豁免（自动），失败受 3d6 闪电 + 3d6 雷鸣伤害并耳聋 1 分钟，成功半伤。生物进入光环、光环移到生物身上的触发引擎不管，请自己处理。法术激活期间可以用魔法动作射出 60 尺长、5 尺宽的电能线（敏捷豁免，失败 6d6 闪电，成功半伤）；「光环冲击」是手动对单个生物结算的入口。",
    "actions": [
     {
      "id": "use",
@@ -5964,7 +6528,62 @@
      "duration": {
       "minutes": 10
      },
-     "text": "10 尺光环覆盖自身周围；生物进入或在区域内结束回合时体质豁免受闪电与雷鸣伤害并耳聋；可以魔法动作发射 60 尺长 5 尺宽的闪电线。"
+     "text": "10 尺光环覆盖自身周围；生物进入或在区域内结束回合时体质豁免受闪电与雷鸣伤害并耳聋；可以魔法动作发射 60 尺长 5 尺宽的闪电线。",
+     "aura": {
+      "id": "lightning-ring",
+      "radius": 10,
+      "affects": "all",
+      "includeSelf": false,
+      "grant": {
+       "triggers": [
+        {
+         "id": "ring-save",
+         "label": "闪电之环：回合结束豁免",
+         "on": "turnEnded",
+         "role": "actor",
+         "window": "after",
+         "do": [
+          {
+           "kind": "save",
+           "ability": "con",
+           "dc": "source.spell.dc",
+           "onFail": [
+            {
+             "kind": "damage",
+             "id": "rl",
+             "dice": "3d6",
+             "type": "闪电"
+            },
+            {
+             "kind": "damage",
+             "id": "rt",
+             "dice": "3d6",
+             "type": "雷鸣"
+            },
+            {
+             "kind": "applyEffect",
+             "to": "target",
+             "template": "闪电之环：耳聋"
+            }
+           ],
+           "onSuccess": [
+            {
+             "kind": "damage",
+             "ref": "rl",
+             "scale": 0.5
+            },
+            {
+             "kind": "damage",
+             "ref": "rt",
+             "scale": 0.5
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
     },
     "闪电之环：耳聋": {
      "tags": [
@@ -6483,7 +7102,7 @@
   "FRHoF:暴风骤岚之恩惠": {
    "name": "暴风骤岚之恩惠",
    "automation": "partial",
-   "text": "【暴风之眼】对闪电与雷鸣伤害具有抗性；浴血期间对闪电与雷鸣伤害免疫。【风暴之力】生物对抗你造成闪电或雷鸣伤害的法术时，豁免检定具有劣势。",
+   "text": "【暴风之眼】对闪电与雷鸣伤害具有抗性（生命值高于一半时减半）；浴血期间（生命值不高于一半）对闪电与雷鸣伤害免疫（伤害归零）。【风暴之力】生物对抗你施展的法术所做的豁免具有劣势：引擎在豁免掷骰前读不到这道法术最终会造成什么伤害类型，所以法术还没掷过伤害时会问你一句「是否造成闪电或雷鸣伤害」，回答是才加劣势。",
    "triggers": [
     {
      "id": "storm-eye-resist",
@@ -6517,12 +7136,10 @@
      "on": "d20Rolled",
      "role": "any",
      "window": "before",
-     "when": "roll.kind == 'save' && !roll.disadv && action.kind == 'spell' && action.by == self && (action.damage.type == '闪电' || action.damage.type == '雷鸣' || ask('该法术是否造成闪电或雷鸣伤害？'))",
+     "when": "roll.kind == 'save' && roll.spell && action.kind == 'spell' && action.by == self && (action.damage.type == '闪电' || action.damage.type == '雷鸣' || ask('该法术是否造成闪电或雷鸣伤害？'))",
      "modify": [
       {
-       "op": "reroll",
-       "die": "d20",
-       "keep": "lower"
+       "op": "disadv"
       }
      ]
     }
@@ -6636,7 +7253,7 @@
   "FRHoF:毒手殁心之恩惠": {
    "name": "毒手殁心之恩惠",
    "automation": "partial",
-   "text": "【百毒不侵】对毒素伤害免疫（对中毒状态免疫需手动处理）。【完美毒师】每回合一次，当你掷骰以决定生物因你的攻击、法术或特性受到的毒素伤害时，你能够以每枚骰子可能掷出的最高值替代其骰值。",
+   "text": "【百毒不侵】对毒素伤害免疫（自动）；对中毒状态免疫引擎目前没有只管自己的写法（灵光写法没有地图时会反复问盟友在不在 0 尺内），请手动处理。【完美毒师】每回合一次，你掷骰决定生物因你的攻击、法术或特性受到的毒素伤害时，每枚伤害骰按可能掷出的最高值算。引擎里用一个「完美毒师已用」记号效应限制每回合一次：毒素伤害结算后挂上，本回合结束时自动摘掉。",
    "triggers": [
     {
      "id": "poison-immunity",
@@ -6650,6 +7267,21 @@
        "op": "cancel"
       }
      ]
+    },
+    {
+     "id": "perfect-poisoner-used",
+     "label": "完美毒师：记下本回合已用",
+     "on": "damageTaken",
+     "role": "actor",
+     "window": "after",
+     "when": "damage.type == '毒素' && !self.hasEffect('完美毒师已用')",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "template": "完美毒师已用"
+      }
+     ]
     }
    ],
    "rollMods": [
@@ -6659,10 +7291,32 @@
      },
      "who": "bearer",
      "op": "maxDice",
-     "when": "action.damage.type == '毒素' && ask('本回合是否使用「完美毒师」（每回合一次，伤害骰取最大）？')",
+     "when": "action.damage.type == '毒素' && !self.hasEffect('完美毒师已用')",
      "label": "完美毒师：毒素伤害骰取最大"
+    },
+    {
+     "on": {
+      "kind": "damage",
+      "spell": true
+     },
+     "who": "bearer",
+     "op": "maxDice",
+     "when": "action.damage.type == '毒素' && !self.hasEffect('完美毒师已用')",
+     "label": "完美毒师：毒素法术伤害骰取最大"
     }
    ],
+   "effects": {
+    "完美毒师已用": {
+     "text": "完美毒师本回合已经用过（每回合一次），当前回合结束时自动摘掉。",
+     "duration": {
+      "endsOn": [
+       {
+        "event": "turnEnded"
+       }
+      ]
+     }
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -6680,7 +7334,7 @@
   "FRHoF:法师:剑歌:3": {
    "name": "剑歌",
    "automation": "partial",
-   "text": "附赠动作唤起剑歌，持续 1 分钟。若未穿甲未持盾，获得 AC 加值（智力调整值，最低+1）、移动速度 +10 尺、敏捷（体操）检定优势、维持专注的体质豁免加智力调整值。可用智力替代力敏进行熟练武器的攻击与伤害掷骰。穿甲、持盾、双手武器攻击、失能或主动终止时结束。使用奥术回想时恢复一次已消耗的剑歌次数（请手动增加或由奥术回想触发）。",
+   "text": "附赠动作唤起剑歌（前提：没穿护甲、没持盾；次数 = 智力调整值，至少 1 次，长休恢复），持续 1 分钟。期间：AC +智力调整值（最低 +1）、速度 +10 尺、敏捷（体操）检定优势、维持专注的体质豁免加智力调整值；用武器攻击时攻击与伤害改用智力调整值（引擎对所有武器都换，不分熟练与否，用不熟练的武器时请自己留意）。陷入失能、用双手武器（带「双手」词条）攻击时剑歌自动结束；中途穿上护甲或持盾引擎看不到，请自己把效应移除。使用奥术回想（短休时）会问你要不要恢复一次剑歌次数。",
    "actions": [
     {
      "id": "use",
@@ -6708,7 +7362,7 @@
      "on": "restCompleted",
      "role": "actor",
      "optional": true,
-     "when": "ask('在本次休息中是否使用了奥术回想？')",
+     "when": "event.kind == 'short' && ask('这次短休是否使用了奥术回想？')",
      "do": [
       {
        "kind": "resource",
@@ -6720,7 +7374,7 @@
    ],
    "effects": {
     "剑歌": {
-     "text": "AC 增加智力调整值（最低+1）；速度增加 10 尺；敏捷（体操）检定具有优势；维持专注的体质豁免增加智力调整值。熟练武器攻击/伤害可用智力替代力敏。穿甲、持盾、使用双手武器攻击或陷入失能时结束。",
+     "text": "AC 增加智力调整值（最低+1）；速度增加 10 尺；敏捷（体操）检定具有优势；维持专注的体质豁免增加智力调整值；武器攻击与伤害改用智力调整值。陷入失能、用双手武器攻击时结束；穿甲、持盾时请手动结束。",
      "duration": {
       "minutes": 1,
       "endsOn": [
@@ -6738,6 +7392,11 @@
       {
        "kind": "speed",
        "bonus": 10
+      }
+     ],
+     "weaponMods": [
+      {
+       "ability": "int"
       }
      ],
      "rollMods": [
@@ -6760,6 +7419,25 @@
        "op": "add",
        "value": "self.mod.int",
        "label": "剑歌：维持专注的体质豁免增加智力调整值"
+      }
+     ],
+     "triggers": [
+      {
+       "id": "two-handed-ends",
+       "label": "剑歌：用双手武器攻击时结束",
+       "on": "d20Rolled",
+       "role": "actor",
+       "window": "after",
+       "when": "roll.kind == 'attack' && attack.weapon && includes(attack.props, '双手')",
+       "do": [
+        {
+         "kind": "removeEffect",
+         "match": {
+          "name": "剑歌"
+         },
+         "from": "self"
+        }
+       ]
       }
      ]
     }
@@ -7062,7 +7740,7 @@
   "FRHoF:街头正义": {
    "name": "街头正义",
    "automation": "partial",
-   "text": "【锁头】你的盟友对因你陷入受擒的生物发动的攻击检定具有优势。已写成：盟友攻击一个处于受擒的目标时，会给你一个选项，问一句「这个受擒是你（街头正义的持有者）造成的吗」，答是就再掷一颗 d20 取高（引擎没有在掷骰窗口里直接补优势的写法，用重掷取高近似 —— 原本没有优势也没有劣势时与优势完全同分布）。已经有优势的不再提供。【坚固锁结】用链条、镣铐或绳索捆缚生物时，挣脱或破坏的 DC 加你的熟练加值 —— 这是探索时的判定，没有战斗时机可挂，请手动把这个加值算进 DC。【强硬言辞】你影响生物时，对方的敌对态度不会让你的魅力（威吓）检定具有劣势 —— 引擎不模拟「态度」带来的劣势（态度本身没有数据），没有可抵消的对象，所以不写修正；如果你们团另外给了这个劣势（房规或别的效应），请手动去掉。",
+   "text": "【锁头】盟友对因你而受擒的生物发动攻击检定具有优势：盟友攻击受擒目标时，引擎查那个受擒效应的来源是不是你，是就给优势。【坚固锁结】捆缚生物时挣脱 / 破坏的 DC 加你的熟练加值：探索时的判定，没有战斗时机，请手动算进 DC。【强硬言辞】敌对态度不会令你的魅力（威吓）检定具有劣势：引擎不模拟态度，无可抵消的对象，不写。",
    "triggers": [
     {
      "id": "lockup",
@@ -7070,13 +7748,11 @@
      "on": "d20Rolled",
      "role": "any",
      "window": "before",
-     "optional": true,
-     "when": "roll.kind == 'attack' && !roll.adv && target.has('受擒') && combatant(roll.roller).isAllyOf(self) && ask('这个受擒的目标是你（街头正义的持有者）擒抱的吗？')",
+     "optional": false,
+     "when": "roll.kind == 'attack' && target.has('受擒') && combatant(roll.roller).isAllyOf(self) && target.effect('受擒').source == self.id",
      "modify": [
       {
-       "op": "reroll",
-       "die": "d20",
-       "keep": "higher"
+       "op": "adv"
       }
      ]
     }
@@ -7089,7 +7765,7 @@
   "FRHoF:惊魂落魄之恩惠": {
    "name": "惊魂落魄之恩惠",
    "automation": "partial",
-   "text": "【无畏】免疫恐慌状态（静态）。【令人生畏】威吓技能熟练与专精（静态）。【逃吧，蠢料！】陷入恐慌的生物在60尺内开始其回合时，只要可见且无掩护，可以反应迫使其进行感知豁免（DC 8+CHA+PB），失败则其该回合必须以最快方式移动远离你。短休或长休恢复。生物逃跑移动由人工处理。",
+   "text": "【无畏】免疫恐慌（静态）。【令人生畏】威吓熟练与专精（静态）。【逃吧，蠢料！】恐慌的生物在你 60 尺内开始回合时（须可见、不在掩护后——掩护引擎不管），可以反应让它做感知豁免（DC 8+魅力调整值+熟练），失败则它必须用掉回合以最快方式远离你（移动由人工处理）。短休或长休恢复。",
    "actions": [
     {
      "id": "use",
@@ -7099,7 +7775,7 @@
       "on": "turnStarted",
       "role": "any",
       "window": "after",
-      "when": "canSee(self, attacker) && within(attacker, self, 60) && attacker.has('XPHB:condition:恐慌')"
+      "when": "canSee(self, target) && within(self, target, 60) && target.has('恐慌')"
      },
      "cost": [
       {
@@ -7108,8 +7784,8 @@
      ],
      "targeting": {
       "type": "creature",
-      "range": 60,
-      "filter": "target.id != self.id"
+      "count": 1,
+      "range": 60
      },
      "root": [
       {
@@ -7126,6 +7802,26 @@
      ]
     }
    ],
+   "effects": {
+    "无畏": {
+     "name": "无畏",
+     "statics": [],
+     "duration": {
+      "until": {
+       "at": "combatEnd"
+      }
+     }
+    },
+    "令人生畏": {
+     "name": "令人生畏",
+     "statics": [],
+     "duration": {
+      "until": {
+       "at": "combatEnd"
+      }
+     }
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -7166,20 +7862,37 @@
   },
   "FRHoF:领主联盟特工": {
    "name": "领主联盟特工",
-   "automation": "partial",
-   "text": "【激励打击】每回合一次，对生物造成重击时，可令30尺内能见听且无英雄激励的一名盟友获得英雄激励（手动授予）。【重获荣誉】可见敌人对你5尺内盟友造成伤害时，你的下个回合结束前，你对该敌人的下次攻击检定具有优势。",
+   "automation": "full",
+   "text": "【激励打击】每回合一次，对生物造成重击时，可以选 30 尺内一名没有英雄激励、能看见或听见你的盟友，令其获得英雄激励（能不能看见 / 听见你请自己把握，菜单里只筛距离和有没有英雄激励）。【重获荣誉】你可见的敌人对你 5 尺内的盟友造成伤害时，你的下个回合结束前，你对该敌人的下一次攻击检定具有优势。",
    "triggers": [
     {
      "id": "inspiring-strike",
      "label": "激励打击",
      "on": "attackHit",
      "role": "actor",
+     "window": "after",
      "limit": "oncePerTurn",
      "when": "roll.crit",
      "do": [
       {
-       "kind": "note",
-       "text": "激励打击：选择一名30尺内能看见或听见你且没有英雄激励的盟友，该盟友获得英雄激励。"
+       "kind": "chooseTargets",
+       "prompt": "激励打击：选一名 30 尺内、没有英雄激励、能看见或听见你的盟友（不选就不用）",
+       "from": "allies",
+       "within": {
+        "ft": "30"
+       },
+       "exclude": [
+        "self"
+       ],
+       "filter": "target.resource('英雄激励') < 1",
+       "count": "1",
+       "do": [
+        {
+         "kind": "restore",
+         "resource": "英雄激励",
+         "to": "target"
+        }
+       ]
       }
      ]
     },
@@ -7188,14 +7901,14 @@
      "label": "重获荣誉",
      "on": "damageTaken",
      "role": "ally",
-     "when": "target.id != self.id && within(target, self, 5) && source != null && source.isEnemyOf(self) && canSee(self, source)",
+     "when": "target.id != self.id && within(target, self, 5) && attacker != null && attacker.isEnemyOf(self) && canSee(self, attacker)",
      "do": [
       {
        "kind": "applyEffect",
        "to": "self",
        "template": "重获荣誉",
        "state": {
-        "enemyId": "source.id"
+        "enemyId": "attacker.id"
        }
       }
      ]
@@ -7203,7 +7916,7 @@
    ],
    "effects": {
     "重获荣誉": {
-     "text": "你的下个回合结束前，对伤害你5尺内盟友的该敌人的下次攻击检定具有优势。",
+     "text": "你的下个回合结束前，对伤害你 5 尺内盟友的该敌人的下一次攻击检定具有优势。",
      "duration": {
       "until": {
        "at": "turnEnd",
@@ -7280,8 +7993,398 @@
   },
   "FRHoF:迷锁触碰": {
    "name": "迷锁触碰",
-   "automation": "manual",
-   "text": "【迷锁守护】法术攻击命中你或你在对抗法术的豁免检定中失败时，可以反应在密斯特拉之触魔法表上掷1d20骰出魔法效应（豁免DC=8+PB+属性加值）。表格包含力场范围伤害、心灵链接、反转重力、相互震慑、AC+2或法术消散等多样效应，由人手动掷骰并结算对应效果。长休恢复PB次。",
+   "automation": "partial",
+   "text": "【迷锁守护】法术攻击命中你、或你对抗法术的豁免失败时，可以用反应在密斯特拉之触表上掷 1d20 得到一个效应（豁免 DC = 8 + 熟练加值 + 该专长提升的属性调整值，这里按智力 / 感知 / 魅力调整值取高）。每次长休恢复熟练加值次。表中力场爆发、震慑你自己、AC +2 自动结算；心灵链接、重力反转、点燃、法术消散、对施法者的震慑豁免、AC 提高后是否改为失手由你自己处理。力场爆发每个生物各掷一次伤害骰（原文没写清是否共用）。",
+   "actions": [
+    {
+     "id": "use",
+     "name": "迷锁触碰：法术攻击命中时",
+     "activation": "reaction",
+     "trigger": {
+      "on": "attackHit",
+      "role": "target",
+      "window": "before",
+      "when": "attack.spell"
+     },
+     "cost": [
+      {
+       "resource": "mythal-ward"
+      }
+     ],
+     "targeting": {
+      "type": "self"
+     },
+     "root": [
+      {
+       "kind": "table",
+       "dice": "1d20",
+       "label": "密斯特拉之触",
+       "rows": [
+        {
+         "min": 1,
+         "max": 2,
+         "text": "力场爆发：你和 15 尺内每个生物敏捷豁免，失败受触发法术环阶 d8 力场伤害，成功半伤",
+         "do": [
+          {
+           "kind": "save",
+           "to": "self",
+           "ability": "dex",
+           "dc": "8 + self.pb + max(self.mod.int, self.mod.wis, self.mod.cha)",
+           "onFail": [
+            {
+             "kind": "damage",
+             "id": "mf",
+             "dice": "(action.parent.spell.slot)d8",
+             "type": "力场",
+             "to": "self"
+            }
+           ],
+           "onSuccess": [
+            {
+             "kind": "damage",
+             "ref": "mf",
+             "scale": 0.5,
+             "to": "self"
+            }
+           ]
+          },
+          {
+           "kind": "chooseTargets",
+           "prompt": "密斯特拉之触：15 尺内的生物各做敏捷豁免",
+           "from": "all",
+           "count": "30",
+           "min": "30",
+           "within": {
+            "ft": "15"
+           },
+           "exclude": [
+            "self"
+           ],
+           "do": [
+            {
+             "kind": "save",
+             "ability": "dex",
+             "dc": "8 + self.pb + max(self.mod.int, self.mod.wis, self.mod.cha)",
+             "onFail": [
+              {
+               "kind": "damage",
+               "id": "mf2",
+               "dice": "(action.parent.spell.slot)d8",
+               "type": "力场"
+              }
+             ],
+             "onSuccess": [
+              {
+               "kind": "damage",
+               "ref": "mf2",
+               "scale": 0.5
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "min": 3,
+         "max": 7,
+         "text": "你和触发法术的施法者心灵链接 1 小时（请自己记录）",
+         "do": [
+          {
+           "kind": "note",
+           "text": "你和触发法术的施法者建立心灵链接，持续 1 小时。"
+          }
+         ]
+        },
+        {
+         "min": 8,
+         "max": 10,
+         "text": "半径 15 尺、高 60 尺的重力反转 1 分钟（请自己处理）",
+         "do": [
+          {
+           "kind": "note",
+           "text": "以你为中心半径 15 尺、高 60 尺的柱状区域重力反转，持续 1 分钟，如同反转重力。"
+          }
+         ]
+        },
+        {
+         "min": 11,
+         "max": 13,
+         "text": "你和施法者各做体质豁免，失败震慑至其下个回合结束",
+         "do": [
+          {
+           "kind": "save",
+           "to": "self",
+           "ability": "con",
+           "dc": "8 + self.pb + max(self.mod.int, self.mod.wis, self.mod.cha)",
+           "onFail": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "XPHB:condition:震慑",
+             "duration": {
+              "until": {
+               "at": "turnEnd",
+               "of": "bearer",
+               "nth": 1
+              }
+             }
+            }
+           ]
+          },
+          {
+           "kind": "note",
+           "text": "触发法术的施法者也做一次体质豁免（DC 同上），失败则震慑至其下个回合结束，请在施法者身上处理。"
+          }
+         ]
+        },
+        {
+         "min": 14,
+         "max": 17,
+         "text": "你的 AC +2，持续 1 分钟",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "inline": {
+            "name": "迷锁触碰：AC+2",
+            "duration": {
+             "minutes": 1
+            },
+            "statics": [
+             {
+              "kind": "ac",
+              "bonus": 2
+             }
+            ]
+           }
+          },
+          {
+           "kind": "note",
+           "text": "若触发的是法术攻击，AC 提高后可能使它改为失手，请自己重新判定。"
+          }
+         ]
+        },
+        {
+         "min": 18,
+         "max": 19,
+         "text": "施法者 10 尺内无人持有的非魔法易燃物燃烧（请自己处理）",
+         "do": [
+          {
+           "kind": "note",
+           "text": "触发法术的施法者 10 尺内、无人着装或携带的非魔法易燃物被点燃，受 1d4 火焰伤害并开始燃烧。"
+          }
+         ]
+        },
+        {
+         "min": 20,
+         "text": "触发法术消散、不产生效应",
+         "do": [
+          {
+           "kind": "note",
+           "text": "触发法术消散且不产生效应，施展它的动作被浪费；若用法术位施展则不消耗法术位（请自己处理）。"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "save",
+     "name": "迷锁触碰：对抗法术豁免失败时",
+     "activation": "reaction",
+     "trigger": {
+      "on": "saveFailed",
+      "role": "target",
+      "window": "after",
+      "when": "roll.spell"
+     },
+     "cost": [
+      {
+       "resource": "mythal-ward"
+      }
+     ],
+     "targeting": {
+      "type": "self"
+     },
+     "root": [
+      {
+       "kind": "table",
+       "dice": "1d20",
+       "label": "密斯特拉之触",
+       "rows": [
+        {
+         "min": 1,
+         "max": 2,
+         "text": "力场爆发：你和 15 尺内每个生物敏捷豁免，失败受触发法术环阶 d8 力场伤害，成功半伤",
+         "do": [
+          {
+           "kind": "save",
+           "to": "self",
+           "ability": "dex",
+           "dc": "8 + self.pb + max(self.mod.int, self.mod.wis, self.mod.cha)",
+           "onFail": [
+            {
+             "kind": "damage",
+             "id": "mf",
+             "dice": "(action.parent.spell.slot)d8",
+             "type": "力场",
+             "to": "self"
+            }
+           ],
+           "onSuccess": [
+            {
+             "kind": "damage",
+             "ref": "mf",
+             "scale": 0.5,
+             "to": "self"
+            }
+           ]
+          },
+          {
+           "kind": "chooseTargets",
+           "prompt": "密斯特拉之触：15 尺内的生物各做敏捷豁免",
+           "from": "all",
+           "count": "30",
+           "min": "30",
+           "within": {
+            "ft": "15"
+           },
+           "exclude": [
+            "self"
+           ],
+           "do": [
+            {
+             "kind": "save",
+             "ability": "dex",
+             "dc": "8 + self.pb + max(self.mod.int, self.mod.wis, self.mod.cha)",
+             "onFail": [
+              {
+               "kind": "damage",
+               "id": "mf2",
+               "dice": "(action.parent.spell.slot)d8",
+               "type": "力场"
+              }
+             ],
+             "onSuccess": [
+              {
+               "kind": "damage",
+               "ref": "mf2",
+               "scale": 0.5
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "min": 3,
+         "max": 7,
+         "text": "你和触发法术的施法者心灵链接 1 小时（请自己记录）",
+         "do": [
+          {
+           "kind": "note",
+           "text": "你和触发法术的施法者建立心灵链接，持续 1 小时。"
+          }
+         ]
+        },
+        {
+         "min": 8,
+         "max": 10,
+         "text": "半径 15 尺、高 60 尺的重力反转 1 分钟（请自己处理）",
+         "do": [
+          {
+           "kind": "note",
+           "text": "以你为中心半径 15 尺、高 60 尺的柱状区域重力反转，持续 1 分钟，如同反转重力。"
+          }
+         ]
+        },
+        {
+         "min": 11,
+         "max": 13,
+         "text": "你和施法者各做体质豁免，失败震慑至其下个回合结束",
+         "do": [
+          {
+           "kind": "save",
+           "to": "self",
+           "ability": "con",
+           "dc": "8 + self.pb + max(self.mod.int, self.mod.wis, self.mod.cha)",
+           "onFail": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "template": "XPHB:condition:震慑",
+             "duration": {
+              "until": {
+               "at": "turnEnd",
+               "of": "bearer",
+               "nth": 1
+              }
+             }
+            }
+           ]
+          },
+          {
+           "kind": "note",
+           "text": "触发法术的施法者也做一次体质豁免（DC 同上），失败则震慑至其下个回合结束，请在施法者身上处理。"
+          }
+         ]
+        },
+        {
+         "min": 14,
+         "max": 17,
+         "text": "你的 AC +2，持续 1 分钟",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "inline": {
+            "name": "迷锁触碰：AC+2",
+            "duration": {
+             "minutes": 1
+            },
+            "statics": [
+             {
+              "kind": "ac",
+              "bonus": 2
+             }
+            ]
+           }
+          },
+          {
+           "kind": "note",
+           "text": "若触发的是法术攻击，AC 提高后可能使它改为失手，请自己重新判定。"
+          }
+         ]
+        },
+        {
+         "min": 18,
+         "max": 19,
+         "text": "施法者 10 尺内无人持有的非魔法易燃物燃烧（请自己处理）",
+         "do": [
+          {
+           "kind": "note",
+           "text": "触发法术的施法者 10 尺内、无人着装或携带的非魔法易燃物被点燃，受 1d4 火焰伤害并开始燃烧。"
+          }
+         ]
+        },
+        {
+         "min": 20,
+         "text": "触发法术消散、不产生效应",
+         "do": [
+          {
+           "kind": "note",
+           "text": "触发法术消散且不产生效应，施展它的动作被浪费；若用法术位施展则不消耗法术位（请自己处理）。"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -7430,7 +8533,7 @@
   "FRHoF:散塔林会暴徒": {
    "name": "散塔林会暴徒",
    "automation": "partial",
-   "text": "【见缝插针】为借机攻击掷伤害骰时，可以掷两遍伤害骰、采用其中一个结果。引擎的 reroll 只能重掷 d20，窗口里没有重掷伤害骰的写法，这一半请手动：借机攻击命中后掷两遍伤害骰，取你要的那一份，把日志里那次伤害改掉。【家人至上】投掷先攻时若你具有英雄激励，可以消耗它令你与你的盟友的这次先攻检定具有优势。你自己的先攻优势已自动化：投先攻时会问一句「消耗一枚英雄激励吗」，答是就按优势掷（两颗 d20 取高）。两件事要人守：① 英雄激励不在战斗的资源池里（引擎读不到也扣不掉），用完请在人物卡上手动划掉；② 盟友的先攻优势做不到 —— 先攻修正只能挂在掷骰者自己身上，引擎没有「给别人先攻加优势」的写法，请在盟友的先攻检定上手动加优势。",
+   "text": "【见缝插针】借机攻击的伤害掷骰，可以把武器伤害骰整组再掷一次取高（命中时会问你）。【家人至上】投掷先攻时若你具有英雄激励，可以消耗它令你与你的盟友的这次先攻检定具有优势。你自己的先攻优势已自动化：投先攻时会问一句「消耗一枚英雄激励吗」，答是就按优势掷（两颗 d20 取高）。两件事要人守：① 英雄激励不在战斗的资源池里（引擎读不到也扣不掉），用完请在人物卡上手动划掉；② 盟友的先攻优势做不到 —— 先攻修正只能挂在掷骰者自己身上，引擎没有「给别人先攻加优势」的写法，请在盟友的先攻检定上手动加优势。",
    "rollMods": [
     {
      "on": {
@@ -7442,6 +8545,23 @@
      "label": "家人至上：先攻优势"
     }
    ],
+   "triggers": [
+    {
+     "id": "opening",
+     "label": "散塔林会暴徒：见缝插针",
+     "on": "damageIncoming",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "when": "damage.isAttack && action.parent.key == 'XPHB:action:借机攻击'",
+     "modify": [
+      {
+       "op": "rerollDamage",
+       "keep": "higher"
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -7450,7 +8570,7 @@
   "FRHoF:散塔林会战术": {
    "name": "散塔林会战术",
    "automation": "partial",
-   "text": "【反击】位于你5尺内的生物以近战攻击命中你后，你可以用反应对该生物发动一次借机攻击（在武器行手动发起）。【万能佣兵】完成长休时选择一项已熟练技能获得专精，持续至下次长休（需在人物卡手动维护）。",
+   "text": "【反击】5 尺内的生物以近战攻击命中你后，你可以用反应对它发动一次借机攻击（自动，用你手上的武器）。【万能佣兵】长休时选一项熟练技能获得专精直到下次长休：请在人物卡上手动维护。",
    "actions": [
     {
      "id": "use",
@@ -7465,8 +8585,10 @@
      },
      "root": [
       {
-       "kind": "note",
-       "text": "散塔林会战术：立即对攻击者发动一次借机攻击（请在武器行发起攻击）。"
+       "kind": "castFrom",
+       "from": "XPHB:action:借机攻击#opportunityAttack",
+       "to": "target",
+       "cost": []
       }
      ]
     }
@@ -7478,8 +8600,23 @@
   },
   "FRHoF:生机勃发之恩惠": {
    "name": "生机勃发之恩惠",
-   "automation": "manual",
-   "text": "【超健康】你获得临时生命值时，这个数值 +5。【超恢复】你花一枚或更多生命骰恢复生命值时，可以把每颗骰子取最大值。这两条引擎都碰不到，保持手动：① 引擎没有「给临时生命值加数」的时机 —— 临时生命值由各个法术 / 特性的节点直接算出并立刻入账，动态层改不了别人给的那个数字，请在拿到临时生命值时手动 +5（例如给 15 点临时生命值改为 20）。② 花生命骰恢复生命值发生在人物卡「生命值记账」那一步（短休），不在战斗引擎里，掷生命骰时手动把每颗取最大值。",
+   "automation": "partial",
+   "text": "【超健康】你获得临时生命值时，这个数值 +5（自动）。【超恢复】你花生命骰恢复生命值时，每颗骰取最大值：花生命骰发生在休息记账里，引擎碰不到，请手动按最大值算。",
+   "triggers": [
+    {
+     "id": "overhealth",
+     "label": "生机勃发之恩惠：超健康",
+     "on": "tempHpIncoming",
+     "role": "target",
+     "window": "before",
+     "modify": [
+      {
+       "op": "addToRoll",
+       "value": "5"
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -7778,8 +8915,8 @@
   },
   "FRHoF:圣武士:土巨灵之碾压:3": {
    "name": "土巨灵之碾压",
-   "automation": "partial",
-   "text": "施展至圣斩后，可消耗 1 次引导神力：至圣斩的目标陷入受擒状态（逃脱 DC 等于你的法术豁免 DC），受擒期间处于束缚状态。（挣脱检定需手动处理）",
+   "automation": "full",
+   "text": "施展至圣斩后，可消耗 1 次引导神力：至圣斩的目标陷入受擒状态，受擒期间处于束缚（逃脱 DC 等于你的法术豁免 DC）。被擒者用「土巨灵之碾压：挣脱」做力量（运动）或敏捷（体操）检定，成功则解除。",
    "triggers": [
     {
      "id": "dao-crush",
@@ -7798,7 +8935,10 @@
       {
        "kind": "applyEffect",
        "to": "target",
-       "template": "土巨灵之碾压"
+       "template": "土巨灵之碾压",
+       "state": {
+        "dc": "self.spell.dc"
+       }
       }
      ]
     }
@@ -7812,9 +8952,71 @@
      "implies": [
       "XPHB:condition:受擒",
       "XPHB:condition:束缚"
+     ],
+     "grants": [
+      "escape"
      ]
     }
    },
+   "actions": [
+    {
+     "id": "escape",
+     "name": "土巨灵之碾压：挣脱",
+     "activation": "action",
+     "requires": "self.hasEffect('土巨灵之碾压')",
+     "targeting": {
+      "type": "self"
+     },
+     "root": [
+      {
+       "kind": "choose",
+       "prompt": "挣脱用哪种检定？",
+       "options": [
+        {
+         "label": "力量（运动）",
+         "do": [
+          {
+           "kind": "check",
+           "ability": "str",
+           "skill": "运动",
+           "dc": "self.effect('土巨灵之碾压').state.dc",
+           "onSuccess": [
+            {
+             "kind": "removeEffect",
+             "from": "self",
+             "match": {
+              "name": "土巨灵之碾压"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "label": "敏捷（体操）",
+         "do": [
+          {
+           "kind": "check",
+           "ability": "dex",
+           "skill": "体操",
+           "dc": "self.effect('土巨灵之碾压').state.dc",
+           "onSuccess": [
+            {
+             "kind": "removeEffect",
+             "from": "self",
+             "match": {
+              "name": "土巨灵之碾压"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -7904,8 +9106,8 @@
   },
   "FRHoF:圣武士:元素守御灵光:7": {
    "name": "元素守御灵光",
-   "automation": "partial",
-   "text": "选择强酸、寒冷、火焰、闪电或雷鸣之一，你和守护灵光（10 尺）内的盟友获得该伤害类型的抗性。在每个自己回合开始时可以自由切换抗性类型。18 级守护灵光增至 30 尺需手动处理。",
+   "automation": "full",
+   "text": "选择强酸、寒冷、火焰、闪电或雷鸣之一，你和守护灵光内的盟友具有该伤害类型的抗性；灵光 10 尺，圣武士 18 级起 30 尺（自动）。每个自己回合开始时可以无需动作改选类型。",
    "actions": [
     {
      "id": "use",
@@ -8046,7 +9248,7 @@
      "stack": "replace",
      "aura": {
       "id": "elemental-ward-acid",
-      "radius": 10,
+      "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
       "affects": "allies",
       "includeSelf": true,
       "grant": {
@@ -8067,7 +9269,7 @@
      "stack": "replace",
      "aura": {
       "id": "elemental-ward-cold",
-      "radius": 10,
+      "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
       "affects": "allies",
       "includeSelf": true,
       "grant": {
@@ -8088,7 +9290,7 @@
      "stack": "replace",
      "aura": {
       "id": "elemental-ward-fire",
-      "radius": 10,
+      "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
       "affects": "allies",
       "includeSelf": true,
       "grant": {
@@ -8109,7 +9311,7 @@
      "stack": "replace",
      "aura": {
       "id": "elemental-ward-lightning",
-      "radius": 10,
+      "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
       "affects": "allies",
       "includeSelf": true,
       "grant": {
@@ -8130,7 +9332,7 @@
      "stack": "replace",
      "aura": {
       "id": "elemental-ward-thunder",
-      "radius": 10,
+      "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
       "affects": "allies",
       "includeSelf": true,
       "grant": {
@@ -8446,40 +9648,75 @@
      "id": "will-inspire",
      "label": "意志激励：解除盟友状态",
      "on": "saveSucceeded",
-     "role": "actor",
+     "role": "target",
      "window": "after",
-     "when": "ask('这次豁免成功是否结束了你身上的恐慌或麻痹状态？')",
+     "when": "(includes(roll.against, '恐慌') || includes(roll.against, '麻痹')) && ask('这次豁免成功是否结束了你身上的恐慌或麻痹状态？')",
      "do": [
       {
-       "kind": "chooseTargets",
-       "prompt": "意志激励：选择30尺内具有相同状态的盟友",
-       "from": "allies",
-       "within": {
-        "ft": 30,
-        "of": "self"
-       },
-       "exclude": [
-        "self"
-       ],
-       "filter": "canSee(self, target) && (target.has('恐慌') || target.has('麻痹'))",
-       "do": [
+       "kind": "if",
+       "when": "includes(roll.against, '恐慌')",
+       "then": [
         {
-         "kind": "removeEffect",
-         "match": {
-          "tag": "恐慌"
+         "kind": "chooseTargets",
+         "prompt": "意志激励：选择 30 尺内你能看见、同样恐慌的盟友（可以不选）",
+         "from": "allies",
+         "within": {
+          "ft": 30,
+          "of": "self"
          },
-         "from": "target"
-        },
+         "exclude": [
+          "self"
+         ],
+         "min": "0",
+         "count": "1",
+         "filter": "canSee(self, target) && target.has('恐慌')",
+         "do": [
+          {
+           "kind": "removeEffect",
+           "match": {
+            "implies": "恐慌"
+           },
+           "from": "target"
+          },
+          {
+           "kind": "note",
+           "text": "意志激励：该盟友身上的恐慌状态已结束。"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "kind": "if",
+       "when": "includes(roll.against, '麻痹')",
+       "then": [
         {
-         "kind": "removeEffect",
-         "match": {
-          "tag": "麻痹"
+         "kind": "chooseTargets",
+         "prompt": "意志激励：选择 30 尺内你能看见、同样麻痹的盟友（可以不选）",
+         "from": "allies",
+         "within": {
+          "ft": 30,
+          "of": "self"
          },
-         "from": "target"
-        },
-        {
-         "kind": "note",
-         "text": "意志激励：该盟友身上的恐慌或麻痹状态已结束。"
+         "exclude": [
+          "self"
+         ],
+         "min": "0",
+         "count": "1",
+         "filter": "canSee(self, target) && target.has('麻痹')",
+         "do": [
+          {
+           "kind": "removeEffect",
+           "match": {
+            "implies": "麻痹"
+           },
+           "from": "target"
+          },
+          {
+           "kind": "note",
+           "text": "意志激励：该盟友身上的麻痹状态已结束。"
+          }
+         ]
         }
        ]
       }
@@ -8521,8 +9758,8 @@
   },
   "FRHoF:新锻臂铠": {
    "name": "新锻臂铠",
-   "automation": "partial",
-   "text": "【比肩而立】5 尺内未陷入失能的盟友将被推离或拉近时，你可以用反应阻止 —— 引擎没有「强制位移」的拦截窗口，这一段必须手动处理（别推那个盟友，并用反应记一下）。【警觉】你执行预备动作后，到你的下个回合开始前，对你进行的下次攻击检定具有劣势 —— 引擎认不出「预备」这个动作，所以在你执行预备动作时点一下「新锻臂铠：警觉」记录，之后引擎会自动给下次对你的攻击附加劣势，并在那次攻击结算后（或你的下个回合开始时）自动结束。",
+   "automation": "full",
+   "text": "【比肩而立】5 尺内未失能的盟友将被推离或拉近时，你可以用反应阻止（自动）。【警觉】你执行预备动作后，到你下个回合开始前，对你的下一次攻击检定具有劣势（执行预备动作时自动挂上，也可手动点）。",
    "actions": [
     {
      "id": "ready-alert",
@@ -8537,6 +9774,27 @@
       }
      ],
      "text": "执行预备动作时使用：到你的下个回合开始前，对你进行的下次攻击检定具有劣势。"
+    },
+    {
+     "id": "hold",
+     "name": "新锻臂铠：比肩而立",
+     "activation": "reaction",
+     "trigger": {
+      "on": "moved",
+      "role": "ally",
+      "window": "before",
+      "when": "event.forced && target.id != self.id && dist(self, target) <= 5 && !target.has('失能')"
+     },
+     "root": [
+      {
+       "kind": "modify",
+       "modify": [
+        {
+         "op": "cancel"
+        }
+       ]
+      }
+     ]
     }
    ],
    "effects": {
@@ -8571,6 +9829,23 @@
      ]
     }
    },
+   "triggers": [
+    {
+     "id": "ready-trigger",
+     "label": "新锻臂铠：警觉",
+     "on": "actionDone",
+     "role": "actor",
+     "window": "after",
+     "when": "includes(action.name, '预备') && !self.hasEffect('新锻臂铠：警觉')",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "template": "新锻臂铠：警觉"
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -8578,17 +9853,21 @@
   },
   "FRHoF:新晋龙巫教徒": {
    "name": "新晋龙巫教徒",
-   "automation": "partial",
-   "text": "【龙之舌】习得龙语（静态）。【龙之威】以魔法动作令30尺内可见生物进行DC 8+WIS+PB的感知豁免，失败陷入恐慌直到你的下个回合结束；豁免成功或效应结束24小时内免疫。【饮惧为励】令生物因你陷入恐慌且没有英雄激励时可获得激励，短休或长休恢复，由玩家手动记录。",
+   "automation": "full",
+   "text": "【龙之舌】习得龙语（静态）。【龙之威】以魔法动作令 30 尺内你可见的一名生物做感知豁免（DC = 8 + 感知调整值 + 熟练加值），失败则陷入恐慌，持续到你的下个回合结束；豁免成功或该效应结束时，目标 24 小时内免疫「龙之威」（引擎在目标身上挂「龙之威免疫」记号，选目标时会排除带记号的）。【饮惧为励】令生物因你陷入恐慌时，若你没有英雄激励，可以消耗一次获得英雄激励（短休或长休恢复）。",
    "actions": [
     {
      "id": "use",
      "name": "新晋龙巫教徒：龙之威",
      "activation": "action",
+     "tags": [
+      "magical"
+     ],
      "targeting": {
       "type": "creature",
+      "count": 1,
       "range": 30,
-      "filter": "canSee(self, target) && target.id != self.id"
+      "filter": "canSee(self, target) && target.id != self.id && !target.hasEffect('龙之威免疫')"
      },
      "root": [
       {
@@ -8599,20 +9878,76 @@
         {
          "kind": "applyEffect",
          "to": "target",
-         "template": "XPHB:condition:恐慌",
-         "duration": {
-          "until": {
-           "at": "turnEnd",
-           "of": "source",
-           "nth": 1
+         "template": "龙之威"
+        },
+        {
+         "kind": "choose",
+         "prompt": "饮惧为励：现在获得英雄激励吗？（短休或长休恢复）",
+         "options": [
+          {
+           "label": "不用"
+          },
+          {
+           "label": "获得英雄激励",
+           "when": "self.resource('英雄激励') < 1 && self.resource('drink-fear') > 0",
+           "do": [
+            {
+             "kind": "resource",
+             "id": "drink-fear",
+             "delta": -1
+            },
+            {
+             "kind": "restore",
+             "resource": "英雄激励",
+             "to": "self"
+            }
+           ]
           }
-         }
+         ]
+        }
+       ],
+       "onSuccess": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "龙之威免疫"
         }
        ]
       }
      ]
     }
    ],
+   "effects": {
+    "龙之威": {
+     "tags": [
+      "magical"
+     ],
+     "implies": [
+      "XPHB:condition:恐慌"
+     ],
+     "duration": {
+      "until": {
+       "at": "turnEnd",
+       "of": "source",
+       "nth": 1
+      }
+     },
+     "onEnd": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "template": "龙之威免疫"
+      }
+     ],
+     "text": "恐慌，持续到施加者的下个回合结束；结束后 24 小时内免疫龙之威。"
+    },
+    "龙之威免疫": {
+     "duration": {
+      "hours": 24
+     },
+     "text": "24 小时内免疫龙之威的恐慌效应。"
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -8845,7 +10180,7 @@
   "FRHoF:夜宴狂欢之恩惠": {
    "name": "夜宴狂欢之恩惠",
    "automation": "partial",
-   "text": "【舞动灵感】你始终准备着法术奥图迷舞。你可以无需法术位地施展该法术一次（长休恢复）；也能够以合适环阶法术位施展。施展时无需法术成分，受到伤害不会打断该法术的专注（专注保护需人工处理）。\n【放声歌唱】生物对抗你的奥图迷舞豁免失败陷入魅惑状态时，无法施展需要言语成分的法术并哼唱小调（限制施法需人工处理）。",
+   "text": "【舞动灵感】始终准备奥图迷舞；可免法术位施展一次（长休恢复），也可用法术位施展。施展时无需法术成分（成分引擎不管）；这道法术的专注不会因受到伤害被打断（施展后自动挂上「专注不被伤害打断」，随专注结束）。【放声歌唱】对抗奥图迷舞豁免失败而魅惑的生物无法施展带言语成分的法术、会哼唱小调——引擎不管，请人工处理。",
    "actions": [
     {
      "id": "use",
@@ -8864,6 +10199,41 @@
        "cost": [],
        "activation": "free",
        "until": "turnEnd"
+      }
+     ]
+    }
+   ],
+   "triggers": [
+    {
+     "id": "dance-focus",
+     "label": "夜宴狂欢：奥图迷舞的专注不被伤害打断",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "after",
+     "when": "includes(action.name, '奥图迷舞')",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "link": true,
+       "duration": {
+        "minutes": 1
+       },
+       "name": "奥图迷舞：专注不被打断",
+       "inline": {
+        "name": "奥图迷舞：专注不被打断",
+        "text": "维持奥图迷舞的专注，受伤时的体质豁免自动成功。",
+        "rollMods": [
+         {
+          "on": {
+           "kind": "concentration"
+          },
+          "who": "bearer",
+          "op": "autoSucceed",
+          "label": "夜宴狂欢之恩惠：专注不被伤害打断"
+         }
+        ]
+       }
       }
      ]
     }
@@ -9278,8 +10648,8 @@
   },
   "FRHoF:游荡者:恐怖化身:17": {
    "name": "恐怖化身",
-   "automation": "partial",
-   "text": "【割喉】完成短休时恢复一次已消耗的嗜血特性使用次数。【杀戮意图】当你投掷偷袭伤害时，可以将伤害骰投出的 1 和 2 都视为 3（掷伤害时确认是否为偷袭伤害）。",
+   "automation": "full",
+   "text": "【割喉】完成短休时恢复一次已消耗的嗜血特性使用次数。【杀戮意图】掷偷袭伤害时，偷袭骰投出的 1 和 2 都视为 3（只管偷袭那一项的骰子）。",
    "triggers": [
     {
      "id": "cutthroat",
@@ -9290,9 +10660,9 @@
      "when": "event.kind == 'short'",
      "do": [
       {
-       "kind": "resource",
-       "id": "嗜血",
-       "delta": 1
+       "kind": "restore",
+       "resource": "嗜血",
+       "to": "self"
       }
      ]
     }
@@ -9300,10 +10670,10 @@
    "rollMods": [
     {
      "on": {
-      "kind": "damage"
+      "kind": "damage",
+      "part": "偷袭"
      },
      "who": "bearer",
-     "when": "ask('这是偷袭伤害掷骰吗？')",
      "op": "minDie",
      "value": 3,
      "label": "杀戮意图：偷袭伤害骰1和2视为3"
@@ -9604,7 +10974,7 @@
   "FRHoF:游侠:冻原探索者:3": {
    "name": "冻原探索者",
    "automation": "partial",
-   "text": "【冰霜抵抗】获得寒冷伤害抗性（已在人物卡体现）。\n【极地打击】用武器攻击命中生物时，可额外造成 1d4（11 级时 1d6）点寒冷伤害，该额外伤害无视抗性，每名目标每回合仅受一次。\n【刺骨严寒】武器攻击、游侠法术与游侠特性造成的寒冷伤害无视寒冷抗性（除极地打击已自动无视外，其余请人工处理）。",
+   "text": "【冰霜抵抗】获得寒冷伤害抗性（人物卡已体现）。【极地打击】用武器攻击命中时，可以额外造成 1d4（游侠 11 级起 1d6）寒冷伤害，这笔额外伤害无视抗性，每名目标每回合仅一次。【刺骨严寒】你的武器攻击和游侠法术造成的伤害无视寒冷抗性：武器攻击命中、施展游侠法术列表里的法术时自动生效；游侠职业特性造成的寒冷伤害引擎不管，请手动处理。",
    "triggers": [
     {
      "id": "polar-strike",
@@ -9625,6 +10995,68 @@
        "kind": "applyEffect",
        "to": "target",
        "template": "极地打击标记"
+      }
+     ]
+    },
+    {
+     "id": "bitter-cold-weapon",
+     "label": "冻原探索者：刺骨严寒（武器）",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "before",
+     "when": "attack.weapon",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "name": "刺骨严寒",
+       "inline": {
+        "text": "这次攻击 / 施法的伤害无视对寒冷伤害的抗性。",
+        "duration": {
+         "rounds": 1,
+         "endsOn": [
+          {
+           "event": "actionDone"
+          }
+         ]
+        },
+        "flags": {
+         "ignores": [
+          "resistance:寒冷"
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "bitter-cold-spell",
+     "label": "冻原探索者：刺骨严寒（法术）",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "before",
+     "when": "action.kind == 'spell' && includes(action.spell.lists, '游侠')",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "name": "刺骨严寒",
+       "inline": {
+        "text": "这次攻击 / 施法的伤害无视对寒冷伤害的抗性。",
+        "duration": {
+         "rounds": 1,
+         "endsOn": [
+          {
+           "event": "actionDone"
+          }
+         ]
+        },
+        "flags": {
+         "ignores": [
+          "resistance:寒冷"
+         ]
+        }
+       }
       }
      ]
     }
@@ -9767,7 +11199,7 @@
   "FRHoF:战士:集结如潮:10": {
    "name": "集结如潮",
    "automation": "partial",
-   "text": "使用动作如潮时，可选择 30 尺内至多魅力调整值（至少 1）个盟友，每一个所选盟友都可以立即执行一次反应来进行一次武器/徒手攻击，或移动其速度一半且不触发借机攻击（盟友的反应行动由其自行执行）。",
+   "text": "使用动作如潮时，可选择 30 尺内至多魅力调整值（至少 1）个盟友，每个盟友立刻用一次反应：移动其速度一半且不引发借机攻击（引擎直接给他这段移动，距离和路线他自己在地图上拖），或用武器 / 徒手打击攻击一次（请他手动攻击；引擎不替别人发起攻击）。",
    "actions": [
     {
      "id": "use",
@@ -9795,8 +11227,31 @@
        "min": 0,
        "do": [
         {
-         "kind": "note",
-         "text": "集结如潮：该盟友可立即执行一次反应，发动一次武器/徒手攻击，或移动半速且不触发借机攻击。"
+         "kind": "choose",
+         "prompt": "集结如潮：这名盟友用反应做什么？",
+         "options": [
+          {
+           "label": "移动：移动速度的一半，不引发借机攻击",
+           "do": [
+            {
+             "kind": "move",
+             "mode": "walk",
+             "ft": "floor(target.speed / 2)",
+             "to": "target",
+             "provoke": false
+            }
+           ]
+          },
+          {
+           "label": "攻击：用武器或徒手打击攻击一次",
+           "do": [
+            {
+             "kind": "note",
+             "text": "集结如潮：该盟友用反应用武器或徒手打击攻击一次（请在他的回合栏里手动攻击，反应由他自己扣）。"
+            }
+           ]
+          }
+         ]
         }
        ]
       }
@@ -9999,21 +11454,132 @@
   "FRHoF:咒火专家": {
    "name": "咒火专家",
    "automation": "partial",
-   "text": "【咒火燎原】每回合一次，施展的法术造成光耀伤害时，可消耗并投掷至多两枚生命骰加入该法术的其中一次伤害掷骰中（扣除生命骰与加骰由人工处理）。\n【焦灼咒火】你进行造成光耀伤害的伤害掷骰时无视光耀抗性（由人工处理）。",
+   "text": "【咒火燎原】每回合一次，施展的法术造成光耀伤害时，可以消耗并投掷至多两枚生命值骰，把骰值总和加进这道法术的其中一次伤害掷骰：施展法术时问你要不要用、花几颗（只有会造成光耀伤害的法术才值得用），骰值加在这次施法造成伤害的第一笔掷骰上。【焦灼咒火】你造成光耀伤害的伤害掷骰无视光耀抗性：武器攻击命中、施展法术时自动生效；别的来源（光环、区域等）的光耀伤害请手动处理。",
    "triggers": [
     {
      "id": "spellfire-burn",
-     "label": "咒火燎原：消耗生命骰加伤",
-     "on": "damageIncoming",
+     "label": "咒火专家：咒火燎原",
+     "on": "spellCast",
      "role": "actor",
      "window": "before",
-     "limit": "oncePerTurn",
      "optional": true,
-     "when": "action.kind == 'spell' && damage.type == '光耀'",
+     "limit": "oncePerTurn",
+     "when": "action.kind == 'spell' && self.hitDiceLeft() > 0",
      "do": [
       {
-       "kind": "note",
-       "text": "咒火燎原：消耗并投掷至多两枚生命骰，将其骰值总和加入本次光耀伤害掷骰中（请在人物卡手动扣除生命骰）。"
+       "kind": "number",
+       "prompt": "咒火燎原：花几颗未消耗的生命值骰？（至多 2 颗，总值加进这道法术的一次光耀伤害掷骰）",
+       "var": "n",
+       "min": 0,
+       "max": "min(2, self.hitDiceLeft())",
+       "default": 1
+      },
+      {
+       "kind": "if",
+       "when": "vars.n > 0",
+       "then": [
+        {
+         "kind": "hitDie",
+         "n": "vars.n",
+         "to": "self",
+         "var": "hd"
+        },
+        {
+         "kind": "applyEffect",
+         "to": "self",
+         "name": "咒火燎原",
+         "state": {
+          "hd": "vars.hd"
+         },
+         "inline": {
+          "text": "这次法术造成光耀伤害时加上花掉的生命值骰总值。",
+          "duration": {
+           "rounds": 1,
+           "endsOn": [
+            {
+             "event": "actionDone"
+            }
+           ]
+          },
+          "rollMods": [
+           {
+            "on": {
+             "kind": "damage",
+             "spell": true
+            },
+            "who": "bearer",
+            "when": "action.kind == 'spell' && action.damage.type == '光耀' && action.marks.spellfireBurn != true",
+            "op": "add",
+            "value": "effect.state.hd",
+            "label": "咒火专家：咒火燎原加生命值骰",
+            "mark": "spellfireBurn"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "scorching-weapon",
+     "label": "咒火专家：焦灼咒火（武器）",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "before",
+     "when": "attack.weapon",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "name": "焦灼咒火",
+       "inline": {
+        "text": "这次攻击 / 施法的伤害无视对光耀伤害的抗性。",
+        "duration": {
+         "rounds": 1,
+         "endsOn": [
+          {
+           "event": "actionDone"
+          }
+         ]
+        },
+        "flags": {
+         "ignores": [
+          "resistance:光耀"
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "scorching-spell",
+     "label": "咒火专家：焦灼咒火（法术）",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "before",
+     "when": "action.kind == 'spell'",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "name": "焦灼咒火",
+       "inline": {
+        "text": "这次攻击 / 施法的伤害无视对光耀伤害的抗性。",
+        "duration": {
+         "rounds": 1,
+         "endsOn": [
+          {
+           "event": "actionDone"
+          }
+         ]
+        },
+        "flags": {
+         "ignores": [
+          "resistance:光耀"
+         ]
+        }
+       }
       }
      ]
     }
@@ -10025,8 +11591,8 @@
   },
   "FRHoF:紫龙新兵": {
    "name": "紫龙新兵",
-   "automation": "partial",
-   "text": "【待人接物】技能熟练项属于人物卡静态层授予。【重整姿态】投掷先攻时，若你未陷入失能状态，可选择至多等同于熟练加值个位于你30尺内你可见的生物获得英雄激励。此能力每完成一次长休可使用一次。英雄激励由玩家在人物卡上手动记录。",
+   "automation": "full",
+   "text": "【待人接物】技能熟练项属于人物卡静态层授予。【重整姿态】投掷先攻时，若你未陷入失能状态，可选择至多等同于熟练加值个位于你 30 尺内、你可见的生物，令其获得英雄激励。长休恢复 1 次。",
    "triggers": [
     {
      "id": "rallying-posture",
@@ -10043,8 +11609,21 @@
      ],
      "do": [
       {
-       "kind": "note",
-       "text": "重整姿态：选择至多等同于熟练加值个30尺内可见生物，使其获得英雄激励（由玩家在人物卡上手动记录）。"
+       "kind": "chooseTargets",
+       "prompt": "重整姿态：选择至多熟练加值个 30 尺内你可见的生物，令其获得英雄激励",
+       "from": "all",
+       "within": {
+        "ft": "30"
+       },
+       "filter": "canSee(self, target)",
+       "count": "pb",
+       "do": [
+        {
+         "kind": "restore",
+         "resource": "英雄激励",
+         "to": "target"
+        }
+       ]
       }
      ]
     }
@@ -10917,7 +12496,7 @@
   "FRHoF:spell:希伦的剧毒灵蛇": {
    "name": "希伦的剧毒灵蛇",
    "automation": "partial",
-   "text": "持续 1 小时。获得 15 点临时生命值，耗尽时法术提前结束。持续期间获得等同于速度的攀爬速度，并可以魔法动作（动作）发动【剧毒啃咬】：对 50 尺内一名生物进行远程法术攻击，命中造成 1d6 力场伤害且陷入中毒与失能状态直至你的下一回合开始。升环施法时，每高一环临时生命值增加 5 点，剧毒啃咬伤害增加 1d6（啃咬升环伤害及临时生命耗尽结束法术需手动处理）。",
+   "text": "持续 1 小时。获得 15 点临时生命值（高于 3 环的法术位每高一环 +5）；你没有临时生命值时法术提前结束（引擎在受伤后临时生命值为 0 时自动结束这个效应）。持续期间获得等同于速度的攀爬速度（引擎不管攀爬速度，请自己记）。可以魔法动作发动【剧毒啃咬】：对 50 尺内一名生物进行远程法术攻击，命中造成 1d6 力场伤害（每高于 3 环一环 +1d6，按施法时的环阶），目标陷入中毒与失能状态直至你的下一回合开始。",
    "actions": [
     {
      "id": "use",
@@ -10945,7 +12524,10 @@
       {
        "kind": "applyEffect",
        "to": "self",
-       "template": "希伦的剧毒灵蛇"
+       "template": "希伦的剧毒灵蛇",
+       "state": {
+        "lv": "slot.level"
+       }
       }
      ]
     },
@@ -10957,6 +12539,7 @@
       "spell",
       "magical"
      ],
+     "requires": "self.hasEffect('希伦的剧毒灵蛇')",
      "targeting": {
       "type": "creature",
       "count": 1,
@@ -10972,7 +12555,7 @@
        "onHit": [
         {
          "kind": "damage",
-         "dice": "1d6",
+         "dice": "(self.effect('希伦的剧毒灵蛇').state.lv - 2)d6",
          "type": "力场"
         },
         {
@@ -10992,9 +12575,15 @@
       "spell"
      ],
      "duration": {
-      "hours": 1
+      "hours": 1,
+      "endsOn": [
+       {
+        "event": "damageTaken",
+        "when": "self.tempHp == 0"
+       }
+      ]
      },
-     "text": "获得等同于自身速度的攀爬速度；当临时生命值耗尽时提前结束。"
+     "text": "获得等同于自身速度的攀爬速度（引擎不管）；临时生命值耗尽时提前结束。"
     },
     "希伦的剧毒灵蛇：毒噬": {
      "tags": [
@@ -11022,8 +12611,8 @@
   },
   "FRHoF:spell:欣布的法愈秘术": {
    "name": "欣布的法愈秘术",
-   "automation": "partial",
-   "text": "持续 1 小时。触碰一名生物。每当该生物使用法术位施展法术时，可立即消耗等同于该法术位环阶枚生命骰，并恢复等同于掷骰结果 + 你的施法属性调整值点生命值（消耗生命骰与生命值恢复需手动处理）。",
+   "automation": "full",
+   "text": "持续 1 小时。触碰一名生物。每当该生物用法术位施展法术时，可以掷等于该法术位环阶数量的生命骰（生命骰随之消耗），恢复骰值合计 + 你的施法属性调整值的生命值。",
    "actions": [
     {
      "id": "use",
@@ -11063,6 +12652,7 @@
      "duration": {
       "hours": 1
      },
+     "text": "每当使用法术位施展法术时，可以花环阶数量的生命骰恢复生命值，数值为骰值合计 + 施法者的施法属性调整值。",
      "triggers": [
       {
        "id": "heal-on-cast",
@@ -11071,15 +12661,28 @@
        "role": "actor",
        "window": "after",
        "optional": true,
+       "when": "action.kind == 'spell' && action.spell.level >= 1 && action.spell.slot >= 1",
        "do": [
         {
-         "kind": "note",
-         "text": "欣布的法愈秘术：可消耗等同于该法术位环阶枚生命骰，恢复掷骰结果 + source.spell.mod 点生命值。"
+         "kind": "hitDie",
+         "n": "action.spell.slot",
+         "to": "self",
+         "var": "hd"
+        },
+        {
+         "kind": "if",
+         "when": "vars.hd > 0",
+         "then": [
+          {
+           "kind": "heal",
+           "amount": "vars.hd + source.spell.mod",
+           "to": "self"
+          }
+         ]
         }
        ]
       }
-     ],
-     "text": "每当使用法术位施展法术时，可消耗等同于该法术位环阶枚生命骰，恢复掷骰结果 + 施法者的施法属性调整值点生命值。"
+     ]
     }
    },
    "tags": [
@@ -11435,7 +13038,7 @@
   "FRHoF:spell:噪鸣护盾": {
    "name": "噪鸣护盾",
    "automation": "partial",
-   "text": "专注至多 10 分钟。获得雷鸣伤害抗性，且对你发动的远程攻击检定具有劣势。源自你的半径 10 尺光环内，每当生物进入光环或在其中结束回合时，该生物须进行体质豁免，失败受 3d6 雷鸣伤害（每升一环 +1d6）且陷入耳聋直至你的下回合开始，成功受半伤（每名生物每回合限一次）。光环是画在地图上的区域：它不会跟着你走，也不会「移入」生物空间（这两条请人工处理）；施法时指定不受影响的生物同样需人工处理。",
+   "text": "专注至多 10 分钟。你获得雷鸣抗性，对你的远程攻击检定具有劣势。源自你的 10 尺光环内的生物在回合结束时、或移动时（每名生物每回合一次）进行体质豁免，失败受 (slot.level)d6 雷鸣伤害并耳聋至你的下一回合开始，成功半伤（自动）。光环跟着你走。「进入光环」按移动时判断，可能在光环内移动时也触发；施法时指定不受影响的生物、你必须看得见该生物，请自己把握。",
    "actions": [
     {
      "id": "use",
@@ -11456,92 +13059,16 @@
       "minutes": 10
      },
      "targeting": {
-      "type": "area",
-      "range": "self",
-      "area": {
-       "shape": "emanation",
-       "radius": 10
-      }
+      "type": "self"
      },
      "root": [
       {
        "kind": "applyEffect",
        "to": "self",
-       "template": "噪鸣护盾"
-      },
-      {
-       "kind": "forEach",
-       "in": "area",
-       "do": [
-        {
-         "kind": "save",
-         "ability": "con",
-         "dc": "self.spell.dc",
-         "onFail": [
-          {
-           "kind": "damage",
-           "id": "dmg",
-           "dice": "(slot.level)d6",
-           "type": "雷鸣"
-          },
-          {
-           "kind": "applyEffect",
-           "to": "target",
-           "template": "噪鸣护盾：耳聋"
-          }
-         ],
-         "onSuccess": [
-          {
-           "kind": "damage",
-           "ref": "dmg",
-           "scale": 0.5
-          }
-         ]
-        }
-       ]
-      },
-      {
-       "kind": "zone",
-       "on": [
-        "enter",
-        "turnEnd"
-       ],
-       "affects": "all",
-       "oncePerTurn": true,
-       "do": [
-        {
-         "kind": "if",
-         "when": "target.id != self.id",
-         "then": [
-          {
-           "kind": "save",
-           "ability": "con",
-           "dc": "self.spell.dc",
-           "onFail": [
-            {
-             "kind": "damage",
-             "id": "dmg",
-             "dice": "(slot.level)d6",
-             "type": "雷鸣"
-            },
-            {
-             "kind": "applyEffect",
-             "to": "target",
-             "template": "噪鸣护盾：耳聋"
-            }
-           ],
-           "onSuccess": [
-            {
-             "kind": "damage",
-             "ref": "dmg",
-             "scale": 0.5
-            }
-           ]
-          }
-         ]
-        }
-       ],
-       "name": "噪鸣护盾"
+       "template": "噪鸣护盾",
+       "state": {
+        "lvl": "slot.level"
+       }
       }
      ]
     }
@@ -11573,7 +13100,58 @@
        "label": "噪鸣护盾：对你发动的远程攻击检定具有劣势"
       }
      ],
-     "text": "获得对雷鸣伤害的抗性，且对你发动的远程攻击检定均具有劣势。"
+     "text": "获得对雷鸣伤害的抗性，且对你发动的远程攻击检定均具有劣势。",
+     "duration": {
+      "minutes": 10
+     },
+     "aura": {
+      "id": "noise-shield",
+      "radius": 10,
+      "affects": "all",
+      "includeSelf": false,
+      "grant": {
+       "triggers": [
+        {
+         "id": "noise-save",
+         "label": "噪鸣护盾：体质豁免",
+         "on": [
+          "turnEnded",
+          "moved"
+         ],
+         "role": "actor",
+         "window": "after",
+         "limit": "oncePerTurn",
+         "do": [
+          {
+           "kind": "save",
+           "ability": "con",
+           "dc": "source.spell.dc",
+           "onFail": [
+            {
+             "kind": "damage",
+             "id": "nd",
+             "dice": "(source.effect('噪鸣护盾').state.lvl)d6",
+             "type": "雷鸣"
+            },
+            {
+             "kind": "applyEffect",
+             "to": "target",
+             "template": "噪鸣护盾：耳聋"
+            }
+           ],
+           "onSuccess": [
+            {
+             "kind": "damage",
+             "ref": "nd",
+             "scale": 0.5
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
     },
     "噪鸣护盾：耳聋": {
      "tags": [
@@ -11600,8 +13178,8 @@
   },
   "FRHoF:spell:制敌术": {
    "name": "制敌术",
-   "automation": "partial",
-   "text": "掷出令目标晕眩的魔法力场，目标进行体质豁免（构装和亡灵自动成功）。豁免失败受 2d4 力场伤害（每升一环 +2d4），速度减半至你的下回合开始，且在其下回合中仅可执行一个动作或一个附赠动作（不能同时执行二者）。豁免成功受半伤（构装/亡灵判定、速度减半与行动限制由人手动处理）。",
+   "automation": "full",
+   "text": "目标做体质豁免（构装和不死生物自动成功）。失败受 2d4 力场伤害（每高一环 +2d4）、速度减半至你的下回合开始，并且它的下回合只能用一个动作或一个附赠动作；成功受半伤。",
    "actions": [
     {
      "id": "use",
@@ -11625,27 +13203,45 @@
      },
      "root": [
       {
-       "kind": "save",
-       "ability": "con",
-       "dc": "self.spell.dc",
-       "onFail": [
+       "kind": "if",
+       "when": "target.type != '构装生物' && target.type != '不死生物'",
+       "then": [
         {
-         "kind": "damage",
-         "id": "dmg",
-         "dice": "(2 * slot.level)d4",
-         "type": "力场"
-        },
-        {
-         "kind": "applyEffect",
-         "to": "target",
-         "template": "制敌术"
+         "kind": "save",
+         "ability": "con",
+         "dc": "self.spell.dc",
+         "onFail": [
+          {
+           "kind": "damage",
+           "id": "dmg",
+           "dice": "(2 * slot.level)d4",
+           "type": "力场"
+          },
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "template": "制敌术"
+          }
+         ],
+         "onSuccess": [
+          {
+           "kind": "damage",
+           "ref": "dmg",
+           "scale": 0.5
+          }
+         ]
         }
        ],
-       "onSuccess": [
+       "else": [
         {
          "kind": "damage",
-         "ref": "dmg",
+         "dice": "(2 * slot.level)d4",
+         "type": "力场",
          "scale": 0.5
+        },
+        {
+         "kind": "note",
+         "text": "构装 / 不死生物自动豁免成功，只受半伤。"
         }
        ]
       }
@@ -11654,10 +13250,8 @@
    ],
    "effects": {
     "制敌术": {
-     "tags": [
-      "magical",
-      "spell"
-     ],
+     "name": "制敌术",
+     "text": "速度减半至施法者下回合开始；下回合中动作与附赠动作只能用一个。",
      "duration": {
       "until": {
        "at": "turnStart",
@@ -11665,7 +13259,18 @@
        "nth": 1
       }
      },
-     "text": "速度减半至施法者的下个回合开始，且在其下一回合中仅可执行一个动作或一个附赠动作（不能同时执行二者）。"
+     "statics": [
+      {
+       "kind": "speed",
+       "bonus": "-floor(self.speed / 2)"
+      }
+     ],
+     "flags": {
+      "onlyOne": [
+       "action",
+       "bonus"
+      ]
+     }
     }
    },
    "tags": [
@@ -11810,7 +13415,7 @@
   "FRHoF:spell:咒火风暴": {
    "name": "咒火风暴",
    "automation": "partial",
-   "text": "专注至多 1 分钟。以 60 尺内一点为中心咒唤半径 20 尺、高 20 尺柱状明亮咒火光柱。出现时位于其中的生物进行体质豁免，失败受 4d10 光耀伤害（每升一环 +1d10），成功减半。生物进入区域或在其中结束回合同样须进行豁免（每回合限一次）。此外，区域内生物施法时须通过体质豁免，否则法术消散、动作浪费（法术位不消耗）——引擎没法在区域里挂施法时机，这条请人工判定。施法时指定不受影响的生物、明亮光照与结阵施法也需人工处理。",
+   "text": "专注至多 1 分钟。在 60 尺内一点咒唤半径 20 尺、高 20 尺的柱状咒火光柱。出现时已在其中的生物、之后进入或在其中结束回合的生物各做一次体质豁免（每回合每个生物一次），失败受 (环阶)d10 光耀伤害（4 环 4d10，每高一环 +1d10），成功减半。区域内的生物施展法术时必须先通过体质豁免，失败则法术消散、动作浪费，法术位不消耗（已自动写成区域里的效应，施法时引擎替它掷豁免）。引擎仍管不到：明亮光照、施法时指定不受影响的生物（请自己在豁免前处理）、结阵施法（辅施法者、扩大范围与持续时间、免专注）。",
    "actions": [
     {
      "id": "use",
@@ -11840,38 +13445,9 @@
      },
      "root": [
       {
-       "kind": "note",
-       "text": "咒火风暴：柱状区域视为明亮光照；区域内生物施法时须通过一次体质豁免，失败则法术消散、动作浪费且法术位不消耗（引擎无法在区域里挂施法时机，请人工判定）；施法时你可以指定哪些生物不受影响。结阵施法（半径与持续时间按辅施法者数量扩大、无需专注）需人工处理。"
-      },
-      {
-       "kind": "forEach",
-       "in": "area",
-       "do": [
-        {
-         "kind": "save",
-         "ability": "con",
-         "dc": "self.spell.dc",
-         "onFail": [
-          {
-           "kind": "damage",
-           "id": "dmg",
-           "dice": "(slot.level)d10",
-           "type": "光耀"
-          }
-         ],
-         "onSuccess": [
-          {
-           "kind": "damage",
-           "ref": "dmg",
-           "scale": 0.5
-          }
-         ]
-        }
-       ]
-      },
-      {
        "kind": "zone",
        "on": [
+        "create",
         "enter",
         "turnEnd"
        ],
@@ -11899,7 +13475,44 @@
          ]
         }
        ],
-       "name": "咒火风暴"
+       "name": "咒火风暴",
+       "while": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "name": "咒火风暴：施法干扰",
+         "inline": {
+          "text": "咒火风暴区域内施法要先通过体质豁免，失败则法术消散、动作浪费，法术位不消耗。",
+          "triggers": [
+           {
+            "id": "disrupt",
+            "label": "咒火风暴：施法干扰",
+            "on": "spellCast",
+            "role": "actor",
+            "window": "before",
+            "do": [
+             {
+              "kind": "save",
+              "to": "self",
+              "ability": "con",
+              "dc": "source.spell.dc",
+              "onFail": [
+               {
+                "kind": "modify",
+                "modify": [
+                 {
+                  "op": "cancel"
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        }
+       ]
       }
      ]
     }
@@ -12074,8 +13687,668 @@
   },
   "SCC:spell:借鉴才学": {
    "name": "借鉴才学",
-   "automation": "manual",
-   "text": "2 环，1 动作，持续 1 小时：选一项没有熟练的技能，持续时间内拥有它的熟练项；再次施放则提前结束。引擎没有「临时增加技能熟练」的写法，请人工处理（在卡上手动加熟练）。",
+   "automation": "partial",
+   "text": "选一项没有熟练的技能，1 小时内拥有它的熟练项：该技能的检定自动加上熟练加值（选了本来就熟练的技能不会重复加）。再次施放会提前结束此法术。被动感官（被动察觉等）不会随之变化，请人工处理。",
+   "actions": [
+    {
+     "id": "use",
+     "name": "借鉴才学",
+     "activation": "action",
+     "tags": [
+      "spell",
+      "magical"
+     ],
+     "cost": [
+      {
+       "slot": {
+        "min": 2
+       }
+      }
+     ],
+     "targeting": {
+      "type": "self"
+     },
+     "root": [
+      {
+       "kind": "if",
+       "when": "self.hasEffect('借鉴才学')",
+       "then": [
+        {
+         "kind": "removeEffect",
+         "from": "self",
+         "match": {
+          "name": "借鉴才学"
+         }
+        },
+        {
+         "kind": "note",
+         "text": "借鉴才学：再次施放，法术提前结束。"
+        }
+       ],
+       "else": [
+        {
+         "kind": "choose",
+         "prompt": "借鉴才学：选一项没有熟练的技能",
+         "options": [
+          {
+           "label": "运动",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有运动的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "运动"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：运动熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "体操",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有体操的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "体操"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：体操熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "巧手",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有巧手的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "巧手"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：巧手熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "隐匿",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有隐匿的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "隐匿"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：隐匿熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "奥秘",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有奥秘的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "奥秘"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：奥秘熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "历史",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有历史的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "历史"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：历史熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "调查",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有调查的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "调查"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：调查熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "自然",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有自然的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "自然"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：自然熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "宗教",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有宗教的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "宗教"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：宗教熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "驯兽",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有驯兽的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "驯兽"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：驯兽熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "洞悉",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有洞悉的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "洞悉"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：洞悉熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "医药",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有医药的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "医药"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：医药熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "察觉",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有察觉的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "察觉"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：察觉熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "求生",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有求生的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "求生"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：求生熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "欺瞒",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有欺瞒的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "欺瞒"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：欺瞒熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "威吓",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有威吓的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "威吓"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：威吓熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "表演",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有表演的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "表演"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：表演熟练"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "label": "游说",
+           "do": [
+            {
+             "kind": "applyEffect",
+             "to": "self",
+             "name": "借鉴才学",
+             "duration": {
+              "hours": 1
+             },
+             "inline": {
+              "name": "借鉴才学",
+              "tags": [
+               "spell",
+               "magical"
+              ],
+              "text": "拥有游说的熟练项。",
+              "rollMods": [
+               {
+                "on": {
+                 "kind": "check",
+                 "skill": "游说"
+                },
+                "who": "bearer",
+                "when": "!roll.proficient",
+                "op": "add",
+                "value": "pb",
+                "label": "借鉴才学：游说熟练"
+               }
+              ]
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -12224,8 +14497,90 @@
   },
   "TCE:奥能动力甲": {
    "name": "奥能动力甲",
-   "automation": "manual",
-   "text": "步行速度增加 5 尺与代替缺失肢体属于装备静态与叙事属性。未持握物品的手套作为魔法近战/投掷武器（熟练，1d8 力场伤害，投掷 20/60 尺且投掷后立即飞回重新连接），由玩家在武器攻击中发起并手动处理。",
+   "automation": "partial",
+   "text": "手套是熟练的魔法近战武器：1d8 力场伤害（力量调整值），投掷射程 20/60 尺，投出后立即飞回。已提供「手套打击」和「掷出手套」两个攻击动作；未持握物品才能用手套、20 尺外劣势等由人判断。步行速度 +5 尺、替代缺失肢体、不可脱下属于静态 / 叙事，不在这里处理。",
+   "actions": [
+    {
+     "id": "strike",
+     "name": "奥能动力甲：手套打击",
+     "activation": "none",
+     "cost": [
+      {
+       "economy": "attack"
+      }
+     ],
+     "targeting": {
+      "type": "creature",
+      "count": 1,
+      "range": "reach"
+     },
+     "tags": [
+      "weapon"
+     ],
+     "root": [
+      {
+       "kind": "attack",
+       "bonus": "self.pb + self.mod.str",
+       "attack": {
+        "melee": true,
+        "ranged": false,
+        "weapon": true,
+        "magic": true,
+        "ability": "str",
+        "damageType": "力场",
+        "item": "奥能手套"
+       },
+       "onHit": [
+        {
+         "kind": "damage",
+         "dice": "1d8 + self.mod.str",
+         "type": "力场"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "throw",
+     "name": "奥能动力甲：掷出手套",
+     "activation": "none",
+     "cost": [
+      {
+       "economy": "attack"
+      }
+     ],
+     "targeting": {
+      "type": "creature",
+      "count": 1,
+      "range": 60
+     },
+     "tags": [
+      "weapon"
+     ],
+     "root": [
+      {
+       "kind": "attack",
+       "bonus": "self.pb + self.mod.str",
+       "attack": {
+        "melee": false,
+        "ranged": true,
+        "weapon": true,
+        "magic": true,
+        "ability": "str",
+        "damageType": "力场",
+        "item": "奥能手套"
+       },
+       "onHit": [
+        {
+         "kind": "damage",
+         "dice": "1d8 + self.mod.str",
+         "type": "力场"
+        }
+       ]
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -12464,7 +14819,7 @@
   "TCE:德鲁伊:强化链接:6": {
    "name": "强化链接",
    "automation": "partial",
-   "text": "在你的野火灵魄存在期间，当你施展一个造成火焰伤害或回复生命值的法术时，在该法术的一次伤害掷骰或治疗掷骰中增加 1d8 掷骰（火焰伤害由系统自动加 1d8，治疗加值与法术发出点选择请人工处理）。",
+   "text": "在你的野火灵魄存在期间，你施展造成火焰伤害或回复生命值的法术时，在该法术的一次伤害掷骰或治疗掷骰中加 1d8（每次施法一次，自动；灵魄是否在场请自己把握）。法术可以以灵魄为发出点：引擎不管，请自己处理。",
    "rollMods": [
     {
      "on": {
@@ -12472,10 +14827,22 @@
       "spell": true
      },
      "who": "bearer",
-     "when": "action.kind == 'spell' && (attack.damageType == '火焰' || action.damage.type == '火焰') && action.marks.enhancedBond != true",
-     "op": "add",
+     "when": "action.kind == 'spell' && action.damage.type == '火焰' && action.marks.enhancedBond != true",
+     "op": "addDice",
      "value": "1d8",
-     "label": "强化链接：火焰伤害 +1d8",
+     "label": "强化链接：+1d8",
+     "mark": "enhancedBond"
+    },
+    {
+     "on": {
+      "kind": "heal",
+      "spell": true
+     },
+     "who": "bearer",
+     "when": "action.kind == 'spell' && action.marks.enhancedBond != true",
+     "op": "addDice",
+     "value": "1d8",
+     "label": "强化链接：+1d8",
      "mark": "enhancedBond"
     }
    ],
@@ -14151,86 +16518,57 @@
   },
   "TCE:警戒": {
    "name": "警戒",
-   "automation": "partial",
-   "text": "当可见生物移动进入你持握近战武器的触及范围时，可用反应消耗一枚卓越骰对其发起一次武器攻击；若命中，将消耗的卓越骰加入伤害掷骰中。敌方进入触及由人判断；使用本动作扣除反应与卓越骰，并为下一次攻击附加强化伤害。",
+   "automation": "full",
+   "text": "一名你可见的生物移动进你持握的近战武器的触及范围时，你可以用反应花 1 枚卓越骰对它做一次武器攻击；命中则把卓越骰加进伤害。",
    "actions": [
     {
      "id": "use",
      "name": "警戒",
-     "activation": "none",
+     "activation": "reaction",
+     "trigger": {
+      "on": "enteredReach",
+      "role": "target",
+      "aim": "actor"
+     },
      "cost": [
-      {
-       "economy": "reaction"
-      },
       {
        "resource": "卓越骰"
       }
      ],
      "root": [
       {
-       "kind": "applyEffect",
-       "to": "self",
-       "template": "警戒"
+       "kind": "choose",
+       "prompt": "警戒：用哪件武器攻击？",
+       "pool": {
+        "from": "attacks",
+        "melee": true,
+        "held": true
+       },
+       "var": "w"
       },
       {
-       "kind": "note",
-       "text": "警戒：现在对进入触及的生物进行一次近战武器攻击；命中时卓越骰自动计入伤害"
+       "kind": "castFrom",
+       "fromVar": "w",
+       "to": "target",
+       "cost": [],
+       "with": {
+        "name": "警戒",
+        "rollMods": [
+         {
+          "on": {
+           "kind": "damage"
+          },
+          "who": "bearer",
+          "op": "addDice",
+          "value": "cond(self.levelOf('战士') >= 18, 1d12, cond(self.levelOf('战士') >= 10, 1d10, 1d8))",
+          "label": "警戒：卓越骰加入伤害"
+         }
+        ]
+       }
       }
      ]
     }
    ],
-   "effects": {
-    "警戒": {
-     "text": "你下一次近战武器攻击命中时，卓越骰计入伤害；攻击结算后消失。",
-     "duration": {
-      "until": {
-       "at": "turnStart",
-       "of": "bearer",
-       "nth": 1
-      }
-     },
-     "triggers": [
-      {
-       "id": "brace-hit",
-       "label": "警戒：卓越骰计入伤害",
-       "on": "attackHit",
-       "role": "actor",
-       "window": "before",
-       "when": "attack.melee && attack.weapon",
-       "do": [
-        {
-         "kind": "addDamage",
-         "dice": "cond(self.levelOf('战士') >= 18, 1d12, cond(self.levelOf('战士') >= 10, 1d10, 1d8))",
-         "type": "attack.damageType"
-        },
-        {
-         "kind": "removeEffect",
-         "from": "self",
-         "match": {
-          "name": "警戒"
-         }
-        }
-       ]
-      },
-      {
-       "id": "brace-miss",
-       "label": "警戒：攻击失手",
-       "on": "attackMissed",
-       "role": "actor",
-       "when": "attack.melee && attack.weapon",
-       "do": [
-        {
-         "kind": "removeEffect",
-         "from": "self",
-         "match": {
-          "name": "警戒"
-         }
-        }
-       ]
-      }
-     ]
-    }
-   },
    "tags": [
     "ai",
     "未审"
@@ -14239,7 +16577,7 @@
   "TCE:快手投掷": {
    "name": "快手投掷",
    "automation": "partial",
-   "text": "以附赠动作消耗一枚卓越骰，获得一次额外的攻击次数并附加「快手投掷」状态；使用具有投掷属性的武器发动远程攻击，命中时卓越骰自动计入伤害掷骰。攻击结算后状态自动移除（拔出武器由口头处理）。",
+   "text": "以附赠动作消耗一枚卓越骰，用一把武器发动一次远程攻击（可作为攻击的一部分拔出）：选武器后自动结算，若是投掷武器，命中时卓越骰计入伤害。请选具有投掷属性的武器——选单里没法按词条筛，选了别的武器就不会加卓越骰（骰子白花）。",
    "actions": [
     {
      "id": "use",
@@ -14250,75 +16588,53 @@
        "resource": "卓越骰"
       }
      ],
+     "targeting": {
+      "type": "creature",
+      "count": 1
+     },
+     "tags": [
+      "weapon"
+     ],
      "root": [
       {
-       "kind": "economy",
-       "attacks": 1
+       "kind": "choose",
+       "prompt": "快手投掷：投哪把武器？（须具有投掷属性）",
+       "pool": {
+        "from": "attacks",
+        "ranged": true
+       },
+       "var": "tw",
+       "options": []
       },
       {
-       "kind": "applyEffect",
-       "to": "self",
-       "template": "快手投掷"
-      },
-      {
-       "kind": "note",
-       "text": "快手投掷：现在用具有投掷属性的武器发动一次远程武器攻击，命中时卓越骰自动计入伤害。"
+       "kind": "castFrom",
+       "fromVar": "tw",
+       "to": "target",
+       "cost": [],
+       "with": {
+        "name": "快手投掷",
+        "triggers": [
+         {
+          "id": "toss-hit",
+          "label": "快手投掷：卓越骰计入伤害",
+          "on": "attackHit",
+          "role": "actor",
+          "window": "before",
+          "when": "attack.weapon && includes(attack.props, '投掷')",
+          "do": [
+           {
+            "kind": "addDamage",
+            "dice": "cond(self.levelOf('战士') >= 18, 1d12, cond(self.levelOf('战士') >= 10, 1d10, 1d8))",
+            "type": "attack.damageType"
+           }
+          ]
+         }
+        ]
+       }
       }
      ]
     }
    ],
-   "effects": {
-    "快手投掷": {
-     "text": "下一次远程武器攻击命中时，消耗的卓越骰计入伤害（类型同武器）；该次攻击结算后消失。",
-     "duration": {
-      "until": {
-       "at": "turnEnd",
-       "of": "bearer",
-       "nth": 0
-      }
-     },
-     "triggers": [
-      {
-       "id": "toss-hit",
-       "label": "快手投掷：卓越骰计入伤害",
-       "on": "attackHit",
-       "role": "actor",
-       "window": "before",
-       "when": "attack.weapon && attack.ranged",
-       "do": [
-        {
-         "kind": "addDamage",
-         "dice": "cond(self.levelOf('战士') >= 18, 1d12, cond(self.levelOf('战士') >= 10, 1d10, 1d8))",
-         "type": "attack.damageType"
-        },
-        {
-         "kind": "removeEffect",
-         "from": "self",
-         "match": {
-          "name": "快手投掷"
-         }
-        }
-       ]
-      },
-      {
-       "id": "toss-miss",
-       "label": "快手投掷：攻击失手",
-       "on": "attackMissed",
-       "role": "actor",
-       "when": "attack.weapon && attack.ranged",
-       "do": [
-        {
-         "kind": "removeEffect",
-         "from": "self",
-         "match": {
-          "name": "快手投掷"
-         }
-        }
-       ]
-      }
-     ]
-    }
-   },
    "tags": [
     "ai",
     "未审"
@@ -15076,7 +17392,7 @@
   "TCE:牧师:引导神力：和平抚慰:3": {
    "name": "引导神力：和平抚慰",
    "automation": "partial",
-   "text": "以一个动作消耗一次引导神力：移动等同于你速度的距离，此移动不引发借机攻击。移动期间进入任意其他生物周围5尺范围内时，可为其恢复 2d6 + 感知调整值（最低1点）生命值，每个生物限一次。战棋移动路径与借机攻击豁免由人处理；移动距离与对所选目标的治疗已部分自动化。",
+   "text": "以动作消耗一次引导神力：移动至多等于你速度的距离，不引发借机攻击（给你一笔免费移动，自己在地图上拖棋子）。这次移动中每次走到其他生物 5 尺内，可以让它恢复 2d6+感知调整值（最低 1，掷出不足 1 点时请自己按 1 点）生命值，每个生物每次只能受益一次——走完一段后会弹出选单让你选治疗谁。「5 尺内」按地图上的路径判断，没有地图时不能自动判断。",
    "actions": [
     {
      "id": "use",
@@ -15088,18 +17404,76 @@
       }
      ],
      "targeting": {
-      "type": "creature",
-      "filter": "target.id != self.id"
+      "type": "self"
      },
      "root": [
       {
-       "kind": "economy",
-       "move": "self.speed"
+       "kind": "move",
+       "mode": "walk",
+       "ft": "self.speed",
+       "to": "self",
+       "provoke": false
       },
       {
-       "kind": "heal",
-       "amount": "2d6 + self.mod.wis",
-       "to": "target"
+       "kind": "applyEffect",
+       "to": "self",
+       "name": "和平抚慰",
+       "duration": {
+        "until": {
+         "at": "turnEnd",
+         "of": "bearer",
+         "nth": 0
+        }
+       },
+       "inline": {
+        "name": "和平抚慰",
+        "text": "这回合走过其他生物身边时可以治疗它们。",
+        "triggers": [
+         {
+          "id": "balm",
+          "label": "和平抚慰：治疗路过的生物",
+          "on": "moved",
+          "role": "actor",
+          "window": "after",
+          "when": "event.id == self.id",
+          "do": [
+           {
+            "kind": "chooseTargets",
+            "prompt": "和平抚慰：治疗谁？（每个生物只能一次）",
+            "from": "all",
+            "exclude": [
+             "self"
+            ],
+            "count": "10",
+            "filter": "includes(event.near, target.id) && !target.hasEffect('和平抚慰：已受益')",
+            "do": [
+             {
+              "kind": "heal",
+              "amount": "2d6 + self.mod.wis",
+              "to": "target"
+             },
+             {
+              "kind": "applyEffect",
+              "to": "target",
+              "name": "和平抚慰：已受益",
+              "duration": {
+               "until": {
+                "at": "turnEnd",
+                "of": "source",
+                "nth": 0
+               }
+              },
+              "inline": {
+               "name": "和平抚慰：已受益",
+               "text": "这次和平抚慰已经治疗过。"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
       }
      ]
     }
@@ -15747,8 +18121,8 @@
   },
   "TCE:圣武士:鼓舞斩:3": {
    "name": "鼓舞斩",
-   "automation": "partial",
-   "text": "以至圣斩造成伤害时，可立即用附赠动作消耗 1 次引导神力，为你自身或 30 尺内由你选择的生物分配合计 2d8 + 你的圣武士等级 点临时生命值。默认加给所选单体目标，若分配给多名生物需手动调整。",
+   "automation": "full",
+   "text": "以至圣斩造成伤害后，可立即用附赠动作消耗 1 次引导神力，让 30 尺内由你选择的生物或你自己获得临时生命值，合计 2d8 + 圣武士等级点，由你任意分配。",
    "actions": [
     {
      "id": "use",
@@ -15765,16 +18139,26 @@
       }
      ],
      "targeting": {
-      "type": "creature",
-      "count": 1,
-      "range": 30,
-      "filter": "target.id == self.id || target.isAllyOf(self)"
+      "type": "self"
      },
      "root": [
       {
-       "kind": "tempHp",
-       "amount": "2d8 + self.levelOf('圣武士')",
-       "to": "target"
+       "kind": "allocate",
+       "prompt": "鼓舞斩：把临时生命值分给自己或 30 尺内的盟友",
+       "total": "2d8 + self.levelOf('圣武士')",
+       "var": "t",
+       "from": "allies",
+       "within": {
+        "ft": "30"
+       },
+       "count": "10",
+       "do": [
+        {
+         "kind": "tempHp",
+         "amount": "vars.t",
+         "to": "target"
+        }
+       ]
       }
      ]
     }
@@ -16018,12 +18402,12 @@
   },
   "TCE:圣武士:哨卫灵光:7": {
    "name": "哨卫灵光",
-   "automation": "partial",
-   "text": "当你未处于失能时，你和周围 10 尺内由你选择的盟友先攻检定获得等同于你熟练加值的加值。18 级灵光范围增至 30 尺需手动处理。",
+   "automation": "full",
+   "text": "只要你未失能，你和灵光内你选择的盟友的先攻检定加你的熟练加值；灵光 10 尺，圣武士 18 级起 30 尺（自动）。",
    "auras": [
     {
      "id": "sentinel",
-     "radius": 10,
+     "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
      "affects": "allies",
      "includeSelf": true,
      "requires": "!self.has('失能')",
@@ -16043,6 +18427,31 @@
      }
     }
    ],
+   "effects": {
+    "哨卫灵光": {
+     "name": "哨卫灵光",
+     "statics": [],
+     "aura": {
+      "id": "哨卫灵光",
+      "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
+      "affects": "allies",
+      "includeSelf": true,
+      "grant": {
+       "rollMods": [
+        {
+         "on": {
+          "kind": "initiative"
+         },
+         "who": "bearer",
+         "op": "add",
+         "value": "source.pb",
+         "label": "哨卫灵光：先攻加值"
+        }
+       ]
+      }
+     }
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -16236,12 +18645,12 @@
   },
   "TCE:圣武士:迅捷灵光:7": {
    "name": "迅捷灵光",
-   "automation": "partial",
-   "text": "自身速度 +10 尺已在静态层。5 尺灵光内的盟友在自己回合开始时步行速度获得 +10 尺加值，直至那一回合结束；18 级灵光范围增至 10 尺需手动处理。",
+   "automation": "full",
+   "text": "你自己的速度 +10 尺在人物卡静态层。你未失能时，灵光（5 尺，圣武士 18 级起 10 尺）内的盟友在自己回合开始时，步行速度 +10 尺直到那一回合结束（自动）。",
    "auras": [
     {
      "id": "alacrity",
-     "radius": 5,
+     "radius": "cond(self.levelOf('圣武士') >= 18, 10, 5)",
      "affects": "allies",
      "includeSelf": false,
      "requires": "!self.has('失能')",
@@ -16253,6 +18662,7 @@
         "label": "迅捷灵光：速度",
         "on": "turnStarted",
         "role": "actor",
+        "window": "after",
         "do": [
          {
           "kind": "applyEffect",
@@ -16267,20 +18677,21 @@
    ],
    "effects": {
     "迅捷灵光": {
-     "stackKey": "迅捷灵光",
+     "name": "迅捷灵光",
+     "duration": {
+      "until": {
+       "at": "turnEnd",
+       "of": "bearer",
+       "nth": 0
+      }
+     },
      "statics": [
       {
        "kind": "speed",
        "bonus": 10
       }
      ],
-     "duration": {
-      "until": {
-       "at": "turnEnd",
-       "of": "bearer",
-       "nth": 1
-      }
-     }
+     "text": "本回合步行速度 +10 尺。"
     }
    },
    "tags": [
@@ -16942,8 +19353,113 @@
   },
   "TCE:武僧:生死之触:6": {
    "name": "生死之触",
-   "automation": "manual",
-   "text": "使用予命之手时，还可结束目标身上的一种疾病或以下状态之一：目盲、耳聋、麻痹、中毒、震慑。使用夺命之手时，可使目标陷入中毒状态，持续到你的下一回合结束。由于此特性追加于予命之手和夺命之手，状态的施加与移除由人手动处理。",
+   "automation": "partial",
+   "text": "【予命之手】对生物使用予命之手后，可以再结束它身上的一种疾病或目盲、耳聋、麻痹、中毒、震慑之一：用完予命之手会问你结束哪个状态（疾病请手动处理）。【夺命之手】用夺命之手命中后，可以让该生物陷入中毒，持续到你下个回合结束：夺命之手加了伤害之后会问你。（疾风连击里换成的予命之手不走这里，请手动结束状态。）",
+   "triggers": [
+    {
+     "id": "healing-cleanse",
+     "label": "生死之触：予命之手结束状态",
+     "on": "actionDone",
+     "role": "actor",
+     "window": "after",
+     "optional": true,
+     "when": "includes(action.name, '予命之手')",
+     "do": [
+      {
+       "kind": "choose",
+       "prompt": "生死之触：结束目标身上的哪个状态？",
+       "options": [
+        {
+         "label": "目盲",
+         "do": [
+          {
+           "kind": "removeEffect",
+           "match": {
+            "implies": "目盲"
+           },
+           "from": "target"
+          }
+         ]
+        },
+        {
+         "label": "耳聋",
+         "do": [
+          {
+           "kind": "removeEffect",
+           "match": {
+            "implies": "耳聋"
+           },
+           "from": "target"
+          }
+         ]
+        },
+        {
+         "label": "麻痹",
+         "do": [
+          {
+           "kind": "removeEffect",
+           "match": {
+            "implies": "麻痹"
+           },
+           "from": "target"
+          }
+         ]
+        },
+        {
+         "label": "中毒",
+         "do": [
+          {
+           "kind": "removeEffect",
+           "match": {
+            "implies": "中毒"
+           },
+           "from": "target"
+          }
+         ]
+        },
+        {
+         "label": "震慑",
+         "do": [
+          {
+           "kind": "removeEffect",
+           "match": {
+            "implies": "震慑"
+           },
+           "from": "target"
+          }
+         ]
+        },
+        {
+         "label": "不用（结束疾病请手动处理）"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "harm-poison",
+     "label": "生死之触：夺命之手中毒",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "after",
+     "optional": true,
+     "when": "includes(action.damage.parts, '夺命之手：额外暗蚀伤害')",
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "template": "XPHB:condition:中毒",
+       "duration": {
+        "until": {
+         "at": "turnEnd",
+         "of": "source",
+         "nth": 1
+        }
+       }
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -19076,14 +21592,14 @@
   "TCE:游侠:妖思魅缕:7": {
    "name": "妖思魅缕",
    "automation": "partial",
-   "text": "你在对抗陷入魅惑或恐慌的豁免检定上具有优势。当你或 120 尺内你可见的生物成功通过对抗魅惑或恐慌的豁免时，你可以用反应迫使 120 尺内另一个你可见的生物进行感知豁免，失败则被你魅惑或恐慌 1 分钟（每回合结束可重复豁免）。是否对抗魅惑/恐慌需询问确认。",
+   "text": "你在对抗陷入魅惑或恐慌的豁免检定上具有优势（自动判定）。当你或 120 尺内你可见的生物成功通过一次对抗魅惑或恐慌的豁免时，你可以用反应迫使 120 尺内另一个你可见的生物进行感知豁免（DC 为你的法术豁免 DC），失败则被你魅惑或对你恐慌 1 分钟，每回合结束可重复豁免。「另一个不同的生物」（不能是刚通过豁免的那一位）引擎不查，选目标时请自己避开。",
    "rollMods": [
     {
      "on": {
       "kind": "save"
      },
      "who": "bearer",
-     "when": "ask('这次豁免是对抗或终止魅惑或恐慌状态的吗？')",
+     "when": "includes(roll.against, '魅惑') || includes(roll.against, '恐慌')",
      "op": "adv",
      "label": "妖思魅缕：对抗魅惑/恐慌优势"
     }
@@ -19097,7 +21613,7 @@
       "on": "saveSucceeded",
       "role": "any",
       "window": "after",
-      "when": "(target.id == self.id || (dist(self, target) <= 120 && canSee(self, target))) && ask('这次成功通过的豁免是对抗魅惑或恐慌的吗？')"
+      "when": "(target.id == self.id || (dist(self, target) <= 120 && canSee(self, target))) && (includes(roll.against, '魅惑') || includes(roll.against, '恐慌'))"
      },
      "targeting": {
       "type": "creature",
@@ -19663,7 +22179,7 @@
   "TCE:战士:念力突刺:7": {
    "name": "念力突刺",
    "automation": "partial",
-   "text": "使用灵能打击命中并造成伤害后，可迫使目标进行力量豁免（DC = 8 + 智力调整值 + 熟练加值）；失败则选择令其倒地，或将其在任意方向水平移动至多 10 尺。是否使用了灵能打击需确认；位移需在地图上手动调整。",
+   "text": "用灵能打击造成伤害后，可让目标做力量豁免（DC = 8 + 熟练 + 智力调整值）；失败则令其倒地，或水平推开 / 拉近 10 尺（引擎沿连线移动棋子）。「任意方向」中沿连线以外的方向请手动拖棋子。是否用了灵能打击由伤害来源自动判断。",
    "triggers": [
     {
      "id": "thrust",
@@ -19672,7 +22188,7 @@
      "role": "actor",
      "window": "after",
      "optional": true,
-     "when": "attack.weapon && damage.amount > 0 && ask('这次命中使用了灵能打击造成伤害吗？')",
+     "when": "attack.weapon && damage.amount > 0 && includes(action.damage.parts, '灵能打击')",
      "do": [
       {
        "kind": "save",
@@ -19681,7 +22197,7 @@
        "onFail": [
         {
          "kind": "choose",
-         "prompt": "念力突刺：选择豁免失败的效应",
+         "prompt": "念力突刺：选择效应",
          "options": [
           {
            "label": "令目标倒地",
@@ -19694,16 +22210,31 @@
            ]
           },
           {
-           "label": "水平移动目标至多 10 尺",
+           "label": "水平推开 10 尺",
            "do": [
             {
              "kind": "move",
              "mode": "push",
              "ft": 10
-            },
+            }
+           ]
+          },
+          {
+           "label": "水平拉近 10 尺",
+           "do": [
+            {
+             "kind": "move",
+             "mode": "pull",
+             "ft": 10
+            }
+           ]
+          },
+          {
+           "label": "其他方向水平移动 10 尺（手动拖棋子）",
+           "do": [
             {
              "kind": "note",
-             "text": "念力突刺：将目标在任意方向水平移动至多 10 尺（请在地图上手动调整）。"
+             "text": "念力突刺：把目标朝你选的方向水平移动至多 10 尺，请手动拖棋子。"
             }
            ]
           }
@@ -19788,8 +22319,8 @@
   },
   "TCE:战士:意念守护:10": {
    "name": "意念守护",
-   "automation": "partial",
-   "text": "心灵伤害抗性已在人物卡静态层体现。回合开始时若处于魅惑或恐慌状态，可消耗一枚灵能骰（无需动作）结束这些状态。此处移除直接施加的魅惑、恐慌状态；由法术等其它效应造成的需人工结束。",
+   "automation": "full",
+   "text": "心灵伤害抗性已在人物卡静态层。回合开始时若处于魅惑或恐慌状态，可以消耗一枚灵能骰（不占动作），结束你身上全部带有这些状态的效应（包括法术等效应隐含的魅惑 / 恐慌）。",
    "triggers": [
     {
      "id": "warding",
@@ -19809,14 +22340,14 @@
        "kind": "removeEffect",
        "from": "self",
        "match": {
-        "key": "XPHB:condition:魅惑"
+        "implies": "魅惑"
        }
       },
       {
        "kind": "removeEffect",
        "from": "self",
        "match": {
-        "key": "XPHB:condition:恐慌"
+        "implies": "恐慌"
        }
       }
      ]
@@ -20223,8 +22754,8 @@
   },
   "TCE:spell:轰雷剑": {
    "name": "轰雷剑",
-   "automation": "partial",
-   "text": "挥舞武器对 5 尺内一生物发动一次近战武器攻击。命中时造成武器正常伤害并包覆能量。5 级起近战攻击额外造成 1d8（随等级提升至 2d8/3d8）雷鸣伤害。目标在施法者下回合开始前若主动移动 5 尺或以上，立即承受 1d8（5/11/17 级提升至 2d8/3d8/4d8）雷鸣伤害并结束法术（移动触发伤害需手动处理）。",
+   "automation": "full",
+   "text": "挥舞作为法术成分的武器，对 5 尺内一个生物发动近战武器攻击（选一把近战武器，自动结算）。命中后目标受武器正常伤害，5 级起额外 1d8 雷鸣（11 级 2d8，17 级 3d8），并被爆破能量包覆到你下回合开始。它在此之前自愿移动 5 尺或以上，立即受 1d8 雷鸣（5 级 2d8，11 级 3d8，17 级 4d8），能量随即消散。",
    "actions": [
     {
      "id": "use",
@@ -20241,33 +22772,54 @@
      },
      "root": [
       {
-       "kind": "attack",
-       "attack": {
-        "melee": true,
-        "weapon": true
+       "kind": "choose",
+       "prompt": "轰雷剑：用哪把近战武器？",
+       "pool": {
+        "from": "attacks",
+        "melee": true
        },
-       "onHit": [
-        {
-         "kind": "if",
-         "when": "self.level >= 5",
-         "then": [
-          {
-           "kind": "damage",
-           "dice": "floor((self.level + 1) / 6)d8",
-           "type": "雷鸣"
-          }
-         ]
-        },
-        {
-         "kind": "applyEffect",
-         "template": "轰雷剑",
-         "to": "target"
-        },
-        {
-         "kind": "note",
-         "text": "命中！结算武器攻击正常伤害。目标若在施法者下回合开始前主动移动 5 尺或以上，承受 (1 + floor((self.level + 1) / 6))d8 雷鸣伤害。"
-        }
-       ]
+       "var": "tw",
+       "options": []
+      },
+      {
+       "kind": "castFrom",
+       "fromVar": "tw",
+       "to": "target",
+       "cost": [],
+       "with": {
+        "name": "轰雷剑",
+        "triggers": [
+         {
+          "id": "tt-extra",
+          "label": "轰雷剑：额外雷鸣伤害",
+          "on": "attackHit",
+          "role": "actor",
+          "window": "before",
+          "when": "self.level >= 5",
+          "do": [
+           {
+            "kind": "addDamage",
+            "dice": "floor((self.level + 1) / 6)d8",
+            "type": "雷鸣"
+           }
+          ]
+         },
+         {
+          "id": "tt-mark",
+          "label": "轰雷剑：包覆爆破能量",
+          "on": "attackHit",
+          "role": "actor",
+          "window": "after",
+          "do": [
+           {
+            "kind": "applyEffect",
+            "to": "target",
+            "template": "轰雷剑"
+           }
+          ]
+         }
+        ]
+       }
       }
      ]
     }
@@ -20285,7 +22837,32 @@
        "nth": 1
       }
      },
-     "text": "若主动移动 5 尺或更多，立即受到 (1 + floor((self.level + 1) / 6))d8 雷鸣伤害并结束效应。"
+     "text": "自愿移动 5 尺或更多时受雷鸣伤害并结束。",
+     "triggers": [
+      {
+       "id": "tt-move",
+       "label": "轰雷剑：移动引爆",
+       "on": "moved",
+       "role": "target",
+       "window": "after",
+       "when": "!event.forced && event.ft >= 5",
+       "do": [
+        {
+         "kind": "damage",
+         "dice": "(1 + floor((source.level + 1) / 6))d8",
+         "type": "雷鸣",
+         "to": "self"
+        },
+        {
+         "kind": "removeEffect",
+         "from": "self",
+         "match": {
+          "name": "轰雷剑"
+         }
+        }
+       ]
+      }
+     ]
     }
    },
    "tags": [
@@ -20295,8 +22872,8 @@
   },
   "TCE:spell:魂灵环绕": {
    "name": "魂灵环绕",
-   "automation": "partial",
-   "text": "专注至多 1 分钟。亡者魂灵环绕身边。施法时在光耀、暗蚀或寒冷中选择一种伤害类型。在法术终止前，所有命中 10 尺内生物的攻击造成额外 (1 + floor((slot.level - 3) / 2))d8 伤害（所选类型，5/7/9 环升为 2d8/3d8/4d8），且受伤害生物直到施法者下回合开始无法恢复生命值。此外，任何 10 尺内可见生物回合开始时，可使其速度降低 10 尺直至施法者下回合开始（速度降低需手动处理）。",
+   "automation": "full",
+   "text": "专注至多 1 分钟。亡者魂灵环绕身边。施法时在光耀、暗蚀或寒冷中选择一种伤害类型。法术持续期间，你命中 10 尺内生物的攻击造成额外 (1 + floor((环阶 - 3) / 2))d8 伤害（所选类型，5/7/9 环升为 2d8/3d8/4d8），受到此伤害的生物直到你的下个回合开始无法恢复生命值。此外，你 10 尺内可见的生物回合开始时，你可以使其速度降低 10 尺直到你的下个回合开始（回合开始时会问你要不要用）。",
    "actions": [
     {
      "id": "use",
@@ -20395,9 +22972,25 @@
          "template": "魂灵环绕：无法恢复生命"
         }
        ]
+      },
+      {
+       "id": "spirit-shroud-slow-radiant",
+       "label": "魂灵环绕：降低速度",
+       "on": "turnStarted",
+       "role": "any",
+       "window": "after",
+       "optional": true,
+       "when": "target.id != self.id && dist(self, target) <= 10 && canSee(self, target)",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "魂灵环绕：减速"
+        }
+       ]
       }
      ],
-     "text": "命中 10 尺内生物时造成额外光耀伤害，受创目标无法回血直到施法者下回合开始。"
+     "text": "你命中 10 尺内生物的攻击造成额外光耀伤害，受创目标无法回血直到你的下回合开始；你 10 尺内可见生物回合开始时，你可以令其速度降低 10 尺直到你的下回合开始。"
     },
     "魂灵环绕：暗蚀": {
      "tags": [
@@ -20408,7 +23001,7 @@
      "triggers": [
       {
        "id": "spirit-shroud-necrotic",
-       "label": "魂灵环绕：暗蚀伤害",
+       "label": "魂灵环绕：黯蚀伤害",
        "on": "attackHit",
        "role": "actor",
        "window": "before",
@@ -20425,9 +23018,25 @@
          "template": "魂灵环绕：无法恢复生命"
         }
        ]
+      },
+      {
+       "id": "spirit-shroud-slow-necrotic",
+       "label": "魂灵环绕：降低速度",
+       "on": "turnStarted",
+       "role": "any",
+       "window": "after",
+       "optional": true,
+       "when": "target.id != self.id && dist(self, target) <= 10 && canSee(self, target)",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "魂灵环绕：减速"
+        }
+       ]
       }
      ],
-     "text": "命中 10 尺内生物时造成额外黯蚀伤害，受创目标无法回血直到施法者下回合开始。"
+     "text": "你命中 10 尺内生物的攻击造成额外黯蚀伤害，受创目标无法回血直到你的下回合开始；你 10 尺内可见生物回合开始时，你可以令其速度降低 10 尺直到你的下回合开始。"
     },
     "魂灵环绕：寒冷": {
      "tags": [
@@ -20455,9 +23064,25 @@
          "template": "魂灵环绕：无法恢复生命"
         }
        ]
+      },
+      {
+       "id": "spirit-shroud-slow-cold",
+       "label": "魂灵环绕：降低速度",
+       "on": "turnStarted",
+       "role": "any",
+       "window": "after",
+       "optional": true,
+       "when": "target.id != self.id && dist(self, target) <= 10 && canSee(self, target)",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "魂灵环绕：减速"
+        }
+       ]
       }
      ],
-     "text": "命中 10 尺内生物时造成额外寒冷伤害，受创目标无法回血直到施法者下回合开始。"
+     "text": "你命中 10 尺内生物的攻击造成额外寒冷伤害，受创目标无法回血直到你的下回合开始；你 10 尺内可见生物回合开始时，你可以令其速度降低 10 尺直到你的下回合开始。"
     },
     "魂灵环绕：无法恢复生命": {
      "tags": [
@@ -20465,6 +23090,11 @@
       "spell",
       "debuff"
      ],
+     "flags": {
+      "cannot": [
+       "heal"
+      ]
+     },
      "duration": {
       "until": {
        "at": "turnStart",
@@ -20473,6 +23103,27 @@
       }
      },
      "text": "无法恢复生命值，持续到施法者的下个回合开始。"
+    },
+    "魂灵环绕：减速": {
+     "tags": [
+      "magical",
+      "spell",
+      "debuff"
+     ],
+     "statics": [
+      {
+       "kind": "speed",
+       "bonus": -10
+      }
+     ],
+     "duration": {
+      "until": {
+       "at": "turnStart",
+       "of": "source",
+       "nth": 1
+      }
+     },
+     "text": "速度降低 10 尺，持续到施法者的下个回合开始。"
     }
    },
    "tags": [
@@ -20708,7 +23359,7 @@
   "TCE:spell:塔莎酸蚀酿": {
    "name": "塔莎酸蚀酿",
    "automation": "partial",
-   "text": "喷出一股 30 尺长、5 尺宽的线状酸液，区域内生物敏捷豁免失败者被强酸覆盖（专注至多 1 分钟）。受影响生物在其每个回合开始时受到 2d4 强酸伤害。用动作刮下或洗下强酸可终止此效应。升环施法每比 1 环高 1 环，伤害增加 2d4（回合初伤害与清除动作需手动处理）。",
+   "text": "喷出一股 30 尺长、5 尺宽的线状酸液，区域内生物敏捷豁免失败者被强酸覆盖（专注至多 1 分钟）。被覆盖的生物在自己每个回合开始时受到 2d4 强酸伤害，每高于 1 环一环再加 2d4（按施法环阶）。被覆盖的生物可以用动作刮下或洗下强酸（效应里会多出一个「塔莎酸蚀酿：刮下强酸」动作，用了就摘掉）；其他生物帮它刮下时，请手动移除它身上的效应。",
    "actions": [
     {
      "id": "use",
@@ -20750,13 +23401,35 @@
           {
            "kind": "applyEffect",
            "template": "塔莎酸蚀酿",
-           "to": "target"
+           "to": "target",
+           "state": {
+            "lv": "slot.level"
+           }
           }
          ]
         }
        ]
       }
      ]
+    },
+    {
+     "id": "scrape",
+     "name": "塔莎酸蚀酿：刮下强酸",
+     "activation": "action",
+     "targeting": {
+      "type": "self"
+     },
+     "root": [
+      {
+       "kind": "removeEffect",
+       "match": {
+        "name": "塔莎酸蚀酿"
+       },
+       "from": "self"
+      }
+     ],
+     "text": "用一个动作刮下或洗下自己身上的强酸。",
+     "requires": "self.hasEffect('塔莎酸蚀酿')"
     }
    ],
    "effects": {
@@ -20768,7 +23441,27 @@
      "duration": {
       "minutes": 1
      },
-     "text": "被强酸覆盖：在每个自己回合开始时受到 2d4（每升 1 环 +2d4）强酸伤害。自身或他人可用一个动作刮下或洗下强酸。"
+     "grants": [
+      "scrape"
+     ],
+     "triggers": [
+      {
+       "id": "acid",
+       "label": "塔莎酸蚀酿：回合开始受强酸伤害",
+       "on": "turnStarted",
+       "role": "actor",
+       "window": "after",
+       "do": [
+        {
+         "kind": "damage",
+         "dice": "(2 * effect.state.lv)d4",
+         "type": "强酸",
+         "to": "self"
+        }
+       ]
+      }
+     ],
+     "text": "被强酸覆盖：在每个自己回合开始时受到 2d4（每高于 1 环一环 +2d4）强酸伤害。自身或他人可用一个动作刮下或洗下强酸。"
     }
    },
    "tags": [
@@ -20779,7 +23472,7 @@
   "TCE:spell:塔莎心灵鞭": {
    "name": "塔莎心灵鞭",
    "automation": "partial",
-   "text": "1 动作。对 90 尺内可见生物进行心灵猛击。目标必须进行一次智力豁免，失败受到 3d6 心灵伤害，且直到其下一回合结束前不能做反应；此外在其下一回合中，移动、动作、附赠动作只能三选一行使。豁免成功只受半伤且不受其他效应。升环施法：使用 3 环或更高法术位时，每比 2 环高 1 环可额外指定一个生物（各目标间距离 ≤ 30 尺；行动三选一限制需手动处理）。",
+   "text": "1 动作。对 90 尺内可见生物进行心灵猛击。目标须进行智力豁免，失败受 3d6 心灵伤害，直到其下一回合结束前不能做反应，并且在它的下一回合里，移动、动作、附赠动作只能选一样使用；成功只受半伤且无其他效应。升环施法：3 环或更高法术位每高 1 环可多指定一个生物（各目标间距离不超过 30 尺，这个距离请自己把握）。",
    "actions": [
     {
      "id": "use",
@@ -20847,9 +23540,14 @@
      "flags": {
       "blocks": [
        "reaction"
+      ],
+      "onlyOne": [
+       "action",
+       "bonus",
+       "move"
       ]
      },
-     "text": "直到下一回合结束前不能做反应；在其下一回合中，移动、动作或附赠动作只能采取其中一种。"
+     "text": "直到下一回合结束前不能做反应；在其下一回合中，移动、动作、附赠动作只能选一样。"
     }
    },
    "tags": [
@@ -20934,18 +23632,24 @@
   },
   "XGE:矮人坚毅": {
    "name": "矮人坚毅",
-   "automation": "partial",
-   "text": "在战斗中执行回避动作时，你可以消耗一颗生命骰来治愈自己：投掷该生命骰，恢复其骰值外加你的体质调整值点生命值（最低为 1 点）。回避时系统将触发提示，生命骰扣除与生命恢复需在人物卡手动处理。",
+   "automation": "full",
+   "text": "在战斗中执行回避动作时，可以消耗一颗生命骰治愈自己：投掷该生命骰，恢复骰值 + 体质调整值点生命值（最低 1 点）。执行回避后会问你要不要用（自动花一颗生命骰并回血）；也可以直接点「矮人坚毅：回避自愈」。没有生命骰了就不能用。",
    "actions": [
     {
      "id": "use",
      "name": "矮人坚毅：回避自愈",
      "activation": "free",
-     "requires": "turn.isMine",
+     "requires": "self.hitDiceLeft() > 0",
      "root": [
       {
-       "kind": "note",
-       "text": "矮人坚毅：执行回避动作时消耗一颗生命骰，恢复骰值 + 体质调整值点生命值（最低 1 点，请在人物卡手动扣除并恢复）。"
+       "kind": "hitDie",
+       "to": "self",
+       "var": "hd"
+      },
+      {
+       "kind": "heal",
+       "amount": "max(1, vars.hd + self.mod.con)",
+       "to": "self"
       }
      ]
     }
@@ -20953,15 +23657,22 @@
    "triggers": [
     {
      "id": "dwarven-fortitude-dodge",
-     "label": "矮人坚毅：回避自愈提示",
+     "label": "矮人坚毅：回避自愈",
      "on": "actionDone",
      "role": "actor",
      "window": "after",
-     "when": "action.name == '回避' || action.name == 'Dodge'",
+     "optional": true,
+     "when": "(action.name == '回避' || action.key == 'XPHB:action:回避') && self.hitDiceLeft() > 0",
      "do": [
       {
-       "kind": "note",
-       "text": "矮人坚毅：你执行了回避动作，可消耗一颗生命骰恢复骰值 + 体质调整值点生命值（最低 1 点，请在人物卡上手动扣除生命骰并结算生命恢复）。"
+       "kind": "hitDie",
+       "to": "self",
+       "var": "hd"
+      },
+      {
+       "kind": "heal",
+       "amount": "max(1, vars.hd + self.mod.con)",
+       "to": "self"
       }
      ]
     }
@@ -21373,15 +24084,7 @@
   "XGE:德鲁伊:忠诚牧畜:14": {
    "name": "忠诚牧畜",
    "automation": "partial",
-   "text": "当你的生命值降为 0、或非自愿地陷入失能时，你可以立即获得一次以 9 环法术位施展咒唤兽群法术的好处：由你选择四只挑战等级至高为 2 的野兽，出现在你周围 20 尺内；如果你没有或不能为它们下达命令，它们会尽可能保护你免受伤害并攻击你的敌人。它持续 1 小时、无需专注，你也可以无需动作主动解消它来提前结束。必须完成一次长休才能再次使用该特性（资源池「忠诚牧畜」）。引擎自动处理的：生命值降为 0 之前的那个可选触发（扣次数、在你身旁放下 4 只与你同阵营、紧随你先攻的棋子），以及「非自愿陷入失能」这个手动入口（失能了也能点：它不占动作）。要人处理的：①具体是哪四只野兽、它们的数据块与攻击（引擎只给通用的 AC 12 / 生命值 10 / 速度 30，没有任何攻击，请按你选中的野兽改）；②出现在 20 尺内的落点；③没有命令时的自主行为；④提前解消时把这些棋子移出遭遇。",
-   "resources": [
-    {
-     "id": "faithful-summons",
-     "name": "忠诚牧畜",
-     "formula": 1,
-     "recovery": "long"
-    }
-   ],
+   "text": "当你的生命值降为 0、或非自愿地陷入失能时，你可以立即获得一次以 9 环法术位施展咒唤兽群的好处：由你选择四只挑战等级至高为 2 的野兽，出现在你周围 20 尺内，持续 1 小时、无需专注，可无需动作解消；必须长休后才能再用（资源池「忠诚牧畜」）。引擎自动处理：生命值降为 0 之前的可选触发、陷入失能（得到带「失能」的效应）后的可选触发，以及手动入口；扣次数、放下 4 只与你同阵营的棋子。要人处理：①具体是哪四只野兽及其数据块与攻击（引擎只给通用的 AC 12 / 生命值 10 / 速度 30、没有攻击）；②20 尺内的落点；③没有命令时的自主行为；④提前解消时把棋子移出遭遇；⑤「非自愿」陷入失能由你自己判断（自愿失能时选不用）。",
    "actions": [
     {
      "id": "incap",
@@ -21393,7 +24096,7 @@
        "resource": "faithful-summons"
       }
      ],
-     "text": "原文「非自愿地陷入失能」时生效、无需动作：引擎没有「陷入失能」这个触发时机，所以做成一个只在你有「失能」状态时才出现、且不占动作的入口。",
+     "text": "手动入口：你有「失能」状态时可以点它（它不占动作）。",
      "root": [
       {
        "kind": "summon",
@@ -21425,6 +24128,41 @@
      "role": "target",
      "window": "before",
      "optional": true,
+     "cost": [
+      {
+       "resource": "faithful-summons"
+      }
+     ],
+     "do": [
+      {
+       "kind": "summon",
+       "name": "召唤兽群",
+       "size": "M",
+       "creatureType": "beast",
+       "count": 4,
+       "link": false,
+       "group": "faithful-summons",
+       "notes": [
+        "由你选择四只挑战等级至高为 2 的野兽：引擎按通用野兽给 AC 12 / 生命值 10 / 速度 30、没有任何攻击，请按你选中的野兽把数据块和攻击改好。",
+        "出现在你周围 20 尺内：引擎把棋子放在你身旁，20 尺范围请人工把握。",
+        "持续 1 小时、无需专注；随时可以无需动作解消它（在遭遇里把这些棋子移出）。",
+        "没有命令时它们会尽可能保护你免受伤害并攻击你的敌人 —— 行为由你操控。"
+       ]
+      },
+      {
+       "kind": "note",
+       "text": "以 9 环法术位施展的咒唤兽群：四只挑战等级至高为 2 的野兽出现在你周围 20 尺内，持续 1 小时、无需专注。请人工补上它们的数据块与攻击，并在你需要时手动解消这次召唤。"
+      }
+     ]
+    },
+    {
+     "id": "faithful-summons-incap-trigger",
+     "label": "忠诚牧畜：陷入失能时召唤兽群",
+     "on": "effectApplied",
+     "role": "target",
+     "window": "after",
+     "optional": true,
+     "when": "includes(event.conditions, '失能')",
      "cost": [
       {
        "resource": "faithful-summons"
@@ -21810,7 +24548,7 @@
   "XGE:飞蝇斗篷": {
    "name": "飞蝇斗篷",
    "automation": "partial",
-   "text": "以一个附赠动作唤起蚊蝇灵光，散发以你为中心 5 尺距离，持续至你陷入失能或以附赠动作主动解消。灵光使你在魅力（威吓）检定具有优势，其他魅力检定具有劣势。任何在灵光内开始其回合的生物，受到等同于你魅力调整值点的毒素伤害（最低 0 点，由玩家手动结算）。短休或长休恢复 1 次。",
+   "text": "以附赠动作唤起蚊蝇灵光（以你为中心 5 尺），持续到你失能或以附赠动作解消。魅力（威吓）检定优势，其他魅力检定劣势；在灵光内开始回合的生物受到等同于你魅力调整值的毒素伤害（最低 0，自动）。灵光无法穿透掩护，引擎不管。短休或长休恢复。",
    "actions": [
     {
      "id": "use",
@@ -21863,7 +24601,32 @@
        "op": "disadv",
        "label": "飞蝇斗篷：其他魅力检定劣势"
       }
-     ]
+     ],
+     "aura": {
+      "id": "cloak-of-flies",
+      "radius": 5,
+      "affects": "all",
+      "includeSelf": false,
+      "grant": {
+       "triggers": [
+        {
+         "id": "flies-damage",
+         "label": "飞蝇斗篷：回合开始毒素伤害",
+         "on": "turnStarted",
+         "role": "actor",
+         "window": "after",
+         "when": "source.mod.cha > 0",
+         "do": [
+          {
+           "kind": "damage",
+           "dice": "source.mod.cha",
+           "type": "毒素"
+          }
+         ]
+        }
+       ]
+      }
+     }
     }
    },
    "tags": [
@@ -21874,7 +24637,7 @@
   "XGE:弗莱格索斯之焰": {
    "name": "弗莱格索斯之焰",
    "automation": "partial",
-   "text": "施展造成火焰伤害的法术时，可选让火焰环绕你直到下个回合结束：5 尺内用近战攻击命中你的生物受到 1d4 火焰伤害。为你施展法术投掷火焰伤害时，可重掷骰值为 1 的火焰伤害骰（必须接受新结果，由系统提示或手动重掷）。光照（30 尺明亮 + 30 尺微光）需口头处理。",
+   "text": "为你施展的法术投掷火焰伤害时，火焰伤害骰里骰值为 1 的会自动重掷一次（必须接受新结果，哪怕还是 1）。施展造成火焰伤害的法术时，可以让火焰环绕你直到你的下个回合结束：5 尺内用近战攻击命中你的生物受到 1d4 火焰伤害（法术还没掷伤害时会问你这道法术是否造成火焰伤害）。光照（30 尺明亮 + 30 尺微光）需口头处理。",
    "triggers": [
     {
      "id": "wreath-of-flame",
@@ -21898,12 +24661,12 @@
      "on": "damageIncoming",
      "role": "actor",
      "window": "before",
-     "optional": true,
-     "when": "action.kind == 'spell' && (action.damage.type == '火焰' || ask('这次法术伤害包含火焰伤害吗？'))",
+     "optional": false,
+     "when": "damage.spell && damage.type == '火焰'",
      "modify": [
       {
        "op": "rerollDamage",
-       "count": 1
+       "below": "1"
       }
      ]
     }
@@ -22216,7 +24979,7 @@
   "XGE:龙之威怖": {
    "name": "龙之威怖",
    "automation": "partial",
-   "text": "消耗一次吐息武器使用次数发起咆哮：30尺内由你选择的每个生物进行感知豁免（DC 8 + 熟练加值 + 魅力调整值；若生物无法听到或看到你则自动通过）。豁免失败的目标陷入对你的恐慌，持续1分钟。目标受到任何伤害时可重复此豁免，成功则提前结束效应。自动通过判定与受伤害重复豁免由玩家手动处理。",
+   "text": "消耗一次吐息武器次数发起咆哮：30 尺内由你选择的每个生物进行感知豁免（DC 8 + 熟练加值 + 魅力调整值），失败陷入对你的恐慌 1 分钟；恐慌者受到任何伤害时可重复这次豁免，成功则提前结束（自动）。无法听到或看到你的生物自动通过豁免：引擎不判断听觉，选目标时请自己排除。",
    "actions": [
     {
      "id": "use",
@@ -22228,26 +24991,35 @@
       }
      ],
      "targeting": {
-      "type": "area",
-      "range": "self",
-      "area": {
-       "shape": "emanation",
-       "radius": 30
-      }
+      "type": "self"
      },
      "root": [
       {
-       "kind": "save",
-       "ability": "wis",
-       "dc": "8 + self.pb + self.mod.cha",
-       "onFail": [
+       "kind": "chooseTargets",
+       "prompt": "龙之威怖：选择 30 尺内要受影响的生物（听不到也看不到你的不选）",
+       "from": "all",
+       "count": "20",
+       "within": {
+        "ft": "30"
+       },
+       "exclude": [
+        "self"
+       ],
+       "do": [
         {
-         "kind": "applyEffect",
-         "template": "龙之威怖",
-         "to": "target",
-         "duration": {
-          "minutes": 1
-         }
+         "kind": "save",
+         "ability": "wis",
+         "dc": "8 + self.pb + self.mod.cha",
+         "onFail": [
+          {
+           "kind": "applyEffect",
+           "template": "龙之威怖",
+           "to": "target",
+           "duration": {
+            "minutes": 1
+           }
+          }
+         ]
         }
        ]
       }
@@ -22256,9 +25028,35 @@
    ],
    "effects": {
     "龙之威怖": {
-     "text": "陷入对来源的恐慌状态，持续1分钟。受到任何伤害时可重复感知豁免，成功则提前结束。",
+     "text": "陷入对来源的恐慌状态，持续 1 分钟。受到任何伤害时可重复感知豁免，成功则提前结束。",
      "implies": [
       "XPHB:condition:恐慌"
+     ],
+     "triggers": [
+      {
+       "id": "dragon-fear-resave",
+       "label": "龙之威怖：受伤害重复豁免",
+       "on": "damageTaken",
+       "role": "target",
+       "window": "after",
+       "when": "damage.amount > 0",
+       "do": [
+        {
+         "kind": "save",
+         "ability": "wis",
+         "dc": "8 + source.pb + source.mod.cha",
+         "onSuccess": [
+          {
+           "kind": "removeEffect",
+           "match": {
+            "name": "龙之威怖"
+           },
+           "from": "target"
+          }
+         ]
+        }
+       ]
+      }
      ]
     }
    },
@@ -22348,8 +25146,40 @@
   },
   "XGE:魔契师:巫咒大师:14": {
    "name": "巫咒大师",
-   "automation": "partial",
-   "text": "当被你咒剑诅咒的生物死亡时，如果你未处于失能状态，可将该诅咒转移到距离你 30 尺内另一个可见生物身上。以此法转移诅咒时，无法从先前受咒目标的死亡中获得生命值回复。若选择转移诅咒，请在先前目标死亡时放弃回复生命，并对新目标使用此特性施加诅咒。",
+   "automation": "full",
+   "text": "被你咒剑诅咒的生物将要死亡时，只要你没失能，你可以把诅咒转移给你 30 尺内另一个你可见的生物；这样转移时你得不到那次死亡的生命值回复（诅咒已不在死者身上，自动）。",
+   "triggers": [
+    {
+     "id": "master-hex",
+     "label": "巫咒大师：转移诅咒",
+     "on": "reducedTo0",
+     "role": "any",
+     "window": "before",
+     "optional": true,
+     "when": "!self.has('失能') && target.hasEffect('咒剑诅咒') && target.effect('咒剑诅咒').source == self.id",
+     "do": [
+      {
+       "kind": "transferEffect",
+       "match": {
+        "name": "咒剑诅咒"
+       },
+       "from": "target",
+       "pick": {
+        "from": "all",
+        "within": {
+         "ft": "30"
+        },
+        "exclude": [
+         "target"
+        ],
+        "count": "1",
+        "filter": "canSee(self, target)",
+        "prompt": "巫咒大师：把诅咒转给谁"
+       }
+      }
+     ]
+    }
+   ],
    "actions": [
     {
      "id": "use",
@@ -22378,7 +25208,8 @@
         }
        }
       }
-     ]
+     ],
+     "text": "手动入口：诅咒的目标已经死了、没能自动转移时用。"
     }
    ],
    "tags": [
@@ -22388,25 +25219,46 @@
   },
   "XGE:魔契师:巫咒盔甲:10": {
    "name": "巫咒盔甲",
-   "automation": "partial",
-   "text": "被你咒剑诅咒的目标以一次攻击检定命中你时，你可以立刻用反应投一次 d6：骰出 4 或更高，这次攻击改为失手（不论其骰值是多少）。自动部分：引擎只在攻击者身上带「咒剑诅咒」时才会问你用不用，用掉反应后把这次攻击改成未命中。手动部分：引擎没法在「条件」里掷 d6，请自己掷一颗 d6，然后在确认框里回答结果是否 ≥ 4。",
-   "triggers": [
+   "automation": "full",
+   "text": "被你咒剑诅咒的目标以一次攻击检定命中你时，你可以立刻用反应投一次 d6：骰出 4 或更高，这次攻击改为失手（不论其骰值是多少）。引擎会问你用不用反应，用了就自动掷 d6，4 以上直接把这次攻击改成未命中。",
+   "actions": [
     {
-     "id": "armor-of-hexes",
-     "label": "巫咒盔甲：受咒目标命中时掷 d6 改为失手",
-     "on": "attackHit",
-     "role": "target",
-     "window": "before",
-     "optional": true,
-     "cost": [
+     "id": "use",
+     "name": "巫咒盔甲：投 d6 令命中改为失手",
+     "activation": "reaction",
+     "trigger": {
+      "on": "attackHit",
+      "role": "target",
+      "window": "before",
+      "when": "attacker.hasEffect('咒剑诅咒')"
+     },
+     "root": [
       {
-       "economy": "reaction"
-      }
-     ],
-     "when": "attacker.hasEffect('咒剑诅咒') && ask('巫咒盔甲：掷一次 d6，结果是否为 4 或更高？')",
-     "modify": [
-      {
-       "op": "cancel"
+       "kind": "table",
+       "dice": "1d6",
+       "label": "巫咒盔甲",
+       "rows": [
+        {
+         "min": 1,
+         "max": 3,
+         "text": "骰出 3 或更低，攻击照常命中"
+        },
+        {
+         "min": 4,
+         "max": 6,
+         "text": "骰出 4 或更高，这次攻击改为失手",
+         "do": [
+          {
+           "kind": "modify",
+           "modify": [
+            {
+             "op": "cancel"
+            }
+           ]
+          }
+         ]
+        }
+       ]
       }
      ]
     }
@@ -22419,33 +25271,50 @@
   "XGE:魔契师:巫咒战士:1": {
    "name": "巫咒战士",
    "automation": "partial",
-   "text": "获得中甲、盾牌与军用武器熟练。长休结束时触碰一把已熟练且不具双手属性的武器（或刃之魔契的契约武器），使用该武器发动攻击检定与伤害掷骰时，可用魅力调整值代替力量或敏捷，持续至下一次长休。攻击与伤害掷骰时由玩家确认是否为该武器。",
-   "rollMods": [
+   "text": "中甲、盾牌、军用武器熟练由人物卡处理。长休后用「巫咒战士：魔契武器」选一把你熟练、不具双手属性的武器（或刃之魔契的契约武器）：用它攻击检定与伤害改用魅力调整值代替力量或敏捷，持续到下一次长休。引擎不检查武器是否熟练、是否有双手属性，请自己别选错；若魅力不比原属性高则不要启用。",
+   "actions": [
     {
-     "on": {
-      "kind": "attack",
-      "attack": {
-       "weapon": true
+     "id": "bind",
+     "name": "巫咒战士：魔契武器",
+     "activation": "free",
+     "root": [
+      {
+       "kind": "choose",
+       "prompt": "巫咒战士：魅力加持哪把武器？",
+       "pool": {
+        "from": "attacks"
+       },
+       "var": "hw",
+       "options": []
+      },
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "name": "巫咒战士",
+       "state": {
+        "weapon": "vars.hw"
+       },
+       "inline": {
+        "name": "巫咒战士",
+        "stackKey": "hexbladeBind",
+        "text": "被加持的武器：攻击检定与伤害用魅力调整值，到下一次长休。",
+        "duration": {
+         "endsOn": [
+          {
+           "event": "restCompleted",
+           "when": "event.kind == 'long'"
+          }
+         ]
+        },
+        "weaponMods": [
+         {
+          "weapon": "effect.state.weapon",
+          "ability": "cha"
+         }
+        ]
+       }
       }
-     },
-     "who": "bearer",
-     "when": "ask('这次攻击使用的是巫咒战士触碰的武器（或契约武器）吗？') && self.mod.cha > abilityMod(attack.ability)",
-     "op": "add",
-     "value": "self.mod.cha - abilityMod(attack.ability)",
-     "label": "巫咒战士：用魅力攻击"
-    },
-    {
-     "on": {
-      "kind": "damage",
-      "attack": {
-       "weapon": true
-      }
-     },
-     "who": "bearer",
-     "when": "ask('这次伤害使用的是巫咒战士触碰的武器（或契约武器）吗？') && self.mod.cha > abilityMod(attack.ability)",
-     "op": "add",
-     "value": "self.mod.cha - abilityMod(attack.ability)",
-     "label": "巫咒战士：用魅力伤害"
+     ]
     }
    ],
    "tags": [
@@ -22497,16 +25366,17 @@
   "XGE:魔契师:咒缚幽灵:6": {
    "name": "咒缚幽灵",
    "automation": "partial",
-   "text": "杀死一个类人生物时（每长休一次），你可以用反应让它的灵魂变成一个恶灵为你服务：恶灵获得等于你魔契师等级一半的临时生命值，在战斗中独立投掷先攻，攻击检定获得等同于你魅力调整值（最低 +0）的加值，为你服务到你完成下一次长休。",
+   "text": "杀死一个类人生物时（长休恢复 1 次），你可以让它的灵魂化作一个恶灵为你服务：恶灵出现时立刻获得等于你魔契师等级一半（向下取整）的临时生命值（自动加上），在战斗中独立先攻、服从你的口头命令，攻击检定加上你的魅力调整值（最低 +0）；为你服务到你完成下一次长休。恶灵的数据块是照怪物手册大致写的，飞行速度引擎只有单一速度，请自己对一下。",
    "actions": [
     {
      "id": "use",
      "name": "咒缚幽灵：唤醒恶灵",
-     "activation": "reaction",
+     "activation": "free",
      "trigger": {
       "on": "reducedTo0",
       "role": "actor",
-      "when": "target.type == '类人生物' || target.type == 'humanoid' || ask('被杀死的生物是类人生物吗？')"
+      "window": "after",
+      "when": "target.type == '类人生物'"
      },
      "cost": [
       {
@@ -22573,16 +25443,28 @@
        "notes": [
         {
          "group": "特性",
-         "name": "临时生命值",
-         "text": "出现时立刻获得「魔契师等级一半（向下取整）」点临时生命值，请在召唤物上手动加上。"
-        },
-        {
-         "group": "特性",
          "name": "服务期限",
          "text": "为你服务至你完成下一次长休为止。"
         }
        ],
        "link": false
+      }
+     ]
+    }
+   ],
+   "triggers": [
+    {
+     "id": "specter-temp-hp",
+     "label": "咒缚幽灵：恶灵获得临时生命值",
+     "on": "summoned",
+     "role": "actor",
+     "window": "after",
+     "when": "event.name == '恶灵'",
+     "do": [
+      {
+       "kind": "tempHp",
+       "amount": "floor(self.levelOf('魔契师') / 2)",
+       "to": "target"
       }
      ]
     }
@@ -22864,7 +25746,7 @@
   "XGE:圣武士:不移胜者:20": {
    "name": "不移胜者",
    "automation": "partial",
-   "text": "以一个动作化身为征服化身，持续 1 分钟（长休恢复 1 次）：获得全伤害抗性；近战武器攻击在 d20 掷出 19 或 20 时即可造成重击；在自己回合执行攻击动作时可进行一次额外攻击——由于引擎尚无在感知攻击动作时动态追加攻击次数的窗口，效果期间在每个自己回合开始时增加 1 次攻击次数，未执行攻击动作时请勿使用。",
+   "text": "以一个动作化身为征服化身，持续 1 分钟（长休恢复 1 次）：获得所有伤害的抗性；你的近战武器攻击在 d20 掷出 19 或 20 时造成重击；你在自己回合执行攻击动作时可以多攻击一次。额外攻击的写法：效应期间，你在自己回合里完成第一次武器攻击（不含附赠动作 / 反应）后，攻击次数加 1（每回合一次）——引擎分不出「这是不是攻击动作里的攻击」，用附赠动作 / 反应以外的武器攻击都会算，请只在执行攻击动作时用。",
    "actions": [
     {
      "id": "use",
@@ -22907,15 +25789,18 @@
        "who": "bearer",
        "op": "critRange",
        "value": 19,
-       "label": "不移胜者：19-20 暴击"
+       "label": "不移胜者：19-20 重击"
       }
      ],
      "triggers": [
       {
        "id": "invincible-extra-attack",
-       "on": "turnStarted",
-       "role": "bearer",
-       "when": "turn.isMine",
+       "label": "不移胜者：攻击动作额外攻击一次",
+       "on": "actionDone",
+       "role": "actor",
+       "window": "after",
+       "limit": "oncePerTurn",
+       "when": "turn.isMine && action.kind == 'weapon' && action.economy != 'bonus' && action.economy != 'reaction'",
        "do": [
         {
          "kind": "economy",
@@ -22923,7 +25808,8 @@
         }
        ]
       }
-     ]
+     ],
+     "text": "全伤害抗性；近战武器攻击 19-20 重击；攻击动作可多攻击一次。"
     }
    },
    "tags": [
@@ -23203,11 +26089,11 @@
   "XGE:圣武士:征服灵光:7": {
    "name": "征服灵光",
    "automation": "partial",
-   "text": "只要你未处于失能，10 尺灵光内对你陷入恐慌的生物速度降为 0；若其在灵光内开始其回合，受到等同于圣武士等级一半的心灵伤害。第 18 级时灵光范围扩展至 30 尺（需手动处理扩大范围与速度清零）。",
+   "text": "只要你未处于失能，10 尺灵光（圣武士 18 级起 30 尺，自动）内对你陷入恐慌的生物速度降为 0；若它在灵光内开始其回合，受到等同于圣武士等级一半的心灵伤害。灵光无法穿透掩护，引擎不管。「对你恐慌」「速度降为 0」引擎做不到：回合开始伤害会问一句是否对你恐慌；速度请自己按 0 处理。",
    "auras": [
     {
      "id": "conquestAura",
-     "radius": 10,
+     "radius": "cond(self.levelOf('圣武士') >= 18, 30, 10)",
      "affects": "enemies",
      "includeSelf": false,
      "requires": "!self.has('失能')",
@@ -23527,14 +26413,20 @@
   },
   "XGE:术士:强效治疗:6": {
    "name": "强效治疗",
-   "automation": "partial",
-   "text": "当你或你 5 尺内的盟友为决定法术恢复多少生命值而掷骰时，只要你没失能，可以花 1 点术法点让它重骰其中任意数量枚骰子一次。引擎没有「重骰治疗骰」的口子（治疗骰一掷出来就结算了），所以自动化只到「花掉那 1 点术法点并留一条记录」：施法治疗骰掷完后，请手动重骰、把恢复量改成新结果。每回合一次、目标在你 5 尺内这两点由你和 DM 把关。",
+   "automation": "full",
+   "text": "当你或 5 尺内的盟友为决定法术恢复的生命值而掷骰时，只要你没失能，你可以花 1 点术法点，让它重掷任意数量的治疗骰一次（选一个点数线，不超过它的骰子都重掷，必须用新值）。每回合一次。",
    "actions": [
     {
      "id": "use",
      "name": "强效治疗",
      "activation": "free",
-     "requires": "!self.has('失能')",
+     "trigger": {
+      "on": "healIncoming",
+      "role": "any",
+      "window": "before",
+      "when": "action.kind == 'spell' && !self.has('失能') && (attacker.id == self.id || (attacker.isAllyOf(self) && dist(self, attacker) <= 5))"
+     },
+     "requires": "!self.usedThisTurn('强效治疗')",
      "cost": [
       {
        "resource": "sorcery_points",
@@ -23543,8 +26435,21 @@
      ],
      "root": [
       {
-       "kind": "note",
-       "text": "强效治疗：花 1 点术法点，让这次治疗的法术重掷任意数量枚恢复骰（每回合一次、施法者或 5 尺内的盟友）——请手动重骰并把恢复量改成新结果。"
+       "kind": "number",
+       "prompt": "重掷点数不超过几的治疗骰？",
+       "var": "b",
+       "min": "0",
+       "max": "12",
+       "default": "2"
+      },
+      {
+       "kind": "modify",
+       "modify": [
+        {
+         "op": "rerollDamage",
+         "below": "vars.b"
+        }
+       ]
       }
      ]
     }
@@ -23767,7 +26672,7 @@
   "XGE:武僧:锋锐剑影:11": {
    "name": "锋锐剑影",
    "automation": "partial",
-   "text": "附赠动作消耗至多 3 点气，灌注你接触的一件剑圣武器：1 分钟内用这件武器进行的攻击检定与伤害掷骰都获得等同于所耗气点数的加值。已自动化：选点数的弹窗（1 到 min(3, 你的功力)）、扣气、加攻击加值与伤害加值（点数是选出来的那个数，不再写死三档）、再次使用时新的加值顶掉旧的。【要人处理】「无法作用于一件已经提供攻击检定与伤害掷骰加值的魔法武器」引擎看不出来（+1 武器之类），请自己不要对这类武器使用；另外加值只作用在被灌注的那件武器上，所以每次武器攻击的检定与伤害都会问你一次「是不是被灌注的剑圣武器」，答否就不加。",
+   "text": "附赠动作消耗至多 3 点功力，灌注你选的一件剑圣武器：1 分钟内用它进行的攻击检定与伤害掷骰都获得等同于所耗功力的加值，只作用在被灌注的那件武器上（自动），再次使用时新的顶掉旧的。【要人处理】不能灌注已经提供攻击与伤害加值的魔法武器（+1 武器之类），引擎看不出来，请自己别选。",
    "actions": [
     {
      "id": "use",
@@ -23789,11 +26694,21 @@
        "delta": "-vars.ki"
       },
       {
+       "kind": "choose",
+       "prompt": "锋锐剑影：灌注哪件剑圣武器？",
+       "pool": {
+        "from": "attacks"
+       },
+       "var": "kw",
+       "options": []
+      },
+      {
        "kind": "applyEffect",
        "to": "self",
        "name": "锋锐剑影",
        "state": {
-        "n": "vars.ki"
+        "n": "vars.ki",
+        "weapon": "vars.kw"
        },
        "inline": {
         "name": "锋锐剑影",
@@ -23802,32 +26717,10 @@
         "duration": {
          "minutes": 1
         },
-        "rollMods": [
+        "weaponMods": [
          {
-          "on": {
-           "kind": "attack",
-           "attack": {
-            "weapon": true
-           }
-          },
-          "who": "bearer",
-          "when": "ask('这次攻击是否使用了被灌注的剑圣武器？')",
-          "op": "add",
-          "value": "effect.state.n",
-          "label": "锋锐剑影：攻击加值"
-         },
-         {
-          "on": {
-           "kind": "damage",
-           "attack": {
-            "weapon": true
-           }
-          },
-          "who": "bearer",
-          "when": "ask('这次攻击是否使用了被灌注的剑圣武器？')",
-          "op": "add",
-          "value": "effect.state.n",
-          "label": "锋锐剑影：伤害加值"
+          "weapon": "effect.state.weapon",
+          "bonus": "effect.state.n"
          }
         ]
        }
@@ -24029,14 +26922,14 @@
   },
   "XGE:武僧:热能袭:6": {
    "name": "热能袭",
-   "automation": "partial",
-   "text": "在你的回合中执行攻击动作后，可以消耗 2 点功力以附赠动作施放燃烧之手；可消耗额外功力升环（每消耗 1 点上升 1 环，总消耗最多为武僧等级的一半）。是否刚执行攻击动作由人确认。",
+   "automation": "full",
+   "text": "在你的回合中执行了攻击动作后，可以消耗 2 点功力以附赠动作施放燃烧之手（15 尺锥形，敏捷豁免，3d6 火焰，失败全伤成功半伤）；可消耗额外功力升环，每点额外功力升 1 环（+1d6），总消耗至多为武僧等级的一半。是否执行了攻击动作由引擎判断。",
    "actions": [
     {
      "id": "use",
      "name": "热能袭：燃烧之手",
      "activation": "bonus",
-     "requires": "turn.isMine && ask('你在本回合中执行了攻击动作吗？')",
+     "requires": "turn.isMine && self.usedThisTurn('攻击')",
      "cost": [
       {
        "resource": "功力",
@@ -24386,15 +27279,16 @@
   },
   "XGE:武僧:醉拳技巧:3": {
    "name": "醉拳技巧",
-   "automation": "partial",
-   "text": "每当你使用疾风连击时，你都将获得执行了撤离动作的好处，且你的步行速度增加 10 尺，持续直至当前回合结束。使用疾风连击时请开启此特性获得撤离和速度加值。",
-   "actions": [
+   "automation": "full",
+   "text": "每当你使用疾风连击时，你都获得执行了撤离动作的好处，且步行速度增加 10 尺，持续到当前回合结束（用完疾风连击后自动挂上）。",
+   "triggers": [
     {
-     "id": "use",
-     "name": "醉拳技巧",
-     "activation": "free",
-     "requires": "turn.isMine && !self.hasEffect('醉拳技巧')",
-     "root": [
+     "id": "drunken-footwork",
+     "label": "醉拳技巧：疾风连击后撤离且加速",
+     "on": "actionDone",
+     "role": "actor",
+     "when": "includes(action.name, '疾风连击')",
+     "do": [
       {
        "kind": "applyEffect",
        "to": "self",
@@ -24563,8 +27457,124 @@
   },
   "XGE:野蛮人:风暴之盾:10": {
    "name": "风暴之盾",
-   "automation": "manual",
-   "text": "在狂暴期间，处于你风暴灵光（10尺）内的、由你选择的生物，同样获得你风暴之魂特性所赋予的伤害抗性（荒漠：火焰；海洋：闪电；冻原：寒冷）。具体抗性类型取决于所选环境，由人工在盟友承受伤害时确认处理。",
+   "automation": "partial",
+   "text": "狂暴期间，风暴灵光（10 尺）内由你选择的生物获得与你风暴之魂相同的抗性（荒漠火焰、海洋闪电、冻原寒冷）。用「风暴之盾」选一次你的环境（光环自动随狂暴开关）；「由你选择的生物」按范围内全部盟友算，不想给的请自己留意。",
+   "actions": [
+    {
+     "id": "use",
+     "name": "风暴之盾：选择环境",
+     "activation": "free",
+     "root": [
+      {
+       "kind": "choose",
+       "prompt": "你的风暴之魂是哪种环境？",
+       "options": [
+        {
+         "label": "荒漠（火焰）",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "风暴之盾：荒漠"
+          }
+         ]
+        },
+        {
+         "label": "海洋（闪电）",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "风暴之盾：海洋"
+          }
+         ]
+        },
+        {
+         "label": "冻原（寒冷）",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "to": "self",
+           "template": "风暴之盾：冻原"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "effects": {
+    "风暴之盾：荒漠": {
+     "duration": {
+      "manual": true
+     },
+     "text": "风暴之盾：风暴灵光 10 尺内你选择的生物获得火焰抗性（狂暴期间）。",
+     "aura": {
+      "id": "storm-shield-d",
+      "radius": 10,
+      "affects": "allies",
+      "includeSelf": false,
+      "requires": "self.hasEffect('狂暴')",
+      "grant": {
+       "statics": [
+        {
+         "kind": "resist",
+         "values": [
+          "火焰"
+         ]
+        }
+       ]
+      }
+     }
+    },
+    "风暴之盾：海洋": {
+     "duration": {
+      "manual": true
+     },
+     "text": "风暴之盾：风暴灵光 10 尺内你选择的生物获得闪电抗性（狂暴期间）。",
+     "aura": {
+      "id": "storm-shield-s",
+      "radius": 10,
+      "affects": "allies",
+      "includeSelf": false,
+      "requires": "self.hasEffect('狂暴')",
+      "grant": {
+       "statics": [
+        {
+         "kind": "resist",
+         "values": [
+          "闪电"
+         ]
+        }
+       ]
+      }
+     }
+    },
+    "风暴之盾：冻原": {
+     "duration": {
+      "manual": true
+     },
+     "text": "风暴之盾：风暴灵光 10 尺内你选择的生物获得寒冷抗性（狂暴期间）。",
+     "aura": {
+      "id": "storm-shield-t",
+      "radius": 10,
+      "affects": "allies",
+      "includeSelf": false,
+      "requires": "self.hasEffect('狂暴')",
+      "grant": {
+       "statics": [
+        {
+         "kind": "resist",
+         "values": [
+          "寒冷"
+         ]
+        }
+       ]
+      }
+     }
+    }
+   },
    "tags": [
     "ai",
     "未审"
@@ -25070,7 +28080,7 @@
   "XGE:吟游诗人:灵感织衣:3": {
    "name": "灵感织衣",
    "automation": "partial",
-   "text": "附赠动作消耗一次诗人激励：选择你周围 60 尺内至多等同于你魅力调整值（至少 1 个）个你可见且能看见你的生物，每个获得临时生命值（3 级 5 点，5 级 8 点，10 级 11 点，15 级 14 点）。临时生命值自动加上；获得临时生命值的生物可以立刻用其反应移动至多等同于其速度的距离，这次移动不引发借机攻击——引擎给每个目标挂一个「免借机」标记，移动一次即消失（或到你的回合结束），反应与移动本身请手动执行。",
+   "text": "附赠动作消耗一次诗人激励：选你 60 尺内至多魅力调整值（至少 1）个互相可见的生物，各获得临时生命值（3 级 5 点，5 级 8，10 级 11，15 级 14）。获得者可以用反应移动至多其速度、不引发借机攻击：引擎给每人一笔免费移动，自己在地图上拖棋子并扣反应。",
    "actions": [
     {
      "id": "use",
@@ -25094,40 +28104,19 @@
        "to": "target"
       },
       {
-       "kind": "applyEffect",
+       "kind": "move",
+       "mode": "walk",
+       "ft": "target.speed",
        "to": "target",
-       "template": "灵感织衣：免借机"
+       "provoke": false
       },
       {
        "kind": "note",
-       "text": "获得临时生命值的生物可以用其反应移动至多等同于其速度的距离（请手动移动棋子）；这次移动不引发借机攻击。"
+       "text": "获得临时生命值的生物可以用其反应移动至多等同于其速度的距离，不引发借机攻击（已给每人一笔免费移动，在地图上拖棋子；反应自己扣）。"
       }
      ]
     }
    ],
-   "effects": {
-    "灵感织衣：免借机": {
-     "text": "灵感织衣：这次用反应做出的移动不会引发借机攻击（移动一次后消失，或到吟游诗人回合结束）。",
-     "flags": {
-      "cannot": [
-       "provoke"
-      ]
-     },
-     "duration": {
-      "until": {
-       "at": "turnEnd",
-       "of": "source",
-       "nth": 0
-      },
-      "endsOn": [
-       {
-        "event": "moved",
-        "when": "event.id == self.id"
-       }
-      ]
-     }
-    }
-   },
    "tags": [
     "ai",
     "未审"
@@ -25266,7 +28255,7 @@
   "XGE:吟游诗人:推击剑舞:3": {
    "name": "推击剑舞",
    "automation": "partial",
-   "text": "在你的回合内以攻击动作进行武器攻击命中时，可以消耗一次诗人激励（每回合限一次剑舞）。造成等同于激励骰结果的额外同类型伤害，并将目标推离你至多 5 + 激励骰结果尺；之后可立即用反应移动至多自身步行速度距离来到目标 5 尺内未占据空间（战棋移动与反应由人手动处理）。",
+   "text": "在你的回合内用武器攻击命中时，可以消耗一次诗人激励（每回合限一次）：造成等同于激励骰结果的额外同类型伤害，并把目标推离你至多 5 + 激励骰结果尺（激励骰请自己掷好填入）。推完后可以用反应移动至多步行速度到目标 5 尺内的空位：会问你追不追并给一笔免费移动，反应请自己扣。",
    "triggers": [
     {
      "id": "mobile-flourish",
@@ -25302,8 +28291,24 @@
        "ft": "5 + vars.flourishRoll"
       },
       {
-       "kind": "note",
-       "text": "击退目标后，你可以立即用反应移动至多等于步行速度的距离来到目标 5 尺内未占据空间，请手动在战棋上移动并扣除反应。"
+       "kind": "choose",
+       "prompt": "推击剑舞：用反应追上去吗？（移动至多步行速度，落在目标 5 尺内的空位；记得自己扣反应）",
+       "options": [
+        {
+         "label": "追上去",
+         "do": [
+          {
+           "kind": "move",
+           "mode": "walk",
+           "ft": "self.speed",
+           "to": "self"
+          }
+         ]
+        },
+        {
+         "label": "不追"
+        }
+       ]
       }
      ]
     }
@@ -25316,7 +28321,7 @@
   "XGE:吟游诗人:威仪作锦:6": {
    "name": "威仪作锦",
    "automation": "partial",
-   "text": "以附赠动作施展命令术（无需法术位），同时获得超凡美貌并进入专注（至多 1 分钟）。持续时间内，每个你的回合都能以附赠动作再次施展命令术（无需法术位）。被你魅惑的生物对抗此特性施放的命令术时自动豁免失败。具体命令指令及效果由人手动处理。",
+   "text": "以附赠动作无需法术位施展命令术，同时获得无上的美貌，持续 1 分钟（专注，专注结束时提前结束）。持续期间，你每个回合都能再用一个附赠动作无需法术位施展命令术。点「威仪作锦」或「威仪作锦：命令术」会付掉附赠动作，并临时给你一个免法术位的命令术动作（本回合有效），再点它施展。引擎不管：被你魅惑的生物对抗此特性施放的命令术时自动豁免失败，请在命令术的豁免结果里手动改（它是魅惑状态就当失败）。",
    "actions": [
     {
      "id": "use",
@@ -25331,39 +28336,21 @@
       "minutes": 1
      },
      "targeting": {
-      "type": "creature",
-      "count": 1,
-      "range": 60,
-      "filter": "target.id != self.id"
+      "type": "self"
      },
      "root": [
-      {
-       "kind": "if",
-       "when": "target.has('魅惑')",
-       "then": [
-        {
-         "kind": "note",
-         "text": "目标处于魅惑状态，自动豁免失败！在它的下个回合服从你的命令（命令术）"
-        }
-       ],
-       "else": [
-        {
-         "kind": "save",
-         "ability": "wis",
-         "dc": "self.spell.dc",
-         "onFail": [
-          {
-           "kind": "note",
-           "text": "目标豁免失败，在它的下个回合服从你的命令（命令术）"
-          }
-         ]
-        }
-       ]
-      },
       {
        "kind": "applyEffect",
        "to": "self",
        "template": "威仪作锦"
+      },
+      {
+       "kind": "grantAction",
+       "key": "grant:majesty-command",
+       "from": "XPHB:spell:命令术#cast",
+       "cost": [],
+       "activation": "free",
+       "until": "turnEnd"
       }
      ]
     },
@@ -25373,41 +28360,26 @@
      "activation": "bonus",
      "requires": "self.hasEffect('威仪作锦') && turn.isMine",
      "targeting": {
-      "type": "creature",
-      "count": 1,
-      "range": 60,
-      "filter": "target.id != self.id"
+      "type": "self"
      },
      "root": [
       {
-       "kind": "if",
-       "when": "target.has('魅惑')",
-       "then": [
-        {
-         "kind": "note",
-         "text": "目标处于魅惑状态，自动豁免失败！在它的下个回合服从你的命令（命令术）"
-        }
-       ],
-       "else": [
-        {
-         "kind": "save",
-         "ability": "wis",
-         "dc": "self.spell.dc",
-         "onFail": [
-          {
-           "kind": "note",
-           "text": "目标豁免失败，在它的下个回合服从你的命令（命令术）"
-          }
-         ]
-        }
-       ]
+       "kind": "grantAction",
+       "key": "grant:majesty-command",
+       "from": "XPHB:spell:命令术#cast",
+       "cost": [],
+       "activation": "free",
+       "until": "turnEnd"
       }
      ]
     }
    ],
    "effects": {
     "威仪作锦": {
-     "text": "超凡美貌：持续至多 1 分钟（专注）。持续时间内每个你的回合都可以附赠动作施展命令术，且无需法术位。"
+     "tags": [
+      "magical"
+     ],
+     "text": "无上的美貌：持续至多 1 分钟（专注）。持续时间内每个你的回合都可以用附赠动作无需法术位施展命令术。"
     }
    },
    "tags": [
@@ -25838,8 +28810,8 @@
   },
   "XGE:游荡者:散兵战术:3": {
    "name": "散兵战术",
-   "automation": "partial",
-   "text": "当一个敌人在你 5 尺内结束其回合时，你可以用一个反应移动至多你速度一半的距离，这段移动不引发借机攻击。触发时机与反应代价引擎自动处理（它会问你要不要用，用了自动扣反应）；移动本身要人手动——引擎的移动流程只跑当前回合那个棋子，别人回合里的移动是把棋子拖过去，引擎看不到借机攻击。这里给你挂上「散兵战术移动」效应当提醒：它到你的下一回合开始、或你走完一次引擎的移动后消失。",
+   "automation": "full",
+   "text": "一个敌人在你 5 尺内结束回合时，可以用反应移动至多你速度的一半，不引发借机攻击（用后给你一笔免费移动，在地图上拖棋子）。",
    "actions": [
     {
      "id": "use",
@@ -25852,40 +28824,15 @@
      },
      "root": [
       {
-       "kind": "applyEffect",
+       "kind": "move",
+       "mode": "walk",
+       "ft": "floor(self.speed / 2)",
        "to": "self",
-       "template": "散兵战术移动"
-      },
-      {
-       "kind": "note",
-       "text": "散兵战术：以反应移动至多你速度一半的距离（这段移动不引发借机攻击）——请手动在战图上移动。"
+       "provoke": false
       }
      ]
     }
    ],
-   "effects": {
-    "散兵战术移动": {
-     "text": "这次由散兵战术带来的移动不引发借机攻击；移动结束（moved）或你的下一回合开始时消失。",
-     "flags": {
-      "cannot": [
-       "provoke"
-      ]
-     },
-     "duration": {
-      "until": {
-       "at": "turnStart",
-       "of": "bearer",
-       "nth": 1
-      },
-      "endsOn": [
-       {
-        "event": "moved",
-        "when": "event.id == self.id"
-       }
-      ]
-     }
-    }
-   },
    "tags": [
     "ai",
     "未审"
@@ -25894,20 +28841,35 @@
   "XGE:游荡者:瞬息打击:17": {
    "name": "瞬息打击",
    "automation": "partial",
-   "text": "若你在自己回合中执行了攻击动作，可以用附赠动作发起一次额外的攻击。即使本回合已使用过偷袭，这次攻击同样可以受益于偷袭，但无法在同一回合对同一目标偷袭两次。额外的武器攻击与偷袭由人手动发起与判定。",
+   "text": "若你在自己回合中执行了攻击动作，可以用附赠动作发起一次额外攻击（选一把武器，自动结算）。即使本回合已用过偷袭，这次攻击同样可以受益于偷袭，但不能在同一回合对同一目标偷袭两次——偷袭的次数限制引擎不会放行第二次，请自己手动补上偷袭伤害（classTable('偷袭')）并注意不是同一目标。",
    "actions": [
     {
      "id": "use",
      "name": "瞬息打击",
      "activation": "bonus",
-     "requires": "turn.isMine",
+     "requires": "turn.isMine && self.usedThisTurn('攻击')",
+     "targeting": {
+      "type": "creature",
+      "count": 1
+     },
      "tags": [
       "weapon"
      ],
      "root": [
       {
-       "kind": "note",
-       "text": "瞬息打击：以附赠动作发起一次额外武器攻击（在武器行手动发起）。若本回合已对其他生物使用过偷袭，对该不同目标命中的攻击仍可额外享受偷袭伤害（classTable('偷袭')），请手动添加偷袭伤害。"
+       "kind": "choose",
+       "prompt": "瞬息打击：用哪把武器攻击？",
+       "pool": {
+        "from": "attacks"
+       },
+       "var": "sw",
+       "options": []
+      },
+      {
+       "kind": "castFrom",
+       "fromVar": "sw",
+       "to": "target",
+       "cost": []
       }
      ]
     }
@@ -25951,7 +28913,7 @@
   "XGE:游荡者:潇洒气质:9": {
    "name": "潇洒气质",
    "automation": "partial",
-   "text": "以一个动作进行魅力（游说）对抗目标感知（洞悉）检定（目标须能听见你且共享语言）。检定对抗由人手动判定。检定成功时，若敌对则施加嘲讽效果（对其除你之外的目标攻击有劣势且不能对其借机攻击，持续1分钟，队友攻击/法术影响或距离超60尺提前结束）；若非敌对则魅惑1分钟（视为友好熟人，受到伤害或有害行为提前结束）。",
+   "text": "以一个动作，用魅力（游说）检定对抗目标的感知（洞悉）检定（目标须能听见你、与你有共同语言，由你自己确认）。你赢了（打平算没赢）：目标与你敌对 → 它「挑衅」1 分钟，对你以外的目标攻击具有劣势（受到伤害时提前结束）；目标不与你敌对 → 它被你魅惑 1 分钟（受到伤害时提前结束）。引擎还管不到的部分请自己留意：敌对时「不能对你以外的目标借机攻击」，以及「队友用法术影响它、你们相距超过 60 尺时提前结束」。",
    "actions": [
     {
      "id": "use",
@@ -25963,12 +28925,18 @@
      },
      "root": [
       {
-       "kind": "choose",
-       "prompt": "潇洒气质：游说对抗洞悉检定是否成功？",
-       "options": [
+       "kind": "contest",
+       "ability": "cha",
+       "skill": "游说",
+       "vs": {
+        "ability": "wis",
+        "skill": "洞悉"
+       },
+       "onWin": [
         {
-         "label": "成功：目标敌对（挑衅嘲讽）",
-         "do": [
+         "kind": "if",
+         "when": "target.isEnemyOf(self)",
+         "then": [
           {
            "kind": "applyEffect",
            "to": "target",
@@ -25982,11 +28950,8 @@
             ]
            }
           }
-         ]
-        },
-        {
-         "label": "成功：目标非敌对（魅惑）",
-         "do": [
+         ],
+         "else": [
           {
            "kind": "applyEffect",
            "to": "target",
@@ -26001,10 +28966,6 @@
            }
           }
          ]
-        },
-        {
-         "label": "失败：对抗未成功",
-         "do": []
         }
        ]
       }
@@ -26013,7 +28974,7 @@
    ],
    "effects": {
     "挑衅": {
-     "text": "对剑客以外的目标发动的攻击检定具有劣势，且不能对除剑客以外的目标进行借机攻击。受到伤害、队友施法影响或离开60尺提前结束。",
+     "text": "对剑客以外的目标发动的攻击检定具有劣势。不能对剑客以外的目标借机攻击、队友法术影响它或相距超过 60 尺时提前结束，请自己留意。受到伤害时提前结束。",
      "rollMods": [
       {
        "on": {
@@ -26180,7 +29141,7 @@
   "XGE:游荡者:战术洞悉:3": {
    "name": "战术洞悉",
    "automation": "partial",
-   "text": "以附赠动作与周围一个可见且未失能的生物进行对抗（你的洞悉对抗目标的欺瞒）。若对抗成功，持续 1 分钟内，即使你对其攻击没有优势也能造成偷袭伤害（但攻击有劣势时依旧无法偷袭）。若对另一目标成功使用此特性，前一次增益提前结束。17级时（伺隙锐瞳），偷袭伤害额外增加 3d6。对抗检定由人手动判定。",
+   "text": "以附赠动作，用感知（洞悉）检定对抗周围一个你能看见、未失能的生物的魅力（欺瞒）检定（打平算没赢）。你赢了：持续 1 分钟内，你对该生物的攻击即使没有优势也能造成偷袭伤害（攻击有劣势时依旧不行）；对另一个目标成功再用一次时，前一次的增益提前结束。这个增益只补「没有优势、也没有盟友在它 5 尺内」的那种情况，别的情况还是用游荡者原本的偷袭；同一回合只能偷袭一次，请自己留意别叠加。",
    "actions": [
     {
      "id": "use",
@@ -26188,32 +29149,29 @@
      "activation": "bonus",
      "targeting": {
       "type": "creature",
-      "count": 1
+      "count": 1,
+      "filter": "!target.has('失能')"
      },
      "root": [
       {
-       "kind": "choose",
-       "prompt": "战术洞悉：感知（洞悉）对抗目标魅力（欺瞒）是否成功？",
-       "options": [
+       "kind": "contest",
+       "ability": "wis",
+       "skill": "洞悉",
+       "vs": {
+        "ability": "cha",
+        "skill": "欺瞒"
+       },
+       "onWin": [
         {
-         "label": "对抗成功：施加战术洞悉",
-         "do": [
-          {
-           "kind": "applyEffect",
-           "to": "self",
-           "template": "战术洞悉",
-           "duration": {
-            "minutes": 1
-           },
-           "state": {
-            "mark": "target"
-           }
-          }
-         ]
-        },
-        {
-         "label": "对抗失败：未能洞悉目标",
-         "do": []
+         "kind": "applyEffect",
+         "to": "self",
+         "template": "战术洞悉",
+         "duration": {
+          "minutes": 1
+         },
+         "state": {
+          "mark": "target"
+         }
         }
        ]
       }
@@ -26222,7 +29180,7 @@
    ],
    "effects": {
     "战术洞悉": {
-     "text": "对洞悉目标发动攻击时，若没有劣势，无需优势亦可造成偷袭伤害。17级起额外造成 3d6 偷袭伤害。",
+     "text": "对洞悉目标发动攻击时，若没有优势、也没有劣势，也能造成偷袭伤害。",
      "triggers": [
       {
        "id": "insightful-sneak",
@@ -26232,16 +29190,18 @@
        "window": "before",
        "optional": true,
        "limit": "oncePerTurn",
-       "when": "(attack.finesse || attack.ranged) && target.id == effect.state.mark && !roll.disadv",
+       "when": "(attack.finesse || attack.ranged) && target.id == effect.state.mark && !roll.adv && !roll.disadv && !allyWithin(target, 5, { exclude: [self], notCond: '失能' })",
        "do": [
         {
          "kind": "addDamage",
-         "dice": "classTable('偷袭') + cond(self.levelOf('游荡者') >= 17, 3d6, 0d6)",
+         "dice": "classTable('偷袭')",
          "type": "attack.damageType"
         }
        ]
       }
-     ]
+     ],
+     "stackKey": "战术洞悉",
+     "stack": "replace"
     }
    },
    "tags": [
@@ -26324,8 +29284,8 @@
   },
   "XGE:游侠:猎手感知:3": {
    "name": "猎手感知",
-   "automation": "partial",
-   "text": "以一个动作选择 60 尺内可见的一名生物，获知其伤害免疫、抗性与易伤信息（若被预言系魔法隐瞒则视为无），由 DM 手动告知。长休恢复（次数等于感知调整值，至少 1 次）。",
+   "automation": "full",
+   "text": "以一个动作，选择 60 尺内你能看见的一个生物，立刻知晓它的伤害抗性、伤害免疫和易伤（被预言系魔法隐瞒的，只会得知它什么都没有，这一条由 DM 把握）。次数等于感知调整值（至少 1 次），长休恢复。",
    "actions": [
     {
      "id": "use",
@@ -26343,8 +29303,12 @@
      },
      "root": [
       {
-       "kind": "note",
-       "text": "猎手感知：立刻知晓目标生物拥有的伤害免疫、抗性与易伤（若被预言系魔法隐瞒则感知为无），由 DM 告知玩家"
+       "kind": "reveal",
+       "what": [
+        "resist",
+        "immune",
+        "vuln"
+       ]
       }
      ]
     }
@@ -26357,45 +29321,51 @@
   "XGE:游侠:灵体防御:15": {
    "name": "灵体防御",
    "automation": "partial",
-   "text": "当你因一次攻击受到伤害时，可用反应使本次伤害减半（模拟获得该攻击所有伤害类型的抗性）。持续至当前回合结束，期间该攻击包含的伤害类型的抗性需人工确认处理。",
+   "text": "因一次攻击受到伤害时，可以用反应获得这次攻击伤害里所含伤害类型的抗性，直到当前回合结束：先给自己挂上按这次攻击伤害类型算的抗性，这一次伤害随即按抗性结算（只算第一种伤害类型），之后本回合内同类型的伤害也有抗性。攻击带有多种伤害类型时，引擎只给第一种类型挂抗性，其余类型的抗性请手动处理。",
    "triggers": [
     {
      "id": "spectral-defense",
-     "label": "灵体防御：伤害减半",
-     "on": "attackHit",
+     "label": "灵体防御：获得抗性",
+     "on": "damageIncoming",
      "role": "target",
      "window": "before",
-     "deferTo": "damageIncoming",
      "optional": true,
+     "when": "damage.isAttack",
      "cost": [
       {
        "economy": "reaction"
-      }
-     ],
-     "modify": [
-      {
-       "op": "halveDamage"
       }
      ],
      "do": [
       {
        "kind": "applyEffect",
        "to": "self",
-       "template": "灵体防御"
+       "template": "灵体防御",
+       "state": {
+        "type": "damage.type"
+       }
       }
      ]
     }
    ],
    "effects": {
     "灵体防御": {
-     "text": "获得触发攻击所含所有伤害类型的抗性，持续至当前回合结束。",
+     "text": "获得触发攻击所含伤害类型的抗性，持续至当前回合结束。",
      "duration": {
       "endsOn": [
        {
         "event": "turnEnded"
        }
       ]
-     }
+     },
+     "statics": [
+      {
+       "kind": "resist",
+       "values": [
+        "effect.state.type"
+       ]
+      }
+     ]
     }
    },
    "tags": [
@@ -27937,7 +30907,7 @@
   "XGE:spell:虫群孳生": {
    "name": "虫群孳生",
    "automation": "partial",
-   "text": "迫使 30 尺内你能看见的一名生物进行体质豁免，失败受到 1d6 毒素伤害（5 级 2d6、11 级 3d6、17 级 4d6）。原文还要求目标「可以移动并且有至少 5 尺的速度」才会朝随机方向移动 5 尺：引擎按目标的当前速度判断、并问一句它能不能移动；真的移动时它会得到「免借机」标记，请你掷 1d4 定方向（1 北 2 南 3 东 4 西）手动把棋子移动 5 尺，若该方向被阻挡则不移动（引擎不做随机方向的移动）。这次移动不引发借机攻击——标记在目标移动一次后消失，以防手动拖棋子时误触发借机攻击。",
+   "text": "迫使 30 尺内你能看见的一名生物体质豁免，失败受 1d6 毒素伤害（5 级 2d6、11 级 3d6、17 级 4d6），并且如果它能移动、速度至少 5 尺，就向随机方向移动 5 尺（自动掷 1d4：1 北 2 南 3 东 4 西，不引发借机攻击）。引擎只给目标一笔 5 尺的免费移动，请按日志里的方向自己拖棋子；那个方向被挡住就不动。",
    "actions": [
     {
      "id": "use",
@@ -27968,13 +30938,63 @@
          "when": "target.speed >= 5 && ask('这个目标现在能移动吗？（被擒抱、失能、速度被降为 0 等都不能移动）')",
          "then": [
           {
-           "kind": "applyEffect",
-           "to": "target",
-           "template": "虫群孳生：乱窜"
-          },
-          {
-           "kind": "note",
-           "text": "掷 1d4 决定随机方向（1 北 2 南 3 东 4 西），把目标棋子移动 5 尺；若该方向被阻挡则不移动（请手动移动）。"
+           "kind": "table",
+           "dice": "1d4",
+           "label": "虫群孳生：乱窜方向",
+           "rows": [
+            {
+             "min": 1,
+             "text": "向北移动 5 尺（被挡住就不动）",
+             "do": [
+              {
+               "kind": "move",
+               "mode": "walk",
+               "ft": "5",
+               "to": "target",
+               "provoke": false
+              }
+             ]
+            },
+            {
+             "min": 2,
+             "text": "向南移动 5 尺（被挡住就不动）",
+             "do": [
+              {
+               "kind": "move",
+               "mode": "walk",
+               "ft": "5",
+               "to": "target",
+               "provoke": false
+              }
+             ]
+            },
+            {
+             "min": 3,
+             "text": "向东移动 5 尺（被挡住就不动）",
+             "do": [
+              {
+               "kind": "move",
+               "mode": "walk",
+               "ft": "5",
+               "to": "target",
+               "provoke": false
+              }
+             ]
+            },
+            {
+             "min": 4,
+             "text": "向西移动 5 尺（被挡住就不动）",
+             "do": [
+              {
+               "kind": "move",
+               "mode": "walk",
+               "ft": "5",
+               "to": "target",
+               "provoke": false
+              }
+             ]
+            }
+           ]
           }
          ]
         }
@@ -27983,29 +31003,6 @@
      ]
     }
    ],
-   "effects": {
-    "虫群孳生：乱窜": {
-     "text": "虫群孳生：这次被寄生虫推着走的移动不会引发借机攻击（移动一次后消失，或到其本回合结束）。",
-     "flags": {
-      "cannot": [
-       "provoke"
-      ]
-     },
-     "duration": {
-      "until": {
-       "at": "turnEnd",
-       "of": "bearer",
-       "nth": 0
-      },
-      "endsOn": [
-       {
-        "event": "moved",
-        "when": "event.id == self.id"
-       }
-      ]
-     }
-    }
-   },
    "tags": [
     "ai",
     "未审"
@@ -28474,7 +31471,7 @@
   "XGE:spell:敌群环绕": {
    "name": "敌群环绕",
    "automation": "partial",
-   "text": "迫使 120 尺内一名可见生物进行智力豁免（免疫恐慌者自动通过）。豁免失败则在持续时间内（专注至多 1 分钟）将所有可见生物视作敌人，攻击或施法目标必须从有效范围内可见生物中随机选择，且必须进行可用的借机攻击。每次受伤害时目标可重复智力豁免以结束效应（恐慌免疫检测、随机选敌与受伤害重复豁免需手动处理）。",
+   "text": "迫使 120 尺内一名可见生物智力豁免（免疫恐慌者自动通过：请自己判断）。失败则在持续时间内把所有可见生物视作敌人；每次受到伤害时可以重复豁免，成功则结束效应（自动）。选目标时随机选择、必须进行借机攻击，引擎不管，请自己处理。",
    "actions": [
     {
      "id": "use",
@@ -28521,7 +31518,33 @@
       "magical",
       "spell"
      ],
-     "text": "将所有可见生物视作敌人。选择目标时必须从射程内的可见目标中随机选择；若有生物引发借机攻击必须发动攻击；每次受到伤害时可重复智力豁免以结束此效应。"
+     "text": "将所有可见生物视作敌人。选择目标时必须从射程内的可见目标中随机选择；若有生物引发借机攻击必须发动攻击；每次受到伤害时可重复智力豁免以结束此效应。",
+     "triggers": [
+      {
+       "id": "bewilder-resave",
+       "label": "敌群环绕：受伤重复豁免",
+       "on": "damageTaken",
+       "role": "target",
+       "window": "after",
+       "when": "damage.amount > 0",
+       "do": [
+        {
+         "kind": "save",
+         "ability": "int",
+         "dc": "source.spell.dc",
+         "onSuccess": [
+          {
+           "kind": "removeEffect",
+           "match": {
+            "name": "敌群环绕"
+           },
+           "from": "target"
+          }
+         ]
+        }
+       ]
+      }
+     ]
     }
    },
    "tags": [
@@ -28649,7 +31672,7 @@
   "XGE:spell:风暴法球": {
    "name": "风暴法球",
    "automation": "partial",
-   "text": "专注至多 1 分钟。150 尺内一点为中心出现半径 20 尺的强风球体：出现时位于其中的生物做力量豁免，失败受 (slot.level - 2)d6 钝击伤害；在球体内结束回合的生物也要做这次力量豁免（区域留在地图上、随专注消失，同一生物每回合最多结算一次）。升环时所有伤害各 +1d6。球体内部的空间是困难地形（引擎自动多扣移动力）。球体周围 30 尺内的生物为聆听所做的感知（察觉）检定具有劣势 —— 引擎不处理，请人工判定。持续期间你可以在每个你的回合中用附赠动作令球心射出闪电：60 尺内远程法术攻击（若攻击目标在球体内，这次攻击检定具有优势，引擎会问你），命中受 4d6（升环每环 +1d6）闪电伤害。",
+   "text": "专注至多 1 分钟。150 尺内一点为中心出现半径 20 尺的强风球体：出现时身处其中的生物做力量豁免，失败受 (环阶 - 2)d6 钝击伤害（4 环 2d6，每高一环 +1d6）；在球体内结束回合的生物也要做这次豁免（每个生物每回合限一次）；球体内是困难地形。持续期间每个你的回合可用附赠动作令球心射出闪电：对距球心 60 尺内的生物进行远程法术攻击（目标在球体内时具有优势，引擎自动判断），命中受 (环阶)d6 闪电伤害。引擎不管：「距球心 60 尺」（动作栏不限距离，请自己把握）、球体周围 30 尺内为聆听所做察觉检定的劣势。",
    "actions": [
     {
      "id": "use",
@@ -28683,12 +31706,20 @@
        "to": "self",
        "template": "风暴法球",
        "state": {
-        "lightning": "(slot.level)d6"
+        "lv": "slot.level"
        }
       },
       {
-       "kind": "forEach",
-       "in": "area",
+       "kind": "zone",
+       "name": "风暴法球",
+       "on": [
+        "create",
+        "enter",
+        "turnEnd"
+       ],
+       "affects": "all",
+       "oncePerTurn": true,
+       "difficult": true,
        "do": [
         {
          "kind": "save",
@@ -28703,74 +31734,42 @@
          ]
         }
        ]
-      },
-      {
-       "kind": "zone",
-       "on": [
-        "turnEnd"
-       ],
-       "affects": "all",
-       "oncePerTurn": true,
-       "do": [
-        {
-         "kind": "save",
-         "ability": "str",
-         "dc": "self.spell.dc",
-         "onFail": [
-          {
-           "kind": "damage",
-           "dice": "(slot.level - 2)d6",
-           "type": "钝击"
-          }
-         ]
-        }
-       ],
-       "name": "风暴法球",
-       "difficult": true
-      },
-      {
-       "kind": "note",
-       "text": "球体周围 30 尺内的生物为聆听所做的感知（察觉）检定具有劣势 —— 引擎不处理范围外的感知检定，请人工判定。"
       }
      ]
     },
     {
-     "id": "lightning",
-     "name": "风暴法球：闪电射击",
+     "id": "bolt",
+     "name": "风暴法球：闪电",
      "activation": "bonus",
-     "requires": "self.hasEffect('风暴法球（激活）')",
      "tags": [
       "spell",
       "magical"
      ],
+     "requires": "self.hasEffect('风暴法球') && turn.isMine",
      "targeting": {
       "type": "creature",
-      "count": 1,
-      "range": 60
+      "count": 1
      },
      "root": [
       {
        "kind": "attack",
        "attack": {
         "ranged": true,
-        "spell": true,
-        "damageType": "闪电"
+        "spell": true
        },
        "onHit": [
         {
          "kind": "damage",
-         "dice": "self.effect('风暴法球（激活）').state.lightning",
+         "dice": "(self.effect('风暴法球').state.lv)d6",
          "type": "闪电"
         }
        ]
       }
-     ],
-     "text": "直到法术结束前，每个你的回合中可以用一个附赠动作令球心射出一发闪电，攻击距球心不超过 60 尺的一个生物：远程法术攻击，命中造成闪电伤害（升环每环 +1d6）。目标在球体内时这次攻击检定具有优势。"
+     ]
     }
    ],
    "effects": {
     "风暴法球": {
-     "name": "风暴法球（激活）",
      "tags": [
       "magical",
       "spell"
@@ -28785,12 +31784,12 @@
         }
        },
        "who": "bearer",
-       "when": "ask('风暴法球：这次攻击的目标在球体内吗？（在球体内则攻击检定具有优势）')",
+       "when": "includes(action.name, '闪电') && inZone(target, self, '风暴法球')",
        "op": "adv",
        "label": "风暴法球：目标在球体内，攻击检定具有优势"
       }
      ],
-     "text": "维持半径 20 尺的强风球体。每个你的回合可以用附赠动作从球心射出闪电（60 尺内远程法术攻击），目标在球体内时攻击检定具有优势。"
+     "text": "维持半径 20 尺的强风球体。每个你的回合可以用附赠动作从球心射出闪电，目标在球体内时攻击检定具有优势。"
     }
    },
    "tags": [
@@ -29653,7 +32652,7 @@
   "XGE:spell:烈焰箭矢": {
    "name": "烈焰箭矢",
    "automation": "partial",
-   "text": "接触一个装有箭矢或弹丸的箭袋，持续至多 1 小时（专注）。此后你自己用从箭袋取出的弹药进行远程武器攻击命中时，额外造成 1d6 点火焰伤害（这一条自动加）。要人处理的：①弹药计数（12 发，每高一环 +2 发）引擎不记，取完 12 发后请手动结束专注；②别人用这个箭袋的弹药攻击时不会自动加伤害，请手动补；③引擎分不清弹药和投掷类武器 —— 你用飞刀之类投掷武器打远程武器攻击时也会被加上这 1d6，遇到请手动扣掉；④每次攻击算用掉一发（命中与否都一样）。",
+   "text": "接触一个装有箭矢或弹丸的箭袋，持续至多 1 小时（专注）。此后你自己用带「弹药」词条的武器进行远程攻击命中时，额外造成 1d6 点火焰伤害（自动加，已不会误加给投掷武器）。要人处理的：①弹药计数（12 发，每高一环 +2 发，命中与否都算一发）引擎不记，取完后请手动结束专注；②别人用这个箭袋的弹药攻击时不会自动加伤害，请手动补；③不是从这个箭袋取出的弹药也会被加上，请手动扣掉。",
    "actions": [
     {
      "id": "use",
@@ -29698,7 +32697,7 @@
        "on": "attackHit",
        "role": "actor",
        "window": "before",
-       "when": "attack.weapon && attack.ranged",
+       "when": "attack.weapon && attack.ranged && includes(attack.props, '弹药')",
        "do": [
         {
          "kind": "addDamage",
@@ -30115,7 +33114,7 @@
   "XGE:spell:麦克斯米利安的地之攫": {
    "name": "麦克斯米利安的地之攫",
    "automation": "partial",
-   "text": "召唤土壤大手抓取 30 尺内目标。目标须进行力量豁免，失败受到 2d6 钝击伤害并陷入束缚（专注至多 1 分钟）。施法者可以动作挤压被束缚生物（力量豁免，失败 2d6 钝击伤害，成功半伤），或动作移动大手抓取新目标；被束缚生物可用动作进行力量检定对抗施法 DC 逃脱（逃脱检定与手掌移动需手动处理）。",
+   "text": "专注至多 1 分钟。召唤土壤大手抓取 30 尺内目标：力量豁免失败受 2d6 钝击伤害并陷入束缚。你可以用动作挤压被束缚的生物（力量豁免，失败再受 2d6 钝击，成功半伤）；被束缚的生物可以用动作做力量检定对抗你的法术豁免 DC 来挣脱（自动）。大手的位置、指挥它伸向另一个生物或移到别处（放开当前的生物）：引擎不管，请自己处理。",
    "actions": [
     {
      "id": "use",
@@ -30154,7 +33153,10 @@
         {
          "kind": "applyEffect",
          "to": "target",
-         "template": "地之攫束缚"
+         "template": "地之攫束缚",
+         "state": {
+          "dc": "self.spell.dc"
+         }
         }
        ]
       }
@@ -30171,7 +33173,8 @@
      "targeting": {
       "type": "creature",
       "count": 1,
-      "range": 30
+      "range": 30,
+      "filter": "target.hasEffect('地之攫束缚')"
      },
      "root": [
       {
@@ -30195,6 +33198,31 @@
        ]
       }
      ]
+    },
+    {
+     "id": "escape",
+     "name": "地之攫：挣脱",
+     "activation": "action",
+     "requires": "self.hasEffect('地之攫束缚')",
+     "targeting": {
+      "type": "self"
+     },
+     "root": [
+      {
+       "kind": "check",
+       "ability": "str",
+       "dc": "self.effect('地之攫束缚').state.dc",
+       "onSuccess": [
+        {
+         "kind": "removeEffect",
+         "from": "self",
+         "match": {
+          "name": "地之攫束缚"
+         }
+        }
+       ]
+      }
+     ]
     }
    ],
    "effects": {
@@ -30205,6 +33233,9 @@
      ],
      "implies": [
       "XPHB:condition:束缚"
+     ],
+     "grants": [
+      "escape"
      ],
      "text": "陷入束缚状态。可用动作进行力量检定对抗施法 DC，成功则逃脱束缚。"
     }
@@ -31106,8 +34137,8 @@
   },
   "XGE:spell:生命转换": {
    "name": "生命转换",
-   "automation": "partial",
-   "text": "自身受到 (1 + slot.level)d8 黯蚀伤害（升环每高一环 +1d8，此伤害无法被以任何方式减少），同时 30 尺内一名由你选择的可见生物恢复等同于你承受暗蚀伤害数值两倍的生命值（无法减少伤害需手动判定）。",
+   "automation": "full",
+   "text": "你受到 (1 + slot.level)d8 黯蚀伤害（无视抗性与免疫，无法以任何方式减少），30 尺内一个你选择的可见生物恢复你所受伤害两倍的生命值。升环：每比 3 环高一环伤害多 1d8。",
    "actions": [
     {
      "id": "use",
@@ -31134,7 +34165,9 @@
        "kind": "damage",
        "dice": "(1 + slot.level)d8",
        "type": "黯蚀",
-       "to": "self"
+       "to": "self",
+       "ignoreResist": true,
+       "ignoreImmunity": true
       },
       {
        "kind": "heal",
@@ -32495,7 +35528,7 @@
   "XGE:spell:元素灾厄": {
    "name": "元素灾厄",
    "automation": "partial",
-   "text": "选择90尺内一个可见生物并指定一种伤害类型（强酸、寒冷、火焰、闪电或雷鸣）。目标必须通过体质豁免，否则在持续时间内受其影响：失去对该伤害类型的抗性，且每回合首次受到该类型伤害时额外受2d6点伤害（升环：每高一环可多选一个30尺内的目标）。抗性剥夺与每回合首次额外伤害需手动处理。",
+   "text": "选择 90 尺内你能看见的一个生物，再选一种伤害类型（强酸、寒冷、火焰、闪电、雷鸣）。目标做体质豁免，失败则在持续时间内受影响：它失去对该类型伤害的抗性，且每回合它第一次受到该类型伤害时额外受 2d6 点该类型伤害。升环：用五环或更高法术位时，每高一环多指定一个目标（彼此相距须在 30 尺内，请自己把握）。专注，至多 1 分钟。",
    "actions": [
     {
      "id": "use",
@@ -32517,9 +35550,37 @@
      },
      "targeting": {
       "type": "creature",
+      "count": "max(1, slot.level - 3)",
       "range": 90
      },
      "root": [
+      {
+       "kind": "choose",
+       "prompt": "选择伤害类型",
+       "var": "elem",
+       "options": [
+        {
+         "label": "强酸",
+         "value": "强酸"
+        },
+        {
+         "label": "寒冷",
+         "value": "寒冷"
+        },
+        {
+         "label": "火焰",
+         "value": "火焰"
+        },
+        {
+         "label": "闪电",
+         "value": "闪电"
+        },
+        {
+         "label": "雷鸣",
+         "value": "雷鸣"
+        }
+       ]
+      },
       {
        "kind": "save",
        "ability": "con",
@@ -32528,7 +35589,10 @@
         {
          "kind": "applyEffect",
          "template": "元素灾厄",
-         "to": "target"
+         "to": "target",
+         "state": {
+          "type": "vars.elem"
+         }
         }
        ]
       }
@@ -32542,7 +35606,34 @@
       "spell",
       "debuff"
      ],
-     "text": "失去选定类型（强酸/寒冷/火焰/闪电/雷鸣）的抗性，且每回合首次受到该类型伤害时额外受2d6伤害。"
+     "text": "失去选定类型的抗性，且每回合第一次受到该类型伤害时额外受 2d6 伤害。",
+     "statics": [
+      {
+       "kind": "loseResist",
+       "values": [
+        "effect.state.type"
+       ]
+      }
+     ],
+     "triggers": [
+      {
+       "id": "extra",
+       "label": "元素灾厄：额外 2d6",
+       "on": "damageTaken",
+       "role": "target",
+       "window": "after",
+       "limit": "oncePerRound",
+       "when": "damage.type == effect.state.type",
+       "do": [
+        {
+         "kind": "damage",
+         "to": "self",
+         "dice": "2d6",
+         "type": "effect.state.type"
+        }
+       ]
+      }
+     ]
     }
    },
    "tags": [
@@ -32918,7 +36009,7 @@
   "XGE:spell:召唤次级恶魔": {
    "name": "召唤次级恶魔",
    "automation": "partial",
-   "text": "在 60 尺内召唤一群恶魔，专注至多 1 小时。掷 d6 决定出现哪一种：1-2 为 2 只挑战等级 1 或更低的恶魔，3-4 为 4 只挑战等级 1/2 或更低的恶魔，5-6 为 8 只挑战等级 1/4 或更低的恶魔；用六环或七环法术位施展时数量变为两倍，用八环或九环时变为三倍。恶魔的种类由 DM 决定（例如原魔或怯魔），由你选择施法距离内可见的未占据空间让它们出现。引擎做不了的部分：数量与挑战等级由掷骰决定（界面里先掷 d6 再选对应的一项）、恶魔的数据块要 DM 从图鉴取、恶魔对包括你在内的所有生物抱有敌意、它们整体掷一次先攻并自主追逐攻击最近的非恶魔生物 —— 这些都要人工处理，请把恶魔当作 DM 操控的敌对生物加进遭遇。作为施法的一部分，你可以用施法材料的血液在地上画一个法阵（大到能容纳你），法术持续期间被召唤的恶魔不能穿过或伤害法阵、也不能以法阵中的人为目标：法阵需人工在地图上画出并遵守。",
+   "text": "在 60 尺内召唤一群恶魔，专注至多 1 小时。掷 d6 决定出现哪一种：1-2 为 2 只挑战等级 1 或更低的恶魔，3-4 为 4 只挑战等级 1/2 或更低的恶魔，5-6 为 8 只挑战等级 1/4 或更低的恶魔；用六环或七环法术位施展时数量变为两倍，用八环或九环时变为三倍。恶魔的种类由 DM 决定（例如原魔或怯魔），由你选择施法距离内可见的未占据空间让它们出现。引擎做不了的部分：数量与挑战等级由掷骰决定（d6 由引擎自动掷）、恶魔的数据块要 DM 从图鉴取、恶魔对包括你在内的所有生物抱有敌意、它们整体掷一次先攻并自主追逐攻击最近的非恶魔生物 —— 这些都要人工处理，请把恶魔当作 DM 操控的敌对生物加进遭遇。作为施法的一部分，你可以用施法材料的血液在地上画一个法阵（大到能容纳你），法术持续期间被召唤的恶魔不能穿过或伤害法阵、也不能以法阵中的人为目标：法阵需人工在地图上画出并遵守。",
    "actions": [
     {
      "id": "use",
@@ -32944,33 +36035,40 @@
      },
      "root": [
       {
-       "kind": "choose",
-       "prompt": "召唤次级恶魔：掷 d6 决定出现的恶魔（1-2 / 3-4 / 5-6）",
-       "options": [
+       "kind": "table",
+       "dice": "1d6",
+       "label": "召唤次级恶魔",
+       "rows": [
         {
-         "label": "1-2：2 只挑战等级 1 或更低的恶魔（六~七环 4 只，八~九环 6 只）",
+         "min": 1,
+         "max": 2,
+         "text": "2 只挑战等级 1 或更低的恶魔（六~七环 4 只，八~九环 6 只）",
          "do": [
           {
            "kind": "note",
-           "text": "2 只挑战等级 1 或更低的恶魔出现在 60 尺内你可见的未占据空间；用六环或七环法术位时为 4 只，用八环或九环时为 6 只。种类由 DM 决定，恶魔数据块与它们整体掷一次的先攻请人工在遭遇里添加。"
+           "text": "2 只挑战等级 1 或更低的恶魔出现在 60 尺内你可见的未占据空间；用六环或七环法术位为 4 只，八环或九环为 6 只。种类由 DM 决定，数据块与它们整体掷一次的先攻请在遭遇里添加（它们对所有生物敌对）。"
           }
          ]
         },
         {
-         "label": "3-4：4 只挑战等级 1/2 或更低的恶魔（六~七环 8 只，八~九环 12 只）",
+         "min": 3,
+         "max": 4,
+         "text": "4 只挑战等级 1/2 或更低的恶魔（六~七环 8 只，八~九环 12 只）",
          "do": [
           {
            "kind": "note",
-           "text": "4 只挑战等级 1/2 或更低的恶魔出现；用六环或七环法术位时为 8 只，用八环或九环时为 12 只。种类由 DM 决定，恶魔数据块与先攻请人工添加。"
+           "text": "4 只挑战等级 1/2 或更低的恶魔出现在 60 尺内你可见的未占据空间；用六环或七环法术位为 8 只，八环或九环为 12 只。种类由 DM 决定，数据块与它们整体掷一次的先攻请在遭遇里添加（它们对所有生物敌对）。"
           }
          ]
         },
         {
-         "label": "5-6：8 只挑战等级 1/4 或更低的恶魔（六~七环 16 只，八~九环 24 只）",
+         "min": 5,
+         "max": 6,
+         "text": "8 只挑战等级 1/4 或更低的恶魔（六~七环 16 只，八~九环 24 只）",
          "do": [
           {
            "kind": "note",
-           "text": "8 只挑战等级 1/4 或更低的恶魔出现；用六环或七环法术位时为 16 只，用八环或九环时为 24 只。种类由 DM 决定，恶魔数据块与先攻请人工添加。"
+           "text": "8 只挑战等级 1/4 或更低的恶魔出现在 60 尺内你可见的未占据空间；用六环或七环法术位为 16 只，八环或九环为 24 只。种类由 DM 决定，数据块与它们整体掷一次的先攻请在遭遇里添加（它们对所有生物敌对）。"
           }
          ]
         }
@@ -33099,7 +36197,7 @@
   "XGE:spell:致病辐射": {
    "name": "致病辐射",
    "automation": "partial",
-   "text": "专注至多 10 分钟。120 尺内一点为中心扩散 30 尺半径的绿色微光，光芒绕过拐角，区域留在地图上、随专注消失。一个生物在某一回合内第一次进入区域、或在其中开始回合时，必须做体质豁免，失败受 4d10 光耀伤害、承受 1 级力竭，并散发 5 尺半径的绿光（同一生物每回合只结算一次；按原文，法术出现时已经在里面的生物不立刻豁免，等它进入或开始回合）。绿光让生物无法从隐形中获益、以及光芒绕过拐角的判定，引擎不处理，请人工判定；力竭与绿光按 10 分钟到期，法术提前结束时请手动移除残留的力竭。",
+   "text": "专注至多 10 分钟。120 尺内一点为中心的 30 尺半径绿色微光，留在地图上、随专注消失。生物在某一回合内第一次进入区域、或在其中开始回合时做体质豁免，失败受 4d10 光耀伤害、承受 1 级力竭（自动挂在这道法术的专注上，法术结束时随之移除），并散发 5 尺半径绿光（同一生物每回合只结算一次；法术出现时已在里面的生物要等进入或开始回合才豁免）。绿光让生物无法从隐形中获益、光芒绕过拐角，引擎不处理，请人工判定。",
    "actions": [
     {
      "id": "use",
@@ -33151,14 +36249,13 @@
            "kind": "applyEffect",
            "to": "target",
            "template": "XPHB:condition:力竭",
-           "duration": {
-            "minutes": 10
-           }
+           "link": true
           },
           {
            "kind": "applyEffect",
            "to": "target",
-           "template": "致病辐射：绿光"
+           "template": "致病辐射：绿光",
+           "link": true
           }
          ]
         }
@@ -33167,7 +36264,7 @@
       },
       {
        "kind": "note",
-       "text": "光芒绕过拐角；散发绿光的生物无法从隐形中获益（视线与隐形引擎不处理，请人工判定）。力竭与绿光会在 10 分钟后自动到期 —— 如果法术提前结束，请手动移除残存的力竭。"
+       "text": "光芒绕过拐角；散发绿光的生物无法从隐形中获益（视线与隐形引擎不处理，请人工判定）。"
       }
      ]
     }

@@ -1,0 +1,62 @@
+{
+ "name": "推击剑舞",
+ "automation": "partial",
+ "text": "在你的回合内用武器攻击命中时，可以消耗一次诗人激励（每回合限一次）：造成等同于激励骰结果的额外同类型伤害，并把目标推离你至多 5 + 激励骰结果尺（激励骰请自己掷好填入）。推完后可以用反应移动至多步行速度到目标 5 尺内的空位：会问你追不追并给一笔免费移动，反应请自己扣。",
+ "triggers": [
+  {
+   "id": "mobile-flourish",
+   "label": "推击剑舞：消耗激励加伤并击退",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "limit": "oncePerTurn",
+   "optional": true,
+   "cost": [
+    {
+     "resource": "诗人激励"
+    }
+   ],
+   "when": "turn.isMine && attack.weapon",
+   "do": [
+    {
+     "kind": "number",
+     "prompt": "推击剑舞：请掷诗人激励骰（classTable('诗人骰')），输入掷出的点数作为额外伤害与击退距离计算",
+     "var": "flourishRoll",
+     "min": 1,
+     "max": 12,
+     "default": 4
+    },
+    {
+     "kind": "addDamage",
+     "dice": "vars.flourishRoll",
+     "type": "attack.damageType"
+    },
+    {
+     "kind": "move",
+     "mode": "push",
+     "ft": "5 + vars.flourishRoll"
+    },
+    {
+     "kind": "choose",
+     "prompt": "推击剑舞：用反应追上去吗？（移动至多步行速度，落在目标 5 尺内的空位；记得自己扣反应）",
+     "options": [
+      {
+       "label": "追上去",
+       "do": [
+        {
+         "kind": "move",
+         "mode": "walk",
+         "ft": "self.speed",
+         "to": "self"
+        }
+       ]
+      },
+      {
+       "label": "不追"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

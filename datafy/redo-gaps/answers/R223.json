@@ -1,0 +1,130 @@
+{
+ "name": "麦克斯米利安的地之攫",
+ "automation": "partial",
+ "text": "专注至多 1 分钟。召唤土壤大手抓取 30 尺内目标：力量豁免失败受 2d6 钝击伤害并陷入束缚。你可以用动作挤压被束缚的生物（力量豁免，失败再受 2d6 钝击，成功半伤）；被束缚的生物可以用动作做力量检定对抗你的法术豁免 DC 来挣脱（自动）。大手的位置、指挥它伸向另一个生物或移到别处（放开当前的生物）：引擎不管，请自己处理。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "麦克斯米利安的地之攫",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "cost": [
+    {
+     "slot": {
+      "min": 2
+     }
+    }
+   ],
+   "concentration": {
+    "minutes": 1
+   },
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 30
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "str",
+     "dc": "self.spell.dc",
+     "onFail": [
+      {
+       "kind": "damage",
+       "dice": "2d6",
+       "type": "钝击"
+      },
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "template": "地之攫束缚",
+       "state": {
+        "dc": "self.spell.dc"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "crush",
+   "name": "地之攫：挤压",
+   "activation": "action",
+   "tags": [
+    "spell",
+    "magical"
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 30,
+    "filter": "target.hasEffect('地之攫束缚')"
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "str",
+     "dc": "self.spell.dc",
+     "onFail": [
+      {
+       "kind": "damage",
+       "id": "crushDmg",
+       "dice": "2d6",
+       "type": "钝击"
+      }
+     ],
+     "onSuccess": [
+      {
+       "kind": "damage",
+       "ref": "crushDmg",
+       "scale": 0.5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "escape",
+   "name": "地之攫：挣脱",
+   "activation": "action",
+   "requires": "self.hasEffect('地之攫束缚')",
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "check",
+     "ability": "str",
+     "dc": "self.effect('地之攫束缚').state.dc",
+     "onSuccess": [
+      {
+       "kind": "removeEffect",
+       "from": "self",
+       "match": {
+        "name": "地之攫束缚"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "地之攫束缚": {
+   "tags": [
+    "magical",
+    "spell"
+   ],
+   "implies": [
+    "XPHB:condition:束缚"
+   ],
+   "grants": [
+    "escape"
+   ],
+   "text": "陷入束缚状态。可用动作进行力量检定对抗施法 DC，成功则逃脱束缚。"
+  }
+ }
+}

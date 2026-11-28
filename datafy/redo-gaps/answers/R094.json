@@ -1,0 +1,110 @@
+{
+ "name": "生死之触",
+ "automation": "partial",
+ "text": "【予命之手】对生物使用予命之手后，可以再结束它身上的一种疾病或目盲、耳聋、麻痹、中毒、震慑之一：用完予命之手会问你结束哪个状态（疾病请手动处理）。【夺命之手】用夺命之手命中后，可以让该生物陷入中毒，持续到你下个回合结束：夺命之手加了伤害之后会问你。（疾风连击里换成的予命之手不走这里，请手动结束状态。）",
+ "triggers": [
+  {
+   "id": "healing-cleanse",
+   "label": "生死之触：予命之手结束状态",
+   "on": "actionDone",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "includes(action.name, '予命之手')",
+   "do": [
+    {
+     "kind": "choose",
+     "prompt": "生死之触：结束目标身上的哪个状态？",
+     "options": [
+      {
+       "label": "目盲",
+       "do": [
+        {
+         "kind": "removeEffect",
+         "match": {
+          "implies": "目盲"
+         },
+         "from": "target"
+        }
+       ]
+      },
+      {
+       "label": "耳聋",
+       "do": [
+        {
+         "kind": "removeEffect",
+         "match": {
+          "implies": "耳聋"
+         },
+         "from": "target"
+        }
+       ]
+      },
+      {
+       "label": "麻痹",
+       "do": [
+        {
+         "kind": "removeEffect",
+         "match": {
+          "implies": "麻痹"
+         },
+         "from": "target"
+        }
+       ]
+      },
+      {
+       "label": "中毒",
+       "do": [
+        {
+         "kind": "removeEffect",
+         "match": {
+          "implies": "中毒"
+         },
+         "from": "target"
+        }
+       ]
+      },
+      {
+       "label": "震慑",
+       "do": [
+        {
+         "kind": "removeEffect",
+         "match": {
+          "implies": "震慑"
+         },
+         "from": "target"
+        }
+       ]
+      },
+      {
+       "label": "不用（结束疾病请手动处理）"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "harm-poison",
+   "label": "生死之触：夺命之手中毒",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "includes(action.damage.parts, '夺命之手：额外暗蚀伤害')",
+   "do": [
+    {
+     "kind": "applyEffect",
+     "to": "target",
+     "template": "XPHB:condition:中毒",
+     "duration": {
+      "until": {
+       "at": "turnEnd",
+       "of": "source",
+       "nth": 1
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

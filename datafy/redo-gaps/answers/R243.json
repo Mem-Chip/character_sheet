@@ -1,0 +1,44 @@
+{
+ "name": "强效治疗",
+ "automation": "full",
+ "text": "当你或 5 尺内的盟友为决定法术恢复的生命值而掷骰时，只要你没失能，你可以花 1 点术法点，让它重掷任意数量的治疗骰一次（选一个点数线，不超过它的骰子都重掷，必须用新值）。每回合一次。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "强效治疗",
+   "activation": "free",
+   "trigger": {
+    "on": "healIncoming",
+    "role": "any",
+    "window": "before",
+    "when": "action.kind == 'spell' && !self.has('失能') && (attacker.id == self.id || (attacker.isAllyOf(self) && dist(self, attacker) <= 5))"
+   },
+   "requires": "!self.usedThisTurn('强效治疗')",
+   "cost": [
+    {
+     "resource": "sorcery_points",
+     "n": 1
+    }
+   ],
+   "root": [
+    {
+     "kind": "number",
+     "prompt": "重掷点数不超过几的治疗骰？",
+     "var": "b",
+     "min": "0",
+     "max": "12",
+     "default": "2"
+    },
+    {
+     "kind": "modify",
+     "modify": [
+      {
+       "op": "rerollDamage",
+       "below": "vars.b"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

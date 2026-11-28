@@ -1,0 +1,65 @@
+{
+ "name": "瓦解之锤",
+ "automation": "full",
+ "text": "用这把魔法武器命中邪魔或不死生物时，目标额外受2d6光耀伤害。若目标因此生命值降到25及以下（且未死），须通过DC 15感知豁免：失败则被摧毁，成功则陷入恐慌直至你的下一回合结束。持握期间散发20尺明亮光照与额外20尺微光光照（光照引擎不管）。",
+ "triggers": [
+  {
+   "id": "disruption-hit",
+   "label": "瓦解之锤：光耀伤害",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "when": "attack.weapon && includes(attack.item, '瓦解之锤') && (target.type == '邪魔' || target.type == '不死生物')",
+   "do": [
+    {
+     "kind": "addDamage",
+     "dice": "2d6",
+     "type": "光耀"
+    }
+   ]
+  },
+  {
+   "id": "disruption-destroy",
+   "label": "瓦解之锤：摧毁",
+   "on": "damageTaken",
+   "role": "actor",
+   "when": "damage.isAttack && attack.weapon && includes(attack.item, '瓦解之锤') && (target.type == '邪魔' || target.type == '不死生物') && target.hp > 0 && target.hp <= 25",
+   "do": [
+    {
+     "kind": "save",
+     "ability": "wis",
+     "dc": 15,
+     "onFail": [
+      {
+       "kind": "damage",
+       "dice": "9999",
+       "type": "光耀",
+       "ignoreResist": true,
+       "ignoreImmunity": true
+      }
+     ],
+     "onSuccess": [
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "inline": {
+        "name": "瓦解之锤：恐慌",
+        "implies": [
+         "XPHB:condition:恐慌"
+        ],
+        "duration": {
+         "until": {
+          "at": "turnEnd",
+          "of": "source",
+          "nth": 1
+         }
+        },
+        "text": "恐慌，直至瓦解之锤持有者的下一回合结束。"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

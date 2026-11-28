@@ -1,0 +1,134 @@
+{
+ "name": "大洋慨赠",
+ "automation": "partial",
+ "text": "使用瀚海之怒时，可以改为让 60 尺内一个自愿生物身上显现光环；消耗两次荒野变形则自己与另一生物同时显现。已自动化：受赠者得到「大洋慨赠」效应（10 分钟，陷入失能时提前结束），期间他自己有一个附赠动作「大洋慨赠：浪涌」，用你的法术豁免 DC 和感知调整值（骰数）、你的光环大小（6 级起 10 尺）结算；你之前自己的光环会被换掉，再度显现会顶掉旧的赠予。要人处理：显现那一刻受赠者的第一次浪涌请他自己用附赠动作的「浪涌」补上；受赠者必须自愿、在 60 尺内由你把握。",
+ "actions": [
+  {
+   "id": "gift",
+   "name": "大洋慨赠：光环显现在自愿生物身上",
+   "activation": "bonus",
+   "text": "消耗一次荒野变形，让 60 尺内一个自愿生物（而非你）身上显现瀚海之怒的光环。",
+   "cost": [
+    { "resource": "wildshape-uses" }
+   ],
+   "requires": "turn.isMine",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 60,
+    "filter": "target.id != self.id"
+   },
+   "root": [
+    {
+     "kind": "removeEffect",
+     "from": "self",
+     "match": { "name": "瀚海之怒" }
+    },
+    {
+     "kind": "applyEffect",
+     "to": "target",
+     "template": "大洋慨赠",
+     "state": {
+      "dc": "self.spell.dc",
+      "dice": "max(1, self.mod.wis)",
+      "ft": "cond(self.levelOf('德鲁伊') >= 6, 10, 5)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "both",
+   "name": "大洋慨赠：自己与另一生物同时显现",
+   "activation": "bonus",
+   "text": "消耗两次荒野变形，在你自己和 60 尺内另一个自愿生物身上同时显现瀚海之怒的光环。你自己的那一份照常用「瀚海之怒：浪涌」。",
+   "cost": [
+    { "resource": "wildshape-uses", "n": 2 }
+   ],
+   "requires": "turn.isMine",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 60,
+    "filter": "target.id != self.id"
+   },
+   "root": [
+    {
+     "kind": "removeEffect",
+     "from": "self",
+     "match": { "name": "瀚海之怒" }
+    },
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "inline": {
+      "name": "瀚海之怒",
+      "tags": ["wrath-of-the-sea"],
+      "text": "你周围显现着海浪形态的光环（5 尺；6 级起 10 尺），持续 10 分钟。你解除它、再度显现或陷入失能时提前结束。",
+      "duration": {
+       "minutes": 10,
+       "endsOn": [
+        { "event": "effectApplied", "when": "event.bearer == self.id && self.has('失能')" }
+       ]
+      }
+     }
+    },
+    {
+     "kind": "applyEffect",
+     "to": "target",
+     "template": "大洋慨赠",
+     "state": {
+      "dc": "self.spell.dc",
+      "dice": "max(1, self.mod.wis)",
+      "ft": "cond(self.levelOf('德鲁伊') >= 6, 10, 5)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "wave",
+   "name": "大洋慨赠：浪涌",
+   "activation": "bonus",
+   "text": "身上有德鲁伊赠予的光环时，以附赠动作选择光环内你可见的另一个生物：体质豁免（德鲁伊的法术豁免 DC），失败受寒冷伤害（德鲁伊感知调整值颗 d6，最少 1 颗），大型或更小体型还会被推离至多 15 尺。",
+   "requires": "self.hasEffect('大洋慨赠')",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "filter": "target.id != self.id && canSee(self, target) && within(self, target, self.effect('大洋慨赠').state.ft)"
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "con",
+     "dc": "self.effect('大洋慨赠').state.dc",
+     "onFail": [
+      {
+       "kind": "damage",
+       "dice": "(self.effect('大洋慨赠').state.dice)d6",
+       "type": "寒冷"
+      },
+      {
+       "kind": "if",
+       "when": "target.size != '巨型' && target.size != '超巨型'",
+       "then": [
+        { "kind": "move", "mode": "push", "ft": 15 }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "大洋慨赠": {
+   "tags": ["wrath-of-the-sea"],
+   "text": "德鲁伊赋予你的瀚海之怒光环（10 分钟，你陷入失能时提前结束）。你可以像瀚海之怒那样以附赠动作发出浪涌：体质豁免 DC、伤害骰数、光环大小取自德鲁伊（效应状态 dc / dice / ft）。",
+   "grants": ["wave"],
+   "duration": {
+    "minutes": 10,
+    "endsOn": [
+     { "event": "effectApplied", "when": "event.bearer == self.id && self.has('失能')" }
+    ]
+   }
+  }
+ }
+}

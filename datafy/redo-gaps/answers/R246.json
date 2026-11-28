@@ -1,0 +1,26 @@
+{
+ "name": "神佑医者",
+ "automation": "full",
+ "text": "你使用法术位施放为你以外的生物恢复生命值的法术后，立即恢复 2 + 法术位环阶点生命值（每次施法一次）。",
+ "triggers": [
+  {
+   "id": "blessed-healer",
+   "label": "神佑医者：自身恢复生命值",
+   "on": "healed",
+   "role": "actor",
+   "window": "after",
+   "when": "action.kind == 'spell' && action.spell.slot > 0 && target.id != self.id && action.marks.bh != true",
+   "do": [
+    {
+     "kind": "mark",
+     "name": "bh"
+    },
+    {
+     "kind": "heal",
+     "to": "self",
+     "amount": "2 + action.spell.slot"
+    }
+   ]
+  }
+ ]
+}

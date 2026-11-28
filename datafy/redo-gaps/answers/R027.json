@@ -1,0 +1,48 @@
+{
+ "name": "巨武器大师",
+ "automation": "partial",
+ "text": "重武器掌握：你的回合里，攻击动作中用重型武器命中时，可额外造成等同于熟练加值的伤害（已自动判断武器词条与攻击动作）。砍伐者：近战武器重击，或把生物降到 0 生命值后，可用附赠动作发动一次攻击；必须用同一把武器，由你自己保证并手动攻击。",
+ "triggers": [
+  {
+   "id": "heavy-mastery",
+   "label": "巨武器大师：重武器掌握（额外伤害 = 熟练加值）",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "when": "turn.isMine && attack.weapon && includes(attack.props, '重型') && self.usedThisTurn('攻击')",
+   "do": [
+    {
+     "kind": "addDamage",
+     "dice": "pb",
+     "type": "attack.damageType"
+    }
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "id": "hew",
+   "name": "巨武器大师：砍伐者（附赠动作攻击）",
+   "activation": "bonus",
+   "text": "用近战武器掷出重击，或把一个生物的生命值降到 0 后，可以用附赠动作用同一把武器再攻击一次。",
+   "trigger": {
+    "on": "attackHit",
+    "role": "actor",
+    "window": "after",
+    "when": "attack.weapon && attack.melee && (roll.crit || target.hp <= 0 || target.dead)"
+   },
+   "requires": "turn.isMine",
+   "root": [
+    {
+     "kind": "economy",
+     "attacks": 1
+    },
+    {
+     "kind": "note",
+     "text": "砍伐者：用同一把近战武器再攻击一次"
+    }
+   ]
+  }
+ ]
+}

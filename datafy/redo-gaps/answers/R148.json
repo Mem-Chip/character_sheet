@@ -1,0 +1,95 @@
+{
+ "name": "战神祝福",
+ "automation": "partial",
+ "text": "以附赠动作花一次引导神力施展虔诚护盾或灵体武器，不花法术位；这样施展不需要专注，持续时间按 1 分钟算（虔诚护盾已自动改为 1 分钟）。「再次施展、失能或死亡时提前结束」引擎没法绑定，请手动结束。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "战神祝福",
+   "activation": "bonus",
+   "tags": [
+    "magical"
+   ],
+   "cost": [
+    {
+     "resource": "引导神力"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "战神祝福：施展哪一道法术？",
+     "var": "k",
+     "options": [
+      {
+       "label": "虔诚护盾",
+       "value": "XPHB:spell:虔诚护盾"
+      },
+      {
+       "label": "灵体武器",
+       "value": "XPHB:spell:灵体武器"
+      }
+     ]
+    },
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "战神祝福：免专注"
+    },
+    {
+     "kind": "castFrom",
+     "fromVar": "k",
+     "to": "target",
+     "cost": []
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "战神祝福：免专注": {
+   "text": "下一道法术不需要专注，持续 1 分钟。",
+   "duration": {
+    "until": {
+     "at": "turnEnd",
+     "of": "bearer",
+     "nth": 0
+    },
+    "endsOn": [
+     {
+      "event": "spellCast",
+      "when": "event.actor == self.id"
+     }
+    ]
+   },
+   "triggers": [
+    {
+     "id": "noConc",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "before",
+     "label": "战神祝福：免专注",
+     "do": [
+      {
+       "kind": "modifyCast",
+       "noConcentration": true
+      },
+      {
+       "kind": "if",
+       "when": "includes(action.name, '虔诚护盾')",
+       "then": [
+        {
+         "kind": "modifyCast",
+         "durationMult": "0.1"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

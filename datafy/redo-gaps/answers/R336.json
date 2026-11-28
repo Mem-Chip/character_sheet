@@ -1,0 +1,80 @@
+{
+ "name": "超限导能",
+ "automation": "full",
+ "text": "在你要施展法术的那个回合里，施法前先用一个自由动作开启超限导能：本回合你用 1–5 环法术位施展、会造成伤害的法师法术，伤害骰全部取最大值（效果到你的回合结束自动消失）。反噬已自动：长休前第一次使用没有负面效应；之后每次使用，施法后立刻受到每环阶 2d12 黯蚀伤害，长休前每多用一次每环阶再加 1d12，无视抗性与免疫。使用次数记在资源「超限导能次数」里，长休恢复；每个被强化的法术算一次使用。",
+ "resources": [
+  { "id": "overchannel", "name": "超限导能次数", "formula": "20", "recovery": "long" }
+ ],
+ "actions": [
+  {
+   "id": "use",
+   "name": "超限导能",
+   "activation": "free",
+   "requires": "!self.hasEffect('超限导能')",
+   "root": [
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "超限导能"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "超限导能": {
+   "name": "超限导能",
+   "text": "本回合内：你用 1–5 环法术位施展的、造成伤害的法师法术，伤害骰取最大值；第二次起每次使用会反噬。",
+   "duration": {
+    "until": {
+     "at": "turnEnd",
+     "of": "bearer",
+     "nth": 0
+    }
+   },
+   "rollMods": [
+    {
+     "on": {
+      "kind": "damage",
+      "spell": true
+     },
+     "who": "bearer",
+     "op": "maxDice",
+     "when": "action.spell.slot >= 1 && action.spell.slot <= 5 && includes(action.spell.lists, '法师')",
+     "mark": "overch",
+     "label": "超限导能：伤害骰取最大"
+    }
+   ],
+   "triggers": [
+    {
+     "id": "backlash",
+     "label": "超限导能：反噬",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "after",
+     "when": "action.marks.overch == true",
+     "do": [
+      {
+       "kind": "if",
+       "when": "self.resource('overchannel') < 20",
+       "then": [
+        {
+         "kind": "damage",
+         "to": "self",
+         "dice": "(action.spell.slot * (20 - self.resource('overchannel') + 1))d12",
+         "type": "黯蚀",
+         "ignoreResist": true,
+         "ignoreImmunity": true
+        }
+       ]
+      },
+      {
+       "kind": "resource",
+       "id": "overchannel",
+       "delta": -1
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,78 @@
+{
+ "name": "神圣干预",
+ "automation": "partial",
+ "text": "以魔法动作选择一道 5 环或更低、施法时间不是反应的牧师法术，作为这个动作的一部分施展，不花法术位（长休恢复，资源池「神圣干预」）。已自动：列出施法时间为动作或附赠动作的牧师法术供挑选并免费施展。要人处理：施法时间超过一个动作的法术、免材料成分、自身 / 范围类法术请选自己或任一目标。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "神圣干预",
+   "activation": "action",
+   "tags": [
+    "magical"
+   ],
+   "cost": [
+    {
+     "resource": "神圣干预"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "神圣干预：施展哪一类法术？",
+     "options": [
+      {
+       "label": "施法时间为动作的牧师法术",
+       "do": [
+        {
+         "kind": "choose",
+         "prompt": "选择一道 5 环或更低的牧师法术",
+         "var": "k",
+         "pool": {
+          "from": "spells",
+          "list": "牧师",
+          "maxLevel": "5",
+          "castTime": "action"
+         },
+         "options": []
+        },
+        {
+         "kind": "castFrom",
+         "fromVar": "k",
+         "to": "target",
+         "cost": []
+        }
+       ]
+      },
+      {
+       "label": "施法时间为附赠动作的牧师法术",
+       "do": [
+        {
+         "kind": "choose",
+         "prompt": "选择一道 5 环或更低的牧师法术",
+         "var": "k",
+         "pool": {
+          "from": "spells",
+          "list": "牧师",
+          "maxLevel": "5",
+          "castTime": "bonus"
+         },
+         "options": []
+        },
+        {
+         "kind": "castFrom",
+         "fromVar": "k",
+         "to": "target",
+         "cost": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,67 @@
+{
+ "name": "战术洞悉",
+ "automation": "partial",
+ "text": "以附赠动作，用感知（洞悉）检定对抗周围一个你能看见、未失能的生物的魅力（欺瞒）检定（打平算没赢）。你赢了：持续 1 分钟内，你对该生物的攻击即使没有优势也能造成偷袭伤害（攻击有劣势时依旧不行）；对另一个目标成功再用一次时，前一次的增益提前结束。这个增益只补「没有优势、也没有盟友在它 5 尺内」的那种情况，别的情况还是用游荡者原本的偷袭；同一回合只能偷袭一次，请自己留意别叠加。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "战术洞悉",
+   "activation": "bonus",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "filter": "!target.has('失能')"
+   },
+   "root": [
+    {
+     "kind": "contest",
+     "ability": "wis",
+     "skill": "洞悉",
+     "vs": {
+      "ability": "cha",
+      "skill": "欺瞒"
+     },
+     "onWin": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "template": "战术洞悉",
+       "duration": {
+        "minutes": 1
+       },
+       "state": {
+        "mark": "target"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "战术洞悉": {
+   "text": "对洞悉目标发动攻击时，若没有优势、也没有劣势，也能造成偷袭伤害。",
+   "triggers": [
+    {
+     "id": "insightful-sneak",
+     "label": "战术洞悉：偷袭",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "limit": "oncePerTurn",
+     "when": "(attack.finesse || attack.ranged) && target.id == effect.state.mark && !roll.adv && !roll.disadv && !allyWithin(target, 5, { exclude: [self], notCond: '失能' })",
+     "do": [
+      {
+       "kind": "addDamage",
+       "dice": "classTable('偷袭')",
+       "type": "attack.damageType"
+      }
+     ]
+    }
+   ],
+   "stackKey": "战术洞悉",
+   "stack": "replace"
+  }
+ }
+}

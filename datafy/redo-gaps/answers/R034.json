@@ -1,0 +1,84 @@
+{
+ "name": "妖思魅缕",
+ "automation": "partial",
+ "text": "你对抗或终止魅惑 / 恐慌的豁免具有优势（引擎按豁免所防的状态自动判断）。反应：你或你 120 尺内你可见的生物通过这类豁免时，你可以用反应迫使你 120 尺内你可见的另一个不同生物做感知豁免（DC 为你的法术豁免 DC），失败则由你选择陷入魅惑或恐慌 1 分钟，每回合结束重复豁免。「必须不同于通过豁免的那一位」「目标在你 120 尺内且你可见」请选目标时自己留意。",
+ "rollMods": [
+  {
+   "on": {
+    "kind": "save"
+   },
+   "who": "bearer",
+   "when": "includes(roll.against, '魅惑') || includes(roll.against, '恐慌')",
+   "op": "adv",
+   "label": "妖思魅缕：对抗魅惑 / 恐慌"
+  }
+ ],
+ "actions": [
+  {
+   "id": "twist",
+   "name": "妖思魅缕",
+   "activation": "reaction",
+   "trigger": {
+    "on": "saveSucceeded",
+    "role": "any",
+    "window": "after",
+    "when": "(includes(roll.against, '魅惑') || includes(roll.against, '恐慌')) && (target.id == self.id || (dist(self, target) <= 120 && canSee(self, target)))"
+   },
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": 120,
+    "filter": "target.id != self.id && canSee(self, target)"
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "wis",
+     "dc": "self.spell.dc",
+     "onFail": [
+      {
+       "kind": "choose",
+       "prompt": "妖思魅缕：目标陷入哪种状态？",
+       "options": [
+        {
+         "label": "魅惑",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "template": "XPHB:condition:魅惑",
+           "duration": {
+            "minutes": 1,
+            "saveEnds": {
+             "ability": "wis",
+             "dc": "self.spell.dc",
+             "at": "turnEnd"
+            }
+           }
+          }
+         ]
+        },
+        {
+         "label": "恐慌",
+         "do": [
+          {
+           "kind": "applyEffect",
+           "template": "XPHB:condition:恐慌",
+           "duration": {
+            "minutes": 1,
+            "saveEnds": {
+             "ability": "wis",
+             "dc": "self.spell.dc",
+             "at": "turnEnd"
+            }
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

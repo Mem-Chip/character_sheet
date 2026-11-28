@@ -1,0 +1,35 @@
+{
+ "name": "诗人痛击",
+ "automation": "full",
+ "text": "用敏捷代替力量的徒手打击攻击检定已自动（敏捷高于力量时把差值加到攻击检定上，须未着装护甲、未持盾）。徒手打击造成伤害时，可改为造成「诗人激励骰 + 敏捷调整值」的钝击伤害，而非原本的 1 + 力量调整值：命中时多加一份「激励骰 + 敏捷调整值 - 1 - 力量调整值」，合起来正好是替换后的伤害。激励骰随吟游诗人等级（1 级 d6、5 级 d8、10 级 d10、15 级 d12）。此效果不消耗诗人激励次数。",
+ "rollMods": [
+  {
+   "on": {
+    "kind": "attack"
+   },
+   "who": "bearer",
+   "when": "!self.wearing('LA') && !self.wearing('MA') && !self.wearing('HA') && !self.wearing('S') && attack.unarmed && attack.ability == 'str' && self.mod.dex > self.mod.str",
+   "op": "add",
+   "value": "self.mod.dex - self.mod.str",
+   "label": "诗人痛击：徒手打击用敏捷代替力量"
+  }
+ ],
+ "triggers": [
+  {
+   "id": "strike",
+   "label": "诗人痛击：徒手打击伤害改为激励骰 + 敏捷",
+   "on": "attackHit",
+   "role": "actor",
+   "window": "before",
+   "optional": true,
+   "when": "attack.unarmed",
+   "do": [
+    {
+     "kind": "addDamage",
+     "dice": "cond(self.levelOf('吟游诗人') >= 15, 1d12, cond(self.levelOf('吟游诗人') >= 10, 1d10, cond(self.levelOf('吟游诗人') >= 5, 1d8, 1d6))) + self.mod.dex - 1 - self.mod.str",
+     "type": "钝击"
+    }
+   ]
+  }
+ ]
+}
