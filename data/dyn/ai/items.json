@@ -12182,32 +12182,43 @@
    ]
   },
   "XDMG:item:统御权杖": {
-   "name": "偷袭之眼",
+   "resources": [
+    {
+     "id": "物品次数:统御权杖",
+     "name": "统御权杖",
+     "formula": 1,
+     "recovery": "long"
+    }
+   ],
+   "name": "统御权杖",
    "automation": "partial",
-   "text": "以动作附着于额头（附赠动作摘下）。附着期间获得 30 尺黑暗视觉，且游荡者偷袭伤害增加 1d6。黑暗视觉已由人物卡处理或手动调整。",
+   "text": "以魔法动作展示权杖，向你可见、120尺内你指定的每个生物下令服从：目标须通过DC 15感知豁免，否则陷入魅惑8小时，视你为值得托付信赖的领袖。你或你的盟友伤害了目标时魅惑立即结束（已自动处理）；命令目标做违反其天性的事时魅惑也会终止（引擎不判断，需手动移除效应）。词条用过后直到次日黎明不能再用。",
    "actions": [
     {
      "id": "use",
-     "name": "附着/摘下偷袭之眼",
+     "name": "统御权杖：下令服从",
      "activation": "action",
+     "cost": [
+      {
+       "resource": "物品次数:统御权杖"
+      }
+     ],
+     "targeting": {
+      "type": "creature",
+      "count": 30,
+      "range": 120,
+      "filter": "canSee(self, target)"
+     },
      "root": [
       {
-       "kind": "if",
-       "when": "self.hasEffect('偷袭之眼')",
-       "then": [
-        {
-         "kind": "removeEffect",
-         "match": {
-          "name": "偷袭之眼"
-         },
-         "from": "self"
-        }
-       ],
-       "else": [
+       "kind": "save",
+       "ability": "wis",
+       "dc": 15,
+       "onFail": [
         {
          "kind": "applyEffect",
-         "template": "偷袭之眼",
-         "to": "self"
+         "template": "统御权杖魅惑",
+         "to": "target"
         }
        ]
       }
@@ -12215,25 +12226,36 @@
     }
    ],
    "effects": {
-    "偷袭之眼": {
-     "text": "附着于额头：具有 30 尺黑暗视觉，偷袭伤害增加 1d6。",
+    "统御权杖魅惑": {
+     "name": "统御权杖：魅惑",
+     "tags": [
+      "magical"
+     ],
+     "implies": [
+      "XPHB:condition:魅惑"
+     ],
+     "duration": {
+      "hours": 8
+     },
      "triggers": [
       {
-       "id": "sneak-bonus",
-       "label": "偷袭之眼：额外1d6偷袭伤害",
-       "on": "attackHit",
-       "role": "actor",
-       "window": "before",
-       "when": "ask('这次命中是否触发了偷袭伤害？')",
+       "id": "dominion-break",
+       "label": "统御权杖：被伤害后魅惑结束",
+       "on": "damageTaken",
+       "role": "target",
+       "when": "attacker.id == source.id || attacker.isAllyOf(source)",
        "do": [
         {
-         "kind": "addDamage",
-         "dice": "1d6",
-         "type": "attack.damageType"
+         "kind": "removeEffect",
+         "from": "self",
+         "match": {
+          "name": "统御权杖：魅惑"
+         }
         }
        ]
       }
-     ]
+     ],
+     "text": "魅惑8小时，视持有者为值得托付信赖的领袖。持有者或其盟友伤害目标，或命令目标做违反其天性的事时，魅惑结束。"
     }
    },
    "tags": [

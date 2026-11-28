@@ -1,7 +1,7 @@
 // 引擎缺口第三批（datafy/engine-gaps.md 的 E / O / K / M / I / P + 换伤害骰面）：
 // 不能恢复生命、三选一、治疗窗口、压制 / 转移 / 按状态移除、生命骰、二选一代价、掷表、dieSize、灵光半径表达式
 import { describe, expect, it } from 'vitest';
-import { effectiveView, type Entry, type Positions } from '../../src/combat';
+import { effectiveRange, effectiveView, type Entry, type Positions } from '../../src/combat';
 import { done, evs, fighter, goblin, has, last, pending, setup } from './helpers';
 
 const KEY = 'TEST:能力';
@@ -152,5 +152,60 @@ describe('endsOn: effectEnded（随另一个效应结束）', () => {
     const rage = Object.values(s.state.effects).find((e) => e.name === '狂暴')!;
     done(s.dispatch({ type: 'removeEffect', id: rage.id }));
     expect(Object.values(s.state.effects).map((e) => e.name)).toEqual([]);
+  });
+});
+
+describe('第四批小缺口', () => {
+  it('restoreSlot：恢复不超过 N 环的法术位，几环都用过就问', () => {
+    const entry: Entry = { actions: [act('rec', [{ kind: 'restoreSlot', max: 2 }], { targeting: { type: 'self' } })] };
+    const { s } = setup([fighter({ slots: { 1: 2, 2: 1, 3: 1 }, ...withEntry(entry) })]);
+    done(s.dispatch({ type: 'setUsage', id: 'f', slot: 1, used: 1 }));
+    done(s.dispatch({ type: 'setUsage', id: 'f', slot: 2, used: 1 }));
+    done(s.dispatch({ type: 'setUsage', id: 'f', slot: 3, used: 1 }));
+    const d = pending(s.dispatch({ type: 'useAction', actor: 'f', action: `${KEY}#rec`, targets: [] }));
+    expect(d.options.map((o) => o.id)).toEqual(['2', '1']);
+    done(s.decide(['1']));
+    expect(s.state.combatants.f.live.slotsUsed).toMatchObject({ 1: 0, 2: 1, 3: 1 });
+  });
+
+  it('removeEffect levels：力竭只降一级', () => {
+    const entry: Entry = { actions: [act('rest', [{ kind: 'removeEffect', match: { name: '力竭' }, from: 'self', levels: 1 }], { targeting: { type: 'self' } })] };
+    const { s } = setup([fighter(withEntry(entry))]);
+    done(s.dispatch({ type: 'applyEffect', to: 'f', template: 'XPHB:condition:力竭' }));
+    const ex = () => Object.values(s.state.effects).find((e) => e.name === '力竭');
+    done(s.dispatch({ type: 'setEffectLevel', id: ex()!.id, level: 3 }));
+    done(s.dispatch({ type: 'useAction', actor: 'f', action: `${KEY}#rest`, targets: [] }));
+    expect(ex()!.state.level).toBe(2);
+  });
+
+  it('flags.cannot 写动作键：不能撤离，疾走照样能用', () => {
+    const { s } = setup([fighter(), goblin()]);
+    done(s.dispatch({ type: 'startCombat', order: ['f', 'g'] }));
+    done(s.dispatch({ type: 'applyEffect', to: 'f', inline: { name: '冬猎霜寒', flags: { cannot: ['XPHB:action:撤离'] } } }));
+    expect(s.dispatch({ type: 'useAction', actor: 'f', action: 'XPHB:action:撤离#use', targets: [] }).status).toBe('rejected');
+    done(s.dispatch({ type: 'useAction', actor: 'f', action: 'XPHB:action:疾走#use', targets: [] }));
+  });
+
+  it('武器攻击带 weaponRef，能和挑出来的武器比', () => {
+    const entry: Entry = { rollMods: [{ on: { kind: 'attack' }, who: 'bearer', when: "attack.weaponRef == 'weapon:ls'", op: 'add', value: 10, label: '只对长剑' }] };
+    const { s, dice } = setup([fighter(withEntry(entry)), goblin('g', { hpMax: 50 })]);
+    dice.push(5, 1, 5);
+    done(s.dispatch({ type: 'useAction', actor: 'f', action: 'weapon:ls', targets: ['g'] }));
+    expect(last(s, 'd20Rolled').total).toBe(5 + 5 + 10);
+    done(s.dispatch({ type: 'useAction', actor: 'f', action: 'weapon:sb', targets: ['g'] }));
+    expect(last(s, 'd20Rolled').total).toBe(5 + 4);
+  });
+});
+
+describe('actionMods：rangeBonus + on.names', () => {
+  it('只给选定的那道戏法射程 +60', () => {
+    const bolt = { id: 'cast', name: '魔能爆', activation: 'action' as const, tags: ['spell'], targeting: { type: 'creature' as const, count: 1, range: 120 }, root: [] };
+    const other = { ...bolt, id: 'other', name: '火焰箭' };
+    const { s } = setup([fighter(withEntry({ actions: [bolt, other] }))]);
+    done(s.dispatch({ type: 'applyEffect', to: 'f', inline: { name: '魔能长枪', actionMods: [{ on: { tag: 'spell', names: ['effect.state.spell'] }, rangeBonus: 60 }] } }));
+    const e = Object.values(s.state.effects).find((x) => x.name === '魔能长枪')!;
+    (e.state as Record<string, unknown>).spell = '魔能爆';
+    expect(s.peek((tx) => effectiveRange(tx, 'f', bolt))).toBe(180);
+    expect(s.peek((tx) => effectiveRange(tx, 'f', other))).toBe(120);
   });
 });

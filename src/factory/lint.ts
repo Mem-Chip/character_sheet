@@ -27,18 +27,18 @@ const KEYS = {
   rollFilter: ['kind', 'ability', 'skill', 'attack', 'spell', 'part'],
   attackFilter: ['melee', 'ranged', 'weapon', 'spell'],
   template: ['name', 'duration', 'statics', 'rollMods', 'triggers', 'aura', 'flags', 'actionMods', 'weaponMods', 'implies', 'suppresses', 'stackKey', 'stack', 'deathAtLevel', 'onApply', 'onEnd', 'grants', 'tags', 'text'],
-  duration: ['instant', 'rounds', 'minutes', 'hours', 'until', 'max', 'saveEnds', 'endsOn', 'manual'],
+  duration: ['instant', 'rounds', 'minutes', 'hours', 'days', 'until', 'max', 'saveEnds', 'endsOn', 'manual'],
   until: ['at', 'of', 'nth'],
   saveEnds: ['ability', 'dc', 'at'],
   endsOn: ['event', 'when'],
   flags: ['blocks', 'breaksConcentration', 'cannot', 'forbidTarget', 'ignores', 'onlyOne'],
-  actionMod: ['on', 'activation', 'once', 'rangeMult', 'touchRange'],
-  actionModOn: ['tag', 'activation'],
+  actionMod: ['on', 'activation', 'once', 'rangeMult', 'rangeBonus', 'touchRange'],
+  actionModOn: ['tag', 'activation', 'names'],
   aura: ['id', 'radius', 'affects', 'includeSelf', 'requires', 'grant', 'stackKey'],
   grant: ['rollMods', 'statics', 'triggers'],
   targeting: ['type', 'count', 'repeat', 'range', 'area', 'filter'],
   area: ['shape', 'radius', 'size', 'length', 'width'],
-  attackInfo: ['melee', 'ranged', 'weapon', 'spell', 'unarmed', 'finesse', 'reach', 'ability', 'damageType', 'item', 'mastery', 'props', 'magic'],
+  attackInfo: ['melee', 'ranged', 'weapon', 'spell', 'unarmed', 'finesse', 'reach', 'ability', 'damageType', 'item', 'mastery', 'props', 'magic', 'weaponRef'],
   weaponMod: ['weapon', 'melee', 'ranged', 'names', 'bonus', 'attackBonus', 'damageBonus', 'die', 'ability', 'damageType', 'extra', 'magic'],
 } as const;
 
@@ -69,7 +69,7 @@ const NODE_KEYS = {
   heal: ['amount', 'to'],
   tempHp: ['amount', 'to'],
   applyEffect: ['template', 'inline', 'name', 'to', 'duration', 'link', 'potency', 'state', 'whileInZone'],
-  removeEffect: ['match', 'from'], transferEffect: ['match', 'from', 'to', 'pick'],  extendEffect: ['template'], endConcentration: [], grantAction: ['key', 'from', 'fromVar', 'action', 'name', 'text', 'cost', 'activation', 'targeting', 'until'], removeGrant: ['key'], castFrom: ['from', 'fromVar', 'to', 'cost', 'activation', 'with'], modifyCast: ['cancel', 'refundSlot', 'dc', 'attackBonus', 'damageType', 'note', 'slotDelta', 'noConcentration', 'durationMult'],
+  removeEffect: ['match', 'from', 'levels'], restoreSlot: ['level', 'max', 'n', 'to'], transferEffect: ['match', 'from', 'to', 'pick'],  extendEffect: ['template'], endConcentration: [], grantAction: ['key', 'from', 'fromVar', 'action', 'name', 'text', 'cost', 'activation', 'targeting', 'until'], removeGrant: ['key'], castFrom: ['from', 'fromVar', 'to', 'cost', 'activation', 'with'], modifyCast: ['cancel', 'refundSlot', 'dc', 'attackBonus', 'damageType', 'note', 'slotDelta', 'noConcentration', 'durationMult'],
   resource: ['id', 'delta'],
   economy: ['action', 'bonus', 'reaction', 'attacks', 'move'],
   choose: ['prompt', 'var', 'options', 'pool', 'count'],
@@ -215,7 +215,7 @@ export function lintShape(entry: unknown): string[] {
       if (!keys(m, KEYS.actionMod, a)) return;
       const mo = m as Obj;
       if (mo.on !== undefined) keys(mo.on, KEYS.actionModOn, `${a}.on`);
-      if (mo.activation === undefined && mo.rangeMult === undefined && mo.touchRange === undefined) out.push(`${a}：没说要改什么（activation / rangeMult / touchRange 至少写一个）`);
+      if (mo.activation === undefined && mo.rangeMult === undefined && mo.rangeBonus === undefined && mo.touchRange === undefined) out.push(`${a}：没说要改什么（activation / rangeMult / rangeBonus / touchRange 至少写一个）`);
     });
     list(o.weaponMods, `${at}.weaponMods`, (m, a) => { keys(m, KEYS.weaponMod, a); });
     nodes(o.onApply, `${at}.onApply`);

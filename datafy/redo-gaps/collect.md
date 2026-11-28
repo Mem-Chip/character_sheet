@@ -1,6 +1,6 @@
 # 收集：redo-gaps
 
-- 任务 398；写进 AI 数据 234；跳过 162；没过 0；没交 2
+- 任务 398；写进 AI 数据 236；跳过 162；没过 0；没交 0
 - AI 数据文件现在：data/dyn/ai/books.json 523 条，data/dyn/ai/items.json 277 条，data/dyn/ai/spells.json 278 条，data/dyn/ai/features.json 392 条
 - 新声明的资源池写进人物卡数据：0 个（data/abilities-2024.json，标 by: 'ai'）
 

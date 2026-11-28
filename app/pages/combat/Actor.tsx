@@ -176,6 +176,7 @@ function durText(d: Duration, e: ActiveEffect): string {
   if (d.rounds) parts.push(`${d.rounds} 轮`);
   if (d.minutes) parts.push(`${d.minutes} 分钟`);
   if (d.hours) parts.push(`${d.hours} 小时`);
+  if (d.days) parts.push(`${d.days} 天`);
   if (d.until) parts.push(`到${d.until.of === 'bearer' ? '自己' : '来源'}${d.until.nth && d.until.nth > 1 ? `第 ${d.until.nth} 个` : '下个'}回合${d.until.at === 'turnStart' ? '开始' : '结束'}`);
   if (d.saveEnds) parts.push(`每回合${d.saveEnds.at === 'turnStart' ? '开始' : '结束'}${ABIL_CN[d.saveEnds.ability]}豁免`);
   if (d.manual) parts.push('直到移除');

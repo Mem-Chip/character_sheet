@@ -240,6 +240,8 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
 - **治疗骰**：\`healIncoming\` before 窗口（role: actor = 治疗的人）里 \`modify: [{ op: 'rerollDamage', below: '1' }]\` 重掷、\`[{ op: 'addToRoll', value: '2 + slot.level' }]\` 加量（神佑医者、生机勃发写 \`tempHpIncoming\`）；
   受到治疗之后挂 \`healed\` after。
 - **灵光半径随等级变**：\`radius\` 可以写表达式，按灵光主人算：\`"cond(self.levelOf('圣武士') >= 18, 30, 10)"\`。灵光给的 \`statics\`（免疫恐慌、抗性）也生效。
+- **恢复法术位**（\`restoreSlot\`）：\`{ kind: 'restoreSlot', max: '5' }\` = 恢复一个不超过 5 环的已用法术位（几环都用过时让人挑），\`level\` = 正好这一环，\`n\` = 几个。秘法回复、振奋魔法用它。
+- **力竭减一级**：\`{ kind: 'removeEffect', match: { name: '力竭' }, from: 'target', levels: '1' }\`（按等级累加的效应只降几级，降到 0 才移除）。
 - **恢复资源**（\`restore\`）：让某人的一项资源恢复几次，不超过上限：\`{ kind: 'restore', resource: '英雄激励', to: 'target' }\`（给别人英雄激励就这么写，不要再写「请在人物卡上手动记录」）；\`n\` 缺省 1。
 
 **菜单选择**（要人在结算中途挑东西）：
@@ -263,13 +265,13 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
   \`[{ weapon: 'effect.state.weapon', bonus: '1' }]\`（施法时用 \`choose\` 的 \`pool: { from: 'attacks' }\` 挑武器、\`var\` 记下，再放进 applyEffect 的 \`state\`）；
   橡棍术 \`[{ names: ['木棒', '长棍'], ability: 'spell', die: "cond(level >= 11, '1d12', cond(level >= 5, '1d10', '1d8'))" }]\`；
   元素武器 \`[{ weapon: 'effect.state.weapon', bonus: '1', extra: [{ dice: '1d4', type: '火焰' }] }]\`。字段：bonus（攻击和伤害都加）/ attackBonus / damageBonus / die / ability / damageType / extra / magic。
-  攻击里能读 \`attack.props\`（武器词条：轻型 重型 双手 多用 投掷 灵巧 触及 弹药 装填）和 \`attack.magic\`：双持「用轻型武器」写 \`includes(attack.props, '轻型')\`。
+  攻击里能读 \`attack.weaponRef\`（\`weapon:<id>\`，和 choose 的 \`pool: { from: 'attacks' }\` 挑出来的值一样：「只对那把武器生效」写 \`attack.weaponRef == effect.state.weapon\`，不要按武器名猜）、\`attack.props\`（武器词条：轻型 重型 双手 多用 投掷 灵巧 触及 弹药 装填）和 \`attack.magic\`：双持「用轻型武器」写 \`includes(attack.props, '轻型')\`。
 - **对另一目标再来一次** \`repeatAction\`：结算期间（命中 / 失手窗口里）对挑中的目标再执行一次这次动作，不再付代价。要配记号限制次数，不然会一直跳。
 - **把一次攻击换成施展戏法**（战争魔法、额外攻击换戏法）：写一个动作 \`activation: 'none'\`、\`cost: [{ economy: 'attack' }]\`、\`targeting: { type: 'creature', count: 1 }\`，
   root 里先 \`choose\`（\`pool: { from: 'ownCantrips', castTime: 'action', list: '法师' }\`、\`var: 'k'\`）再 \`castFrom\`（\`fromVar: 'k'\`、\`to: 'target'\`）。
   一次花几次攻击写 \`{ economy: 'attack', n: 2 }\`（精通战争魔法：两次攻击换一道 1～2 环法术，pool 用 \`ownSpells\` 加 \`minLevel\` / \`maxLevel\`；castFrom 不写 cost 就照常花法术位）。
 - **改某一类动作的激活方式**（瞬发法术）：效应的 \`actionMods: [{ on: { tag: 'spell', activation: 'action' }, activation: 'bonus', once: true }]\` —— 持有者下一个带 spell 标签、原本是动作的动作改用附赠动作；\`once\` = 用上一次效应就结束。\`on\` 不写 = 所有动作。
-- **改射程**（远程法术）：效应的 \`actionMods: [{ on: { tag: 'spell' }, rangeMult: 2, touchRange: 30 }]\`（射程乘几 / 触碰改成几尺），配 \`endsOn: [{ event: 'spellCast', when: 'event.actor == self.id' }]\` 施完就散。射程由界面选目标时检查。
+- **改射程**（远程法术）：效应的 \`actionMods: [{ on: { tag: 'spell' }, rangeMult: 2, touchRange: 30 }]\`（射程乘几 / 触碰改成几尺；\`rangeBonus: 60\` = 射程加 60 尺，先乘后加），配 \`endsOn: [{ event: 'spellCast', when: 'event.actor == self.id' }]\` 施完就散。射程由界面选目标时检查。
 
 **某人开始 / 结束回合时**（「敌人在你 10 尺内开始回合时」）：\`on: 'turnStarted'\`、\`role: 'enemy'\`（或 ally / any），\`when: 'dist(self, target) <= 10'\` —— 回合窗口里 \`target\` 就是回合的主人；
 写在效应里、只管承受者自己回合的用 \`role: 'actor'\`。灵光（aura）授予的触发器也一样。
@@ -277,7 +279,8 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
 **借机攻击**是规则数据（\`XPHB:action:借机攻击\` 里 id 为 \`opportunityAttack\` 的反应，挂在 \`leftReach\` 上，\`when: 'event.provokes'\`），所有生物都有，不用写：
 走的人离开敌人的触及范围（有触及武器 10 尺，否则 5 尺）时，和别的「离开触及范围时」能力在同一个决定里问。界面上手动「用反应攻击」也走它。
 - 「移动不引发借机攻击」的效应写 \`flags: { cannot: ['provoke'] }\`；「不能借机攻击」写 \`flags: { cannot: ['opportunityAttack'] }\`；「不能对你借机攻击」写 \`cannot: ['opportunityAttack:source']\`（效应来源 = 你）。
-  \`cannot\` 里写动作 id 都是这个意思：不能用那个动作 / 不能对来源用。
+  \`cannot\` 里写动作 id 都是这个意思：不能用那个动作 / 不能对来源用。通用动作的 id 都是 \`use\`，要按**动作键**写：「不能撤离」= \`cannot: ['XPHB:action:撤离']\`。
+  \`actionMods\` 的 \`on.names\` 只管某几道法术 / 动作（名字、键，或 \`effect.state.spell\`：施加时选的那道）：魔能长枪「选定的戏法射程 +N」。
 - 「借机攻击命中时」（哨兵·阻拦、坚韧复仇）：attackHit 触发器 \`when: "attack.melee && action.parent.key == 'XPHB:action:借机攻击'"\`（借机攻击里跑的武器攻击，外层动作就是它）。不要挂效应去猜。
 - 「可以对它借机攻击」（哨兵·守护者：撤离了也能打）：写一个反应动作，\`trigger: { on: 'leftReach', role: 'target', aim: 'actor', when: '!event.provokes' }\`，
   root 是 \`{ kind: 'castFrom', from: 'XPHB:action:借机攻击#opportunityAttack', to: 'target', cost: [] }\` —— 借用规则里的借机攻击，命中时的能力照样认得。

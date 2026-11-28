@@ -84,7 +84,7 @@ const ROLL_PRE = T.obj({
 });
 const ATTACK = T.obj({
   melee: T.bool, ranged: T.bool, weapon: T.bool, spell: T.bool, unarmed: T.bool, finesse: T.bool, reach: T.bool,
-  ability: T.str, damageType: T.str, item: T.str, mastery: T.str, props: T.list(T.str), magic: T.bool,
+  ability: T.str, damageType: T.str, item: T.str, mastery: T.str, props: T.list(T.str), magic: T.bool, weaponRef: T.str,
 });
 /** 动作实例（instance.ts）：正在结算的那次动作；不在动作里 = null */
 const ACTION = T.obj({
@@ -403,7 +403,7 @@ export function makeEnv(tx: Tx, d: ScopeData, assumptions?: string[]): EvalEnv {
         case 'score': return { ...view().score };
         case 'slot': return { level: need(d.slot, 'slot（不是施法）') };
         case 'roll': return need(d.roll, 'roll');
-        case 'attack': return { props: [], magic: false, ...need(d.attack, 'attack') } as unknown as Record<string, Value>;
+        case 'attack': return { props: [], magic: false, weaponRef: '', ...need(d.attack, 'attack') } as unknown as Record<string, Value>;
         case 'damage': return need(d.damage, 'damage');
         case 'event': return need(d.event, 'event') as Record<string, Value>;
         case 'effect': {

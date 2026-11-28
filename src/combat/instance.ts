@@ -161,7 +161,7 @@ export function actionValue(tx: Tx, a: ActionInstance | null): Value {
     name: a.name, key: a.key, kind: a.kind, economy: a.economy, onMyTurn: a.onMyTurn, tags: [...(a.tags ?? [])],
     by: tx.state.combatants[a.by] ? refOf(tx, a.by) : null,
     spell: a.spell ? { ...a.spell, lists: [...a.spell.lists] } : null,
-    attack: a.attack ? ({ props: [], magic: false, ...a.attack } as unknown as Record<string, Value>) : null,
+    attack: a.attack ? ({ props: [], magic: false, weaponRef: '', ...a.attack } as unknown as Record<string, Value>) : null,
     targets: a.targets.filter((t) => tx.state.combatants[t]).map((t) => refOf(tx, t)),
     targetCount: a.targets.length,
     zone: a.zone ?? null,

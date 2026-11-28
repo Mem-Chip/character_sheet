@@ -3,7 +3,7 @@ import { applyDamagePacket, applyHeal, grantTempHp, maxDiceFor, normType, rollCo
 import { controllerOf, d20Test, rollValue } from './d20';
 import { newCastPlan, type CastPlan } from './castplan';
 import { currentAction, logTurn, markAction, resultOf, spellMetaOf, type ActionInstance } from './instance';
-import { activeTemplates, applyEffect, conditionsInNodes, effectImplies, effectiveView, effectsOf, endConcentration, endEffect, findEffect, skillBonus, startConcentration } from './effects';
+import { activeTemplates, applyEffect, conditionsInNodes, effectImplies, effectiveView, effectsOf, endConcentration, endEffect, findEffect, skillBonus, startConcentration, templateOf as templateOfEffect } from './effects';
 import { makeEnv, nameOf, type ScopeData } from './scope';
 import { entryOf } from './collect';
 import { placeSummon, placeZone, relocateZone, shove } from './space';
@@ -381,7 +381,46 @@ function runNode(tx: Tx, n: Node, ctx: ExecCtx): void {
             (m.name && (e.name === m.name || subOf(e.key) === m.name)) ||
             (m.tag && e.tags.includes(m.tag)) ||
             (m.implies && effectImplies(tx, e, m.implies));
-          if (hit) endEffect(tx, e.id, `被「${ctx.actionName}」移除`, ctx.cause);
+          if (!hit) continue;
+          // levels：按等级累加的效应（力竭）只降几级，降到 0 才移除
+          const lv = Number(e.state.level ?? 0);
+          if (n.levels !== undefined && templateOfEffect(tx, e)?.stack === 'level' && lv > 0) {
+            const next = lv - Math.max(0, num(tx, ctx, n.levels, '降几级'));
+            if (next > 0) {
+              tx.emit('effectUpdated', { id: e.id, patch: { state: { ...e.state, level: next } } }, ctx.cause);
+              tx.emit('effectLevel', { bearer: e.bearer, key: e.key, name: e.name, level: next }, ctx.cause);
+              tx.emit('note', { text: `${ctx.actionName}：${nameOf(tx, id)} 的${e.name}降到 ${next} 级`, owner: ctx.self, target: id }, ctx.cause);
+              continue;
+            }
+          }
+          endEffect(tx, e.id, `被「${ctx.actionName}」移除`, ctx.cause);
+        }
+      }
+      return;
+    }
+    case 'restoreSlot': {
+      // 恢复已用的法术位：level = 正好这一环；max = 不超过这一环（几环都有用过的就问恢复哪一环）；n 次
+      for (const id of recipients(tx, ctx, n.to ?? 'self')) {
+        const c = tx.state.combatants[id];
+        if (!c) continue;
+        const exact = n.level !== undefined ? num(tx, ctx, n.level, '恢复几环') : null;
+        const max = n.max !== undefined ? num(tx, ctx, n.max, '最高几环') : 9;
+        let k = n.n === undefined ? 1 : Math.max(0, num(tx, ctx, n.n, '恢复几个'));
+        while (k-- > 0) {
+          const used = tx.state.combatants[id].live.slotsUsed;
+          const levels = Object.keys(used).map(Number).filter((l) => (used[l] ?? 0) > 0 && (exact !== null ? l === exact : l <= max)).sort((a, b) => b - a);
+          if (!levels.length) { tx.emit('note', { text: `${ctx.actionName}：${c.name} 没有${exact !== null ? ` ${exact} 环` : max < 9 ? ` ${max} 环以下` : ''}用过的法术位可以恢复`, owner: ctx.self, target: id }, ctx.cause); break; }
+          let level = levels[0];
+          if (levels.length > 1) {
+            const v = tx.decide({
+              kind: 'choose', to: controllerOf(tx, id), prompt: `${ctx.actionName}：恢复哪一环的法术位？`, multi: false,
+              options: levels.map((l) => ({ id: String(l), label: `${l} 环（用了 ${used[l]} 个）` })), default: [String(levels[0])],
+            });
+            const pick = Number(Array.isArray(v) ? v[0] : v);
+            if (levels.includes(pick)) level = pick;
+          }
+          tx.emit('slotUsed', { id, level, used: used[level] - 1 }, ctx.cause);
+          tx.emit('note', { text: `${ctx.actionName}：${c.name} 恢复一个 ${level} 环法术位`, owner: ctx.self, target: id }, ctx.cause);
         }
       }
       return;
@@ -1521,11 +1560,11 @@ export function payCosts(tx: Tx, id: Id, costs: Cost[], label: string, cause: nu
 export function scaleDuration(d: Duration, k: number): Duration {
   if (k === 1 || d.instant || d.manual) return d;
   const DAY = 24 * 60 * 10;
-  const r = (d.rounds ?? 0) + (d.minutes ?? 0) * 10 + (d.hours ?? 0) * 600;
+  const r = (d.rounds ?? 0) + (d.minutes ?? 0) * 10 + (d.hours ?? 0) * 600 + (d.days ?? 0) * 14400;
   if (!r) return d;
   const n = Math.min(DAY, Math.round(r * k));
   const out: Duration = { ...d };
-  delete out.rounds; delete out.minutes; delete out.hours;
+  delete out.rounds; delete out.minutes; delete out.hours; delete out.days;
   if (n % 600 === 0) out.hours = n / 600; else if (n % 10 === 0) out.minutes = n / 10; else out.rounds = n;
   return out;
 }
@@ -1533,7 +1572,7 @@ export function scaleDuration(d: Duration, k: number): Duration {
 /** 持续时间折成轮数（区域没有专注时按它消失） */
 function roundsOf(d: Duration | undefined): number {
   if (!d) return 0;
-  return (d.rounds ?? 0) + (d.minutes ?? 0) * 10 + (d.hours ?? 0) * 600;
+  return (d.rounds ?? 0) + (d.minutes ?? 0) * 10 + (d.hours ?? 0) * 600 + (d.days ?? 0) * 14400;
 }
 
 export function collectDamageDefs(nodes: Node[], out: Record<string, Extract<Node, { kind: 'damage' }>> = {}): Record<string, Extract<Node, { kind: 'damage' }>> {
@@ -1551,7 +1590,7 @@ export function weaponAction(row: AttackRow): Action {
   const attack: Partial<AttackInfo> = {
     melee: row.melee, ranged: row.ranged, weapon: true, spell: false, unarmed: false, finesse: row.finesse,
     reach: !!row.reach, ability: row.ability, damageType: normType(row.damageType), item: row.name, mastery: row.mastery ?? null,
-    props: [...(row.props ?? [])], magic: !!row.magic,
+    props: [...(row.props ?? [])], magic: !!row.magic, weaponRef: `weapon:${row.id}`,
   };
   return {
     id: row.id,
@@ -1698,9 +1737,18 @@ const scalesWithSlot = (a: Action) => JSON.stringify(a.root).includes('slot.leve
 const ACT_CN: Record<string, string> = { action: '动作', bonus: '附赠动作', reaction: '反应', free: '免费', none: '' };
 
 /** 这条 actionMod 管不管这个动作 */
-function modCovers(m: ActionMod, action: Action): boolean {
+function modCovers(m: ActionMod, action: Action, tx?: Tx, effect?: ActiveEffect): boolean {
   if (m.on?.tag && !(action.tags ?? []).includes(m.on.tag)) return false;
   if (m.on?.activation && action.activation !== m.on.activation) return false;
+  if (m.on?.names) {
+    // 名字可以写 `effect.state.spell`（施加时选的那道法术，存的是法术键或名字）
+    const names = m.on.names.map((n) => {
+      if (!n.startsWith('effect.') || !tx || !effect) return n;
+      const v = run(n, makeEnv(tx, { self: effect.bearer, source: effect.source, effect }));
+      return v instanceof Unknown || v == null ? '' : String(v);
+    });
+    if (!names.some((n) => n && (n === action.name || n.endsWith(`:${action.name}`) || n.endsWith(`#${action.id}`)))) return false;
+  }
   return true;
 }
 
@@ -1708,7 +1756,7 @@ function modCovers(m: ActionMod, action: Action): boolean {
 function activationModOf(tx: Tx, actor: Id, action: Action): { effect: ActiveEffect; mod: ActionMod } | undefined {
   for (const a of activeTemplates(tx, actor)) {
     for (const mod of a.tpl.actionMods ?? []) {
-      if (mod.activation && mod.activation !== action.activation && modCovers(mod, action)) return { effect: a.effect, mod };
+      if (mod.activation && mod.activation !== action.activation && modCovers(mod, action, tx, a.effect)) return { effect: a.effect, mod };
     }
   }
   return undefined;
@@ -1725,9 +1773,9 @@ export function effectiveRange(tx: Tx, actor: Id, action: Action): number | null
   let out = base;
   for (const a of activeTemplates(tx, actor)) {
     for (const m of a.tpl.actionMods ?? []) {
-      if (!modCovers(m, action)) continue;
+      if (!modCovers(m, action, tx, a.effect)) continue;
       if (r === 'touch' && m.touchRange) out = Math.max(out, m.touchRange);
-      else if (typeof r === 'number' && m.rangeMult) out = Math.max(out, r * m.rangeMult);
+      else if (typeof r === 'number' && (m.rangeMult || m.rangeBonus)) out = Math.max(out, r * (m.rangeMult ?? 1) + (m.rangeBonus ?? 0));
     }
   }
   return out;
@@ -1772,7 +1820,8 @@ export function executeAction(tx: Tx, o: ExecuteOpts): void {
       throw new Rejected(`${c.name} 现在无法执行${ACT_CN[act]}（失能）`);
     }
     const cannot = new Set(activeTemplates(tx, actor).flatMap((a) => a.tpl.flags?.cannot ?? []));
-    if (cannot.has(action.id)) throw new Rejected(`${c.name} 现在不能用「${action.name}」`);
+    // 写动作 id，或者动作的键（`XPHB:action:撤离`、`XPHB:action:撤离#use`）：通用动作的 id 多半都叫 use，只能按键区分
+    if (cannot.has(action.id) || cannot.has(entryKey) || cannot.has(o.actionKey)) throw new Rejected(`${c.name} 现在不能用「${action.name}」`);
     if (isSpell && cannotCastSpell(tx, actor, action)) throw new Rejected(`${c.name} 现在不能施法`);
     if (action.concentration && cannot.has('concentrate')) throw new Rejected(`${c.name} 现在无法保持专注`);
     if (action.requires !== undefined) {

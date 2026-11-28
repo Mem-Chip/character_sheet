@@ -101,13 +101,19 @@ export interface Flags {
  */
 export interface ActionMod {
   /** 管哪些动作：tag = 动作带这个标签（spell / weapon / item…）；activation = 原本是这种激活方式的 */
-  on?: { tag?: string; activation?: 'action' | 'bonus' | 'reaction' };
+  on?: {
+    tag?: string; activation?: 'action' | 'bonus' | 'reaction';
+    /** 只管这几道法术 / 动作（动作名或条目键；可以写 `effect.state.x`）：魔能长枪「选定的戏法」 */
+    names?: string[];
+  };
   /** 改成这种激活方式（用反应发起的动作不管） */
   activation?: 'action' | 'bonus' | 'reaction' | 'free';
   /** 用上一次（改了某个动作的激活方式并执行了）这个效应就结束 */
   once?: boolean;
   /** 射程乘几（只管写了尺数的） */
   rangeMult?: number;
+  /** 射程加几尺（法术射手 +60 尺这类；先乘后加） */
+  rangeBonus?: number;
   /** 触碰的改成几尺 */
   touchRange?: number;
 }
@@ -117,8 +123,10 @@ export interface Duration {
   rounds?: number;
   minutes?: number;
   hours?: number;
+  /** 天（1 天 = 24 小时；战斗外用「时间流逝」推进） */
+  days?: number;
   until?: { at: 'turnStart' | 'turnEnd'; of: 'bearer' | 'source'; nth?: number };
-  max?: { rounds?: number; minutes?: number; hours?: number };
+  max?: { rounds?: number; minutes?: number; hours?: number; days?: number };
   saveEnds?: { ability: Ability; dc?: ExprSrc; at: 'turnStart' | 'turnEnd' };
   endsOn?: Array<{ event: string; when?: ExprSrc }>;
   manual?: true;
@@ -333,6 +341,8 @@ export interface AttackInfo {
   ability: Ability | null;
   damageType: string;
   item: string | null;
+  /** 武器攻击：`weapon:<攻击行 id>`，和 choose 的 pool attacks 挑出来的值一样（`attack.weapon == effect.state.weapon`） */
+  weaponRef?: string;
   mastery: string | null;
   /** 武器词条（中文：轻型 / 重型 / 双手 / 多用 / 投掷 / 灵巧 / 触及 / 弹药 / 装填 / 特殊）：includes(attack.props, '轻型') */
   props?: string[];
@@ -429,7 +439,16 @@ export type Node =
       whileInZone?: boolean;
     }
   /** match.implies：带着这个状态的效应（连隐含的：恐惧术的效应隐含恐慌）都移除（意念守护「结束魅惑或恐慌」） */
-  | { kind: 'removeEffect'; match: { key?: string; name?: string; tag?: string; implies?: string }; from?: NodeTarget }
+  | {
+      kind: 'removeEffect'; match: { key?: string; name?: string; tag?: string; implies?: string }; from?: NodeTarget;
+      /** 按等级累加的效应（力竭）只降几级，降到 0 才移除（「减少一级力竭」写 levels: '1'） */
+      levels?: ExprSrc;
+    }
+  /**
+   * **恢复已用的法术位**（秘法回复、振奋魔法、魔力回流）：level = 正好这一环；max = 不超过这一环（几环都用过时让人挑）；n 个（缺省 1）。
+   * to 缺省 self。没有用过的就在日志里说一声
+   */
+  | { kind: 'restoreSlot'; level?: ExprSrc; max?: ExprSrc; n?: ExprSrc; to?: NodeTarget }
   /**
    * **把效应转给另一个生物**（脆弱诅咒「目标死了转给新目标」、巫咒大师）：from（缺省 target）身上符合 match 的效应改由 to 承受，
    * 剩余持续时间、来源、state 都不变。to 缺省让人挑（chooseTargets 的 within / from 那套筛法写在 pick 里）

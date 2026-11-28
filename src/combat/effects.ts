@@ -127,8 +127,8 @@ export function exhaustionOf(tx: Tx, bearer: Id): number {
   return e ? Number(e.state.level ?? 1) : 0;
 }
 
-export const roundsOf = (d?: { rounds?: number; minutes?: number; hours?: number }): number =>
-  d ? (d.rounds ?? 0) + (d.minutes ?? 0) * 10 + (d.hours ?? 0) * 600 : 0;
+export const roundsOf = (d?: { rounds?: number; minutes?: number; hours?: number; days?: number }): number =>
+  d ? (d.rounds ?? 0) + (d.minutes ?? 0) * 10 + (d.hours ?? 0) * 600 + (d.days ?? 0) * 14400 : 0;
 
 /* ------------------------------ 技能与荒野形态合并 ------------------------------ */
 

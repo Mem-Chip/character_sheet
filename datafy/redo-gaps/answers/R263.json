@@ -94,12 +94,13 @@
      },
      "from": "target",
      "pick": {
-      "from": "enemies",
+      "from": "all",
       "within": {
        "ft": "90"
       },
       "filter": "canSee(self, target)",
       "exclude": [
+       "self",
        "target"
       ],
       "prompt": "脆弱诅咒：转给哪个生物"
