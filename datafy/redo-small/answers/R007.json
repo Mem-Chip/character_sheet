@@ -1,0 +1,64 @@
+{
+ "name": "荒野复苏",
+ "automation": "partial",
+ "text": "两个用法：① 法术位换荒野形态次数 —— 每个你的回合一次，只在自己没有荒野形态次数时可用，扣一个法术位、加一次荒野形态次数，本回合再用会挡下来；② 荒野形态次数换 1 环法术位 —— 扣一次荒野形态次数并记下「长休前不能再这样」，引擎恢复一个已用的 1 环法术位。原文是「获得」一个 1 环法术位，引擎只能恢复已经用过的 1 环位：1 环位都没用过时不会多出额外的法术位，请自己留意。",
+ "actions": [
+  {
+   "id": "slot-to-wildshape",
+   "name": "荒野复苏：法术位换荒野形态次数",
+   "activation": "free",
+   "requires": "turn.isMine && self.resource('wildshape-uses') <= 0 && !self.hasEffect('荒野复苏：本回合已用')",
+   "cost": [
+    {
+     "slot": {
+      "min": 1
+     }
+    }
+   ],
+   "root": [
+    {
+     "kind": "resource",
+     "id": "wildshape-uses",
+     "delta": 1
+    },
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "荒野复苏：本回合已用"
+    }
+   ]
+  },
+  {
+   "id": "wildshape-to-slot",
+   "name": "荒野复苏：荒野形态次数换 1 环法术位",
+   "activation": "free",
+   "requires": "self.resource('wildshape-uses') > 0",
+   "cost": [
+    {
+     "resource": "wildshape-uses"
+    },
+    {
+     "resource": "wild-resurgence-slot"
+    }
+   ],
+   "root": [
+    {
+     "kind": "restoreSlot",
+     "level": "1"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "荒野复苏：本回合已用": {
+   "text": "本回合已经用法术位换过荒野形态次数。",
+   "duration": {
+    "until": {
+     "at": "turnEnd",
+     "of": "bearer",
+     "nth": 0
+    }
+   }
+  }
+ }
+}

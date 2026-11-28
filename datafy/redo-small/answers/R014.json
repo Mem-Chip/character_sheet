@@ -1,0 +1,202 @@
+{
+ "name": "渗透劲",
+ "automation": "partial",
+ "text": "以徒手打击命中时可消耗 4 点功力打入暗劲，持续的天数等于武僧等级（引擎按等级记天数，战斗外用「时间流逝」推进，也可手动结束）。你可以用一个动作，或在攻击动作中把一次攻击换成结束暗劲：目标进行体质豁免，失败受 10d12 力场伤害，成功受半；也可以无需动作直接结束暗劲不造成伤害。同一时间只能有一名生物处于暗劲中：引擎不查，打入新的暗劲前请自己先把旧的结束。",
+ "triggers": [
+  {
+   "id": "strike",
+   "label": "渗透劲：打入暗劲",
+   "on": "attackHit",
+   "role": "actor",
+   "optional": true,
+   "when": "attack.unarmed",
+   "cost": [
+    {
+     "resource": "功力",
+     "n": 4
+    }
+   ],
+   "do": [
+    {
+     "kind": "if",
+     "when": "self.levelOf('武僧') >= 20",
+     "then": [
+      {
+       "kind": "applyEffect",
+       "to": "target",
+       "template": "暗劲",
+       "duration": {
+        "days": 20
+       }
+      }
+     ],
+     "else": [
+      {
+       "kind": "if",
+       "when": "self.levelOf('武僧') >= 19",
+       "then": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "暗劲",
+         "duration": {
+          "days": 19
+         }
+        }
+       ],
+       "else": [
+        {
+         "kind": "if",
+         "when": "self.levelOf('武僧') >= 18",
+         "then": [
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "template": "暗劲",
+           "duration": {
+            "days": 18
+           }
+          }
+         ],
+         "else": [
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "template": "暗劲",
+           "duration": {
+            "days": 17
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "id": "use",
+   "name": "渗透劲：结束暗劲",
+   "activation": "action",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "filter": "target.hasEffect('暗劲')"
+   },
+   "root": [
+    {
+     "kind": "save",
+     "ability": "con",
+     "dc": "8 + self.pb + self.mod.wis",
+     "onFail": [
+      {
+       "kind": "damage",
+       "id": "ki",
+       "dice": "10d12",
+       "type": "力场"
+      }
+     ],
+     "onSuccess": [
+      {
+       "kind": "damage",
+       "ref": "ki",
+       "scale": 0.5
+      }
+     ]
+    },
+    {
+     "kind": "removeEffect",
+     "match": {
+      "name": "暗劲"
+     },
+     "from": "target"
+    }
+   ]
+  },
+  {
+   "id": "attack",
+   "name": "渗透劲：以一次攻击结束暗劲",
+   "activation": "none",
+   "cost": [
+    {
+     "economy": "attack"
+    }
+   ],
+   "requires": "turn.isMine",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "filter": "target.hasEffect('暗劲')"
+   },
+   "text": "在自己的回合执行攻击动作时，可以将其中一次攻击替换为此动作。若如此做，你和目标必须处于同一个存在位面（由人确认）。",
+   "root": [
+    {
+     "kind": "if",
+     "when": "ask('你和目标是否处于同一个存在位面？')",
+     "then": [
+      {
+       "kind": "save",
+       "ability": "con",
+       "dc": "8 + self.pb + self.mod.wis",
+       "onFail": [
+        {
+         "kind": "damage",
+         "id": "ki",
+         "dice": "10d12",
+         "type": "力场"
+        }
+       ],
+       "onSuccess": [
+        {
+         "kind": "damage",
+         "ref": "ki",
+         "scale": 0.5
+        }
+       ]
+      },
+      {
+       "kind": "removeEffect",
+       "match": {
+        "name": "暗劲"
+       },
+       "from": "target"
+      }
+     ],
+     "else": [
+      {
+       "kind": "note",
+       "text": "你和目标不在同一个存在位面，不能用攻击结束暗劲"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "release",
+   "name": "渗透劲：结束暗劲（不造成伤害）",
+   "activation": "free",
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "filter": "target.hasEffect('暗劲')"
+   },
+   "root": [
+    {
+     "kind": "removeEffect",
+     "match": {
+      "name": "暗劲"
+     },
+     "from": "target"
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "暗劲": {
+   "text": "在你使用动作结束之前是无害的。持续时间为武僧等级的天数；同一时间只能有一名生物处于此效应中。"
+  }
+ }
+}

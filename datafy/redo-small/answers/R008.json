@@ -1,0 +1,22 @@
+{
+ "name": "预言专家",
+ "automation": "full",
+ "text": "消耗法术位施展二环或更高的预言学派法术后，可以恢复一个已消耗的法术位：环阶必须低于所施法术的施放环阶，且不高于 5 环（几环都用过时让人挑）。",
+ "triggers": [
+  {
+   "id": "recover",
+   "label": "预言专家：恢复法术位",
+   "on": "spellCast",
+   "role": "actor",
+   "window": "after",
+   "optional": true,
+   "when": "action.spell.school == '预言' && action.spell.level >= 2 && action.spell.slot >= 2",
+   "do": [
+    {
+     "kind": "restoreSlot",
+     "max": "min(5, action.spell.slot - 1)"
+    }
+   ]
+  }
+ ]
+}

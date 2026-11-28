@@ -1,0 +1,69 @@
+{
+ "name": "基础毒药",
+ "automation": "partial",
+ "text": "以一个附赠动作将一小瓶基础毒药涂抹在你选的一把武器上（只有一件武器就不问）。持续1分钟或直到造成额外伤害。涂毒的武器造成穿刺或挥砍伤害时，目标额外受到 1d4 点毒素伤害，毒药随即失效。涂抹在弹药上（至多三枚）的情况引擎不管三发的限制：涂在弓弩上会在第一次额外伤害后失效，需要时请自己再涂。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "涂抹基础毒药",
+   "activation": "bonus",
+   "cost": [
+    {
+     "resource": "物品:基础毒药"
+    }
+   ],
+   "targeting": {
+    "type": "self"
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "基础毒药：涂在哪件武器上？",
+     "pool": {
+      "from": "attacks"
+     },
+     "var": "w"
+    },
+    {
+     "kind": "applyEffect",
+     "to": "self",
+     "template": "基础毒药",
+     "state": {
+      "weapon": "vars.w"
+     }
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "基础毒药": {
+   "duration": {
+    "minutes": 1
+   },
+   "triggers": [
+    {
+     "id": "poison-hit",
+     "label": "基础毒药：附加毒素伤害",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "before",
+     "when": "attack.weapon && attack.weaponRef == effect.state.weapon && (attack.damageType == '穿刺' || attack.damageType == '挥砍')",
+     "do": [
+      {
+       "kind": "addDamage",
+       "dice": "1d4",
+       "type": "毒素"
+      },
+      {
+       "kind": "removeEffect",
+       "from": "self",
+       "match": {
+        "name": "基础毒药"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

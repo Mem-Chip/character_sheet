@@ -1201,7 +1201,7 @@
   "XPHB:德鲁伊:荒野复苏:5": {
    "name": "荒野复苏",
    "automation": "partial",
-   "text": "两个用法里，扣次数的那一半自动：① 法术位换荒野形态次数 —— 每个你的回合一次，只在自己没有荒野形态次数时可用，引擎扣法术位、加一次荒野形态次数，本回合再用会挡下来；② 荒野形态次数换 1 环法术位 —— 引擎扣荒野形态次数并记下「长休前不能再这样」，但 1 环法术位本身请手动加上（引擎没有生成法术位的接口）。",
+   "text": "两个用法：① 法术位换荒野形态次数 —— 每个你的回合一次，只在自己没有荒野形态次数时可用，扣一个法术位、加一次荒野形态次数，本回合再用会挡下来；② 荒野形态次数换 1 环法术位 —— 扣一次荒野形态次数并记下「长休前不能再这样」，引擎恢复一个已用的 1 环法术位。原文是「获得」一个 1 环法术位，引擎只能恢复已经用过的 1 环位：1 环位都没用过时不会多出额外的法术位，请自己留意。",
    "actions": [
     {
      "id": "slot-to-wildshape",
@@ -1243,8 +1243,8 @@
      ],
      "root": [
       {
-       "kind": "note",
-       "text": "荒野复苏：获得一个 1 环法术位（请手动加到法术位上），完成一次长休前不能再次这样做。"
+       "kind": "restoreSlot",
+       "level": "1"
       }
      ]
     }
@@ -3604,8 +3604,25 @@
   },
   "XPHB:法师:预言专家:6": {
    "name": "预言专家",
-   "automation": "manual",
-   "text": "消耗法术位施展二环或更高的预言学派法术后，可以恢复一个已消耗的法术位，恢复的环阶须低于所施法术且不高于 5 环。引擎没有恢复法术位的节点，而且要按学派判断法术，需人工处理。",
+   "automation": "full",
+   "text": "消耗法术位施展二环或更高的预言学派法术后，可以恢复一个已消耗的法术位：环阶必须低于所施法术的施放环阶，且不高于 5 环（几环都用过时让人挑）。",
+   "triggers": [
+    {
+     "id": "recover",
+     "label": "预言专家：恢复法术位",
+     "on": "spellCast",
+     "role": "actor",
+     "window": "after",
+     "optional": true,
+     "when": "action.spell.school == '预言' && action.spell.level >= 2 && action.spell.slot >= 2",
+     "do": [
+      {
+       "kind": "restoreSlot",
+       "max": "min(5, action.spell.slot - 1)"
+      }
+     ]
+    }
+   ],
    "tags": [
     "ai",
     "未审"
@@ -14788,7 +14805,7 @@
   "XPHB:武僧:渗透劲:17": {
    "name": "渗透劲",
    "automation": "partial",
-   "text": "以徒手打击命中时可消耗 4 点功力打入暗劲（持续天数为武僧等级，需手动结束）。在同一时间只能有一名生物处于此效应中。你可以用一个动作，或在攻击动作中消耗一次攻击结束暗劲：目标进行体质豁免，失败受 10d12 力场伤害，成功受半；也可以无需动作直接结束暗劲不造成伤害。",
+   "text": "以徒手打击命中时可消耗 4 点功力打入暗劲，持续的天数等于武僧等级（引擎按等级记天数，战斗外用「时间流逝」推进，也可手动结束）。你可以用一个动作，或在攻击动作中把一次攻击换成结束暗劲：目标进行体质豁免，失败受 10d12 力场伤害，成功受半；也可以无需动作直接结束暗劲不造成伤害。同一时间只能有一名生物处于暗劲中：引擎不查，打入新的暗劲前请自己先把旧的结束。",
    "triggers": [
     {
      "id": "strike",
@@ -14805,9 +14822,60 @@
      ],
      "do": [
       {
-       "kind": "applyEffect",
-       "to": "target",
-       "template": "暗劲"
+       "kind": "if",
+       "when": "self.levelOf('武僧') >= 20",
+       "then": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "暗劲",
+         "duration": {
+          "days": 20
+         }
+        }
+       ],
+       "else": [
+        {
+         "kind": "if",
+         "when": "self.levelOf('武僧') >= 19",
+         "then": [
+          {
+           "kind": "applyEffect",
+           "to": "target",
+           "template": "暗劲",
+           "duration": {
+            "days": 19
+           }
+          }
+         ],
+         "else": [
+          {
+           "kind": "if",
+           "when": "self.levelOf('武僧') >= 18",
+           "then": [
+            {
+             "kind": "applyEffect",
+             "to": "target",
+             "template": "暗劲",
+             "duration": {
+              "days": 18
+             }
+            }
+           ],
+           "else": [
+            {
+             "kind": "applyEffect",
+             "to": "target",
+             "template": "暗劲",
+             "duration": {
+              "days": 17
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
       }
      ]
     }
@@ -14826,7 +14894,7 @@
       {
        "kind": "save",
        "ability": "con",
-       "dc": "8 + self.pb + max(self.mod.dex, self.mod.wis)",
+       "dc": "8 + self.pb + self.mod.wis",
        "onFail": [
         {
          "kind": "damage",
@@ -14876,7 +14944,7 @@
         {
          "kind": "save",
          "ability": "con",
-         "dc": "8 + self.pb + max(self.mod.dex, self.mod.wis)",
+         "dc": "8 + self.pb + self.mod.wis",
          "onFail": [
           {
            "kind": "damage",
@@ -14932,10 +15000,7 @@
    ],
    "effects": {
     "暗劲": {
-     "text": "在你使用动作结束之前是无害的。同一时间只能有一名生物处于此效应中。持续时间为武僧等级的天数（手动结束）。",
-     "duration": {
-      "manual": true
-     }
+     "text": "在你使用动作结束之前是无害的。持续时间为武僧等级的天数；同一时间只能有一名生物处于此效应中。"
     }
    },
    "tags": [

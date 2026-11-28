@@ -1,0 +1,124 @@
+{
+ "name": "振奋魔法",
+ "automation": "full",
+ "text": "以一个动作触碰一个生物（可为自己），提供以下增益之一：①10分钟内，该生物攻击检定或属性检定可额外加 1d3；②掷 1d3，目标恢复一个环数小于等于掷骰结果的法术位（目标自选环阶；几环都用过时让人挑）。享受过②的生物直到下次长休前不能再次从此特性恢复法术位。次数等于熟练加值，长休恢复。",
+ "actions": [
+  {
+   "id": "use",
+   "name": "振奋魔法",
+   "activation": "action",
+   "cost": [
+    {
+     "resource": "bolstering-magic"
+    }
+   ],
+   "targeting": {
+    "type": "creature",
+    "count": 1,
+    "range": "touch"
+   },
+   "root": [
+    {
+     "kind": "choose",
+     "prompt": "振奋魔法：选择赋予的增益",
+     "options": [
+      {
+       "label": "检定加骰：10分钟内攻击与属性检定 +1d3",
+       "do": [
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "振奋检定",
+         "duration": {
+          "minutes": 10
+         }
+        }
+       ]
+      },
+      {
+       "label": "恢复法术位：掷 1d3 恢复相应环阶法术位（每次长休每人限一次）",
+       "when": "!target.hasEffect('振奋魔法：已恢复法术位')",
+       "do": [
+        {
+         "kind": "table",
+         "dice": "1d3",
+         "label": "振奋魔法",
+         "rows": [
+          {
+           "min": 1,
+           "text": "恢复一个 1 环或更低的法术位",
+           "do": [
+            {
+             "kind": "restoreSlot",
+             "max": "1",
+             "to": "target"
+            }
+           ]
+          },
+          {
+           "min": 2,
+           "text": "恢复一个 2 环或更低的法术位",
+           "do": [
+            {
+             "kind": "restoreSlot",
+             "max": "2",
+             "to": "target"
+            }
+           ]
+          },
+          {
+           "min": 3,
+           "text": "恢复一个 3 环或更低的法术位",
+           "do": [
+            {
+             "kind": "restoreSlot",
+             "max": "3",
+             "to": "target"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "kind": "applyEffect",
+         "to": "target",
+         "template": "振奋魔法：已恢复法术位"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "effects": {
+  "振奋检定": {
+   "text": "在投掷攻击检定或属性检定时额外掷一枚 1d3 加到检定结果中。",
+   "rollMods": [
+    {
+     "on": {
+      "kind": [
+       "attack",
+       "check"
+      ]
+     },
+     "who": "bearer",
+     "op": "addDice",
+     "value": "1d3",
+     "label": "振奋魔法：攻击与属性检定 +1d3"
+    }
+   ]
+  },
+  "振奋魔法：已恢复法术位": {
+   "text": "已经享受过振奋魔法的法术位恢复，直到下一次长休结束前不能再次从中获益。",
+   "duration": {
+    "endsOn": [
+     {
+      "event": "restCompleted",
+      "when": "event.kind == 'long'"
+     }
+    ]
+   }
+  }
+ }
+}
