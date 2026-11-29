@@ -997,6 +997,14 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .map-aoe.bad .cells { fill: var(--danger); }
 .map-aoe path:not(.cells) { fill-opacity: 0; }
 .rot-handle { fill: var(--sel); stroke: var(--panel); cursor: grab; }
+/* 底图工具：图片可以拖，棋子、区域名不挡着；别的工具下图片不接鼠标（MapView 里 pointer-events: none） */
+.map-box.tool-bg { cursor: default; }
+.map-box.tool-bg .map-bg { cursor: move; }
+.map-box.tool-bg [data-token], .map-box.tool-bg .zname { pointer-events: none !important; }
+.map-bg-sel > rect:first-child { fill: none; stroke: var(--sel); pointer-events: none; }
+.map-bg-sel .bg-handle { fill: var(--panel); stroke: var(--sel); }
+.map-bg-sel .bg-handle.nwse { cursor: nwse-resize; }
+.map-bg-sel .bg-handle.nesw { cursor: nesw-resize; }
 .map-ping { animation-name: ping-fade; animation-timing-function: linear; animation-fill-mode: forwards; pointer-events: none; }
 .map-ping circle { fill: var(--sel); }
 .map-ping circle.wave { fill: none; stroke: var(--sel); animation: ping-wave 1.2s ease-out 3; transform-box: fill-box; transform-origin: center; }

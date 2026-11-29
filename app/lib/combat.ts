@@ -121,9 +121,11 @@ export interface Remote {
 }
 
 export interface Stroke { id: string; by: number; color: string; width: number; pts: number[] }
+export interface MapImage { id: string; x: number; y: number; w: number; h: number }
 export interface MapState {
   grid: { size: number; ox: number; oy: number; cols: number; rows: number; show: boolean; diagonal?: '5' | '5-10-5'; paper?: string; line?: string; cover?: 'center' | 'corners'; coverK?: number };
-  bg: { img: string; w: number; h: number } | null;
+  /** 底图：一张张摆在地图上（世界坐标的位置、显示大小），先画的在下面；id 也是取图的 URL 参数 */
+  bgs?: MapImage[];
   strokes: Stroke[];
   tokens: Record<string, { x: number; y: number }>;
   /** 参与者 id → 自定义立绘头像 dataURL */

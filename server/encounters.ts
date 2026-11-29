@@ -10,7 +10,7 @@
  * - 隐藏：DM 可以把参与者藏起来（hidden），怪物的数值也只给 DM 看。只在界面上藏 ——
  *   数据照样发给所有人，私人网站够用了。
  * - 指令框（chat）：/r、/pr 掷骰，服务器掷，单独的 SSE 事件 `chat`，不进战斗事务。
- * - 地图（map）：格子、底图、画笔、棋子。和战斗规则分开存，改地图不进撤销记录，走单独的 SSE 事件 `map`。
+ * - 地图（map）：格子、底图（可以好几张，各自摆在地图上、可缩放）、画笔、棋子。和战斗规则分开存，改地图不进撤销记录，走单独的 SSE 事件 `map`。
  *   新操作发起时把棋子位置拍进事务（TxInput.positions），引擎据此自动算距离。
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -43,10 +43,13 @@ export interface Stroke { id: string; by: number; color: string; width: number; 
 export interface Shape { id: string; by: number; color: string; tpl: Record<string, number | string> }
 /** 当前回合的人这一回合走过的格子（key = 轮次:先攻位置，换人就作废） */
 export interface Trail { id: string; key: string; cells: Array<{ x: number; y: number }> }
+/** 一张底图：摆在世界坐标 (x, y)，显示成 w × h；id 就是 map_images 那一行的 id */
+export interface MapImage { id: string; x: number; y: number; w: number; h: number }
 export interface MapState {
-  /** 一格多少像素（底图坐标）、格子原点偏移、格子铺多大、显不显示 */
+  /** 一格多少像素（世界坐标）、格子原点偏移、格子铺多大、显不显示 */
   grid: { size: number; ox: number; oy: number; cols: number; rows: number; show: boolean; diagonal?: Diagonal; paper?: string; line?: string; cover?: 'center' | 'corners'; coverK?: number };
-  bg: { img: string; w: number; h: number } | null;
+  /** 底图，先画的在下面 */
+  bgs: MapImage[];
   strokes: Stroke[];
   /** 参与者 id → 格子坐标（占的左上角那一格） */
   tokens: Record<string, { x: number; y: number }>;
@@ -61,7 +64,21 @@ const MAX_FOG = 40000;
 /** '#abc' / '#aabbcc' / '#aabbcc80'；'' 清掉；其余保持原值 */
 const hexOr = (v: unknown, old?: string): string | undefined =>
   v === '' ? undefined : typeof v === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) ? v : old;
-const newMap = (): MapState => ({ grid: { size: 50, ox: 0, oy: 0, cols: 30, rows: 20, show: true }, bg: null, strokes: [], tokens: {}, shapes: [], trail: null });
+const newMap = (): MapState => ({ grid: { size: 50, ox: 0, oy: 0, cols: 30, rows: 20, show: true }, bgs: [], strokes: [], tokens: {}, shapes: [], trail: null });
+const MAX_BGS = 30;
+/** 旧存档只有一张底图（bg：铺在 0,0，格子铺满它）：换成一张摆在 0,0 的图，格子大小照旧盖住它 */
+export function upgradeMap(m: MapState & { bg?: { img: string; w: number; h: number } | null }): MapState {
+  if (m.bg !== undefined) {
+    const bg = m.bg;
+    delete m.bg;
+    if (bg && !m.bgs?.length) {
+      m.bgs = [{ id: bg.img, x: 0, y: 0, w: bg.w, h: bg.h }];
+      m.grid = { ...m.grid, cols: Math.max(1, Math.ceil((bg.w - m.grid.ox) / m.grid.size)), rows: Math.max(1, Math.ceil((bg.h - m.grid.oy) / m.grid.size)) };
+    }
+  }
+  m.bgs ??= [];
+  return m;
+}
 const SHAPE_KEYS: Record<string, string[]> = { circle: ['cx', 'cy', 'r'], rect: ['x', 'y', 'w', 'h'], cone: ['x', 'y', 'len', 'dir'], line: ['x', 'y', 'len', 'width', 'dir'] };
 const MAX_SHAPES = 200;
 const MAX_STROKES = 3000;
@@ -170,7 +187,7 @@ export function createEncounters(d: Deps) {
     const e = {
       id, campaignId: String(r.campaign_id), name: String(r.name),
       owners: meta.owners ?? {}, cards: meta.cards ?? {}, dice: meta.dice ?? {}, hidden: meta.hidden ?? [], chat: meta.chat ?? [],
-      actingAs: meta.actingAs ?? null, autoHid: meta.autoHid ?? [], dicePhys: meta.dicePhys ?? {}, diceColors: meta.diceColors ?? {}, diceOpen: !!meta.diceOpen, reveal: meta.reveal ?? {}, map: { ...newMap(), ...(meta.map ?? {}) }, rules: meta.rules ?? [], ownerRules: meta.ownerRules ?? [], seq: 0, watchers: new Set(), peers: new Map(),
+      actingAs: meta.actingAs ?? null, autoHid: meta.autoHid ?? [], dicePhys: meta.dicePhys ?? {}, diceColors: meta.diceColors ?? {}, diceOpen: !!meta.diceOpen, reveal: meta.reveal ?? {}, map: upgradeMap({ ...newMap(), ...(meta.map ?? {}) }), rules: meta.rules ?? [], ownerRules: meta.ownerRules ?? [], seq: 0, watchers: new Set(), peers: new Map(),
     } as unknown as Live;
     e.ctx = ctxOf(e);
     e.session = Session.restore(JSON.parse(String(r.save)) as SessionSave, e.ctx);
@@ -448,17 +465,38 @@ export function createEncounters(d: Deps) {
           coverK: b.coverK == null ? m.grid.coverK : Math.max(0.1, Math.min(1, Number(b.coverK) || 0.75)),
         };
         return null;
-      case 'bg': {
-        if (!dm) return '只有 DM 能换底图';
-        d.run('DELETE FROM map_images WHERE encounter_id = ?', e.id);
-        if (b.dataUrl == null) { m.bg = null; return null; }
-        const hit = String(b.dataUrl).match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+      case 'bgAdd': {
+        // 加一张底图：图存进 map_images，摆在 (x, y)、显示成 w × h（世界像素）
+        if (!dm) return '只有 DM 能放底图';
+        if (m.bgs.length >= MAX_BGS) return `底图最多 ${MAX_BGS} 张`;
+        const hit = String(b.dataUrl ?? '').match(/^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
         if (!hit) return '底图要 png / jpg / webp / gif';
-        const img = randomUUID();
-        d.run('INSERT INTO map_images (id, encounter_id, mime, data, created) VALUES (?, ?, ?, ?, ?)', img, e.id, hit[1], Buffer.from(hit[2], 'base64'), Date.now());
-        m.bg = { img, w: num(b.w, 1, 20000), h: num(b.h, 1, 20000) };
-        // 换了底图：格子按新图铺满（格子大小留着，DM 再对齐）
-        m.grid = { ...m.grid, ox: 0, oy: 0, cols: Math.ceil(m.bg.w / m.grid.size), rows: Math.ceil(m.bg.h / m.grid.size) };
+        const id = randomUUID();
+        d.run('INSERT INTO map_images (id, encounter_id, mime, data, created) VALUES (?, ?, ?, ?, ?)', id, e.id, hit[1], Buffer.from(hit[2], 'base64'), Date.now());
+        m.bgs.push({ id, x: num(b.x, -40000, 40000), y: num(b.y, -40000, 40000), w: num(b.w, 4, 40000), h: num(b.h, 4, 40000) });
+        return null;
+      }
+      case 'bgSet': {
+        // 挪 / 缩放一张底图；layer：'top' 'bottom' 'up' 'down' 调上下层
+        if (!dm) return '只有 DM 能动底图';
+        const i = m.bgs.findIndex((x) => x.id === String(b.id ?? ''));
+        if (i < 0) return '没有这张底图';
+        const im = m.bgs[i];
+        if (b.x != null) im.x = num(b.x, -40000, 40000);
+        if (b.y != null) im.y = num(b.y, -40000, 40000);
+        if (b.w != null) im.w = num(b.w, 4, 40000);
+        if (b.h != null) im.h = num(b.h, 4, 40000);
+        const last = m.bgs.length - 1;
+        const to = b.layer === 'top' ? last : b.layer === 'bottom' ? 0 : b.layer === 'up' ? Math.min(last, i + 1) : b.layer === 'down' ? Math.max(0, i - 1) : i;
+        if (to !== i) { m.bgs.splice(i, 1); m.bgs.splice(to, 0, im); }
+        return null;
+      }
+      case 'bgDel': {
+        if (!dm) return '只有 DM 能删底图';
+        const id = String(b.id ?? '');
+        if (!m.bgs.some((x) => x.id === id)) return '没有这张底图';
+        m.bgs = m.bgs.filter((x) => x.id !== id);
+        d.run('DELETE FROM map_images WHERE id = ? AND encounter_id = ?', id, e.id);
         return null;
       }
       case 'avatar': {
@@ -528,10 +566,12 @@ export function createEncounters(d: Deps) {
         // 从上一场复制地图（底图、格子、画笔；棋子不带）
         const src = typeof b.copyMapFrom === 'string' ? load(b.copyMapFrom) : null;
         const map = src && src.campaignId === m[1] ? { ...structuredClone(src.map), tokens: {}, trail: null } : null;
-        if (map?.bg) map.bg.img = randomUUID();
+        // 底图一张张复制一份（新 id），两场以后各删各的
+        const copies: Array<[string, string]> = [];
+        for (const im of map?.bgs ?? []) { const old = im.id; im.id = randomUUID(); copies.push([im.id, old]); }
         d.run('INSERT INTO encounters (id, campaign_id, name, save, meta, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)',
           id, m[1], name, JSON.stringify(s.save()), JSON.stringify({ ...(map ? { map } : {}), rules: hr }), now, now);
-        if (map?.bg) d.run('INSERT INTO map_images (id, encounter_id, mime, data, created) SELECT ?, ?, mime, data, ? FROM map_images WHERE encounter_id = ?', map.bg.img, id, now, src!.id);
+        for (const [nid, old] of copies) d.run('INSERT INTO map_images (id, encounter_id, mime, data, created) SELECT ?, ?, mime, data, ? FROM map_images WHERE id = ? AND encounter_id = ?', nid, id, now, old, src!.id);
         d.send(res, 200, { id, name });
         return true;
       }
@@ -547,9 +587,10 @@ export function createEncounters(d: Deps) {
     if (method === 'GET' && sub === '') { d.send(res, 200, { ...stateOf(e), role, me: u.id }); return true; }
 
     if (method === 'GET' && sub === '/bg') {
-      const img = d.one('SELECT mime, data FROM map_images WHERE encounter_id = ?', e.id);
+      // ?v= 是图的 id：一张图一个 URL，图本身不会改，可以放心缓存
+      const v = new URL(req.url ?? '', 'http://x').searchParams.get('v') ?? '';
+      const img = d.one('SELECT mime, data FROM map_images WHERE id = ? AND encounter_id = ?', v, e.id);
       if (!img) throw d.fail(404, '没有底图');
-      // URL 里带着图的 id（?v=），换图就换 URL，可以放心缓存
       res.writeHead(200, { 'content-type': String(img.mime), 'cache-control': 'private, max-age=31536000, immutable' });
       res.end(img.data as Uint8Array);
       return true;

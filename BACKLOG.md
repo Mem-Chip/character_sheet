@@ -93,7 +93,7 @@
 - **棋子自由移动**（像 Foundry 那样）：棋子能停在任意位置，不强制吸附格子。现在位置是格子坐标（`tokens[id] = { x, y }` 整数），
   距离、触及、区域、困难地形都按格子算，改成自由坐标牵涉面大；可以先做成遭遇的一个开关（吸附 / 自由），自由时距离按中心点连线算。
   在哪：`app/pages/combat/MapView.tsx`、`src/combat/space.ts`、`server/encounters.ts`（`token` 动作、`undoMoves`）。
-- **地图工具栏重新设计**：现在是想到一个加一个（移动 / 测距 / 形状 / 画笔 / 橡皮 / 迷雾 + 适应 / 底图），要从头理一遍交互。
+- **地图工具栏重新设计**：现在是想到一个加一个（移动 / 测距 / 形状 / 画笔 / 橡皮 / 迷雾 / 底图 + 适应 / 格子），要从头理一遍交互。
   已知的一条：「擦掉我画的 / 全部擦掉」在画笔的条上，应该在橡皮那边（或反过来，统一就行）。动手前先出几个方案给用户挑。
   在哪：`app/pages/combat/MapView.tsx`（`map-rail`、各工具的 `map-bar`）。
   在哪：`app/pages/combat/Hotbar.tsx`、`Manage.tsx`、`app/lib/hotres.ts`。
