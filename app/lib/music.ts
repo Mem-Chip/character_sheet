@@ -1,6 +1,6 @@
 /**
- * 战役遭遇里 DM 共享音乐：DM 在浏览器里选一个标签页（或整个屏幕）连声音一起共享，
- * 声音经 WebRTC 直接发给每个玩家（点对点，不经服务器），服务器只转握手消息（/encounters/:id/rtc）。
+ * 战役遭遇里 DM 共享音乐：DM 在浏览器里选一个标签页（或整个屏幕）连声音一起共享，可以再加几个标签页，
+ * 在本机混成一路（各自调音量），经 WebRTC 直接发给每个玩家（点对点，不经服务器），服务器只转握手消息（/encounters/:id/rtc）。
  *
  * 握手（都走服务器转发；to 空 = 发给其他所有人）：
  *   玩家进来 → 所有人：who        DM 开始共享 → 所有人：hello
@@ -15,9 +15,10 @@ import { useSyncExternalStore } from 'react';
 import { api } from './api';
 
 export interface MusicUi {
-  /** 我在共享：几个人连上了 */
+  /** 我在共享：几个人连上了；混进去的每一路声音（标签页 / 窗口 / 屏幕） */
   hosting: boolean;
   listeners: number;
+  sources: { id: number; label: string; volume: number }[];
   /** 我在听：谁在放、要不要点一下才能出声（浏览器不让网页自己出声） */
   from: string | null;
   playing: boolean;
@@ -42,14 +43,23 @@ const ICE: RTCIceServer[] = [
 const VOL_KEY = 'dnd.music.volume';
 const loadVol = (): number => { try { const v = Number(localStorage.getItem(VOL_KEY)); return Number.isFinite(v) && v > 0 ? Math.min(1, v) : 0.6; } catch { return 0.6; } };
 
-let ui: MusicUi = { hosting: false, listeners: 0, from: null, playing: false, blocked: false, reconnecting: false, lost: false, volume: loadVol(), muted: false, error: null };
+let ui: MusicUi = { hosting: false, listeners: 0, sources: [], from: null, playing: false, blocked: false, reconnecting: false, lost: false, volume: loadVol(), muted: false, error: null };
 const subs = new Set<() => void>();
 const set = (p: Partial<MusicUi>) => { ui = { ...ui, ...p }; for (const l of subs) l(); };
 
 let enc: string | null = null;
 let me: string | null = null;
-/** DM：共享出去的声音 + 每个玩家一条连接 */
+/** DM：共享出去的声音（混音后的那一路）+ 每个玩家一条连接 */
 let local: MediaStream | null = null;
+/**
+ * DM：混音。每次「共享 / 再加一个」选的标签页是一路，各接一个音量，汇到 dest；发给玩家的始终是 dest 那一条，
+ * 所以中途加减标签页不用和玩家重新握手。混音不接 ctx.destination，DM 本机不会多放一遍。
+ */
+let mix: { ctx: AudioContext; dest: MediaStreamAudioDestinationNode; bus: DynamicsCompressorNode } | null = null;
+interface Source { id: number; label: string; stream: MediaStream; node: MediaStreamAudioSourceNode; gain: GainNode }
+const sources = new Map<number, Source>();
+let sourceSeq = 0;
+const SURFACE: Record<string, string> = { browser: '标签页', window: '窗口', monitor: '屏幕' };
 const out = new Map<string, Pc>();
 /** 玩家：连着 DM 的那条 */
 let inbound: { host: string; pc: Pc; since: number } | null = null;
@@ -86,6 +96,10 @@ function makePc(peer: string, onState: () => void): Pc {
 }
 async function flush(x: Pc): Promise<void> {
   for (const c of x.queue.splice(0)) await x.pc.addIceCandidate(c).catch(() => {});
+}
+
+function syncSources(): void {
+  set({ sources: [...sources.values()].map((s) => ({ id: s.id, label: s.label, volume: s.gain.gain.value })) });
 }
 
 function countListeners(): void {
@@ -234,10 +248,26 @@ export const music = {
     }
     if (t === 'bye' && inbound?.host === s.from) stopListening();
   },
-  /** DM：选一个标签页 / 屏幕，连声音一起共享 */
+  /** DM：选一个标签页 / 屏幕，连声音一起共享（已经在共享时 = 再混进一路） */
   async start(): Promise<void> {
-    if (local) return;
     set({ error: null });
+    // 混音器要在点击里同步建好：等选完标签页再建，浏览器可能当它不是用户操作，一直静音
+    const fresh = !mix;
+    if (!mix) {
+      const ctx = new AudioContext({ latencyHint: 'playback' });
+      const dest = ctx.createMediaStreamDestination();
+      for (const t of dest.stream.getAudioTracks()) t.contentHint = 'music';
+      // 几路叠起来可能超过满幅：过一道限幅，免得爆音（平时不到阈值，不改变声音）
+      const bus = ctx.createDynamicsCompressor();
+      bus.threshold.value = -2;
+      bus.knee.value = 0;
+      bus.ratio.value = 20;
+      bus.attack.value = 0.003;
+      bus.release.value = 0.25;
+      bus.connect(dest);
+      mix = { ctx, dest, bus };
+    }
+    const dropFresh = () => { if (fresh && !sources.size && mix) { void mix.ctx.close(); mix = null; } };
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
@@ -247,29 +277,70 @@ export const music = {
         ...({ selfBrowserSurface: 'exclude', systemAudio: 'include', preferCurrentTab: false } as Record<string, unknown>),
       });
     } catch (e) {
+      dropFresh();
       if ((e as Error).name !== 'NotAllowedError') set({ error: '没能开始共享：' + (e as Error).message });
       return;
     }
+    const surface = stream.getVideoTracks()[0]?.getSettings().displaySurface ?? 'browser';
     for (const t of stream.getVideoTracks()) { t.stop(); stream.removeTrack(t); }
     const tracks = stream.getAudioTracks();
-    if (!tracks.length) { set({ error: '没有声音：选标签页时要勾上「同时共享标签页音频」（整个屏幕要勾「共享系统音频」）' }); return; }
-    for (const t of tracks) { t.contentHint = 'music'; t.onended = () => music.stop(); }
-    local = stream;
+    if (!tracks.length || !mix) {
+      dropFresh();
+      set({ error: '没有声音：选标签页时要勾上「同时共享标签页音频」（整个屏幕要勾「共享系统音频」）' });
+      return;
+    }
+    const { ctx, dest, bus } = mix;
+    void ctx.resume();
+    const id = ++sourceSeq;
+    const kind = SURFACE[surface] ?? '标签页';
+    // 编号取最小的空号（去掉过的号可以再用，不会和留着的重名）
+    const used = new Set([...sources.values()].map((s) => s.label));
+    let n = 1;
+    while (used.has(`${kind} ${n}`)) n++;
+    const node = ctx.createMediaStreamSource(stream);
+    const gain = ctx.createGain();
+    node.connect(gain).connect(bus);
+    sources.set(id, { id, label: `${kind} ${n}`, stream, node, gain });
+    // 在浏览器自带的「停止共享」条上点了停：只去掉这一路
+    for (const t of tracks) t.onended = () => music.removeSource(id);
+    syncSources();
+    if (local) return;   // 已经在共享：玩家那边自动听到新混进来的这一路
+    local = dest.stream;
     stopListening();
     set({ hosting: true, listeners: 0 });
     send({ t: 'hello' });
     // 每 30 秒喊一声：中途进来的、断了没连回来的玩家听到会自己来要
     beat = setInterval(() => { if (local) send({ t: 'hello' }); }, 30_000);
   },
+  /** DM：去掉混音里的一路；一路都不剩就停止共享 */
+  removeSource(id: number): void {
+    const s = sources.get(id);
+    if (!s) return;
+    sources.delete(id);
+    s.node.disconnect();
+    s.gain.disconnect();
+    for (const t of s.stream.getTracks()) { t.onended = null; t.stop(); }
+    if (!sources.size) music.stop();
+    else syncSources();
+  },
+  setSourceVolume(id: number, v: number): void {
+    const s = sources.get(id);
+    if (!s) return;
+    s.gain.gain.value = Math.max(0, Math.min(1.5, v));
+    syncSources();
+  },
   stop(): void {
     if (beat) clearInterval(beat);
     beat = null;
     for (const x of out.values()) x.pc.close();
     out.clear();
-    for (const t of local?.getTracks() ?? []) t.stop();
+    for (const s of sources.values()) for (const t of s.stream.getTracks()) { t.onended = null; t.stop(); }
+    sources.clear();
+    if (mix) { void mix.ctx.close(); mix = null; }
+    const was = !!local;
     local = null;
-    send({ t: 'bye' });
-    set({ hosting: false, listeners: 0 });
+    if (was) send({ t: 'bye' });
+    set({ hosting: false, listeners: 0, sources: [] });
   },
   /** 玩家：手动重新连接（自动重连没成功之后）。知道是谁在放就直接向他要，同时问一声所有人 */
   reconnect(): void {

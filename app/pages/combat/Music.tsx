@@ -1,4 +1,4 @@
-/** 战役遭遇顶栏的音乐条：DM 共享 / 停止；玩家调音量、静音、（浏览器挡住时）点一下开始听；断了显示「正在重新连接」，自动连不上给一个手动重连的按钮 */
+/** 战役遭遇顶栏的音乐条：DM 共享 / 再加一个标签页（混音，每路调音量）/ 停止；玩家调音量、静音、（浏览器挡住时）点一下开始听；断了显示「正在重新连接」，自动连不上给一个手动重连的按钮 */
 import { Tag } from '../../components/ui';
 import { music, useMusic } from '../../lib/music';
 
@@ -14,6 +14,22 @@ export function MusicBar(p: { dm: boolean }) {
       {m.hosting && (
         <>
           <Tag tone="accent">♪ 共享中 · {m.listeners} 人在听</Tag>
+          {m.sources.map((s) => (
+            <span key={s.id} className="music-src">
+              <span>{s.label}</span>
+              <input
+                type="range" min={0} max={1.5} step={0.05} value={s.volume} aria-label={`${s.label}的音量`}
+                title={`${s.label}：${Math.round(s.volume * 100)}%（只改发给玩家的大小，你自己听到的不变）`}
+                onChange={(e) => music.setSourceVolume(s.id, Number(e.target.value))}
+              />
+              {m.sources.length > 1 && (
+                <button className="btn ghost sm" onClick={() => music.removeSource(s.id)} title={`不再共享${s.label}`} aria-label={`去掉${s.label}`}>✕</button>
+              )}
+            </span>
+          ))}
+          <button className="btn sm" onClick={() => void music.start()} title="再选一个标签页，和现在的声音混在一起放给大家（比如一个放背景音乐、一个放环境音）">
+            ＋ 再加一个标签页
+          </button>
           <button className="btn sm" onClick={() => music.stop()}>停止共享</button>
         </>
       )}
