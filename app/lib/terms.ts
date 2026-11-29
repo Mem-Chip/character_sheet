@@ -126,6 +126,8 @@ export function lookupTerm(engine: Engine, ref: TermRef): Promise<TermData | nul
   if (!job) {
     job = find(engine, ref).catch(() => null);
     cache.set(key, job);
+    // 没查到的不记：资料库（自制法术）可能还没取回来，过一会儿再查就有了
+    void job.then((r) => { if (!r) cache.delete(key); });
   }
   return job;
 }
@@ -196,9 +198,9 @@ async function find(engine: Engine, ref: TermRef): Promise<TermData | null> {
     const hit = pick(d?.[arr] || [], ref.name, ref.source);
     if (hit) return done(hit);
   }
-  // 战役启用的书里的法术
+  // 战役启用的书里的法术、资料库里的自制法术
   if (ref.kind === 'spell') {
-    const hit = pick([...store.bookSpells.values()].flat(), ref.name, ref.source);
+    const hit = pick([...store.brewSpells, ...store.brewKnown(), ...[...store.bookSpells.values()].flat()], ref.name, ref.source);
     if (hit) return done(hit);
   }
   return null;

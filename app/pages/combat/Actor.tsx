@@ -12,6 +12,7 @@ import { Term } from '../../components/Term';
 import { termOfEffect, termOfKey, termOfResource, type TermRef } from '../../lib/terms';
 import { combat, type CombatUi } from '../../lib/combat';
 import { getApp } from '../../lib/store';
+import { useLibraryVersion } from '../../lib/library';
 import type { Engine } from '../../lib/engine';
 import { AimBar } from './Hotbar';
 import { DAMAGE_TYPES, type Namer } from './shared';
@@ -187,7 +188,9 @@ function durText(d: Duration, e: ActiveEffect): string {
 
 export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engine: Engine; name: Namer }) {
   const id = ui.selected && s.state.combatants[ui.selected] ? ui.selected : null;
-  const spells: Json[] = useMemo(() => [...engine.env.store.spellsAll, ...[...engine.env.store.bookSpells.values()].flat()], [engine, ui.version]);
+  // 自制法术的记录来自资料库：库取回来 / 改了要重算
+  const libV = useLibraryVersion();
+  const spells: Json[] = useMemo(() => engine.env.store.spellsAny, [engine, ui.version, libV]);
   const items = useMemo(() => (id ? actionsFor(s, engine.rules, spells, id) : []), [s, engine.rules, spells, id, ui.version]);
   const [slotPick, setSlotPick] = useState<Record<string, number>>({});
   const [asReaction, setAsReaction] = useState(false);

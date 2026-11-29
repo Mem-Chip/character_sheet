@@ -14,6 +14,9 @@ export interface DataProvider {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Json = any;
 
+/** 自制书（资料库里 5etools 格式的数据，见 src/library/brew.ts）：子职 + 子职特性，和 / 或新法术 */
+export interface BrewData { subclass: Json[]; subclassFeature: Json[]; spell?: Json[] }
+
 export class DataStore {
   /** 已装载的数据，键见 Source.FILES */
   readonly data: Record<string, Json> = {};
@@ -24,8 +27,8 @@ export class DataStore {
   private readonly classFiles = new Map<string, Promise<Json>>();
   /** 战役启用的书的法术（来源 → 法术列表；spells/index.json 里没有这本书 = 空） */
   readonly bookSpells = new Map<string, Json[]>();
-  /** 自制书（资料库里 5etools 格式的子职）：classData 返回时合进对应职业的文件；每次算卡前由 useCampaign 换掉 */
-  brew: Array<{ subclass: Json[]; subclassFeature: Json[] }> = [];
+  /** 自制书（资料库里 5etools 格式的子职 / 法术）：子职在 classData 返回时合进对应职业的文件，法术并进 spellsAll；每次算卡前由 useCampaign 换掉 */
+  brew: BrewData[] = [];
   private readonly pending = new Map<string, Promise<Json>>();
 
   static readonly CORE = ['classIndex', 'races', 'backgrounds', 'feats', 'itemsBase', 'languages', 'conditions', 'actions'];
@@ -116,9 +119,19 @@ export class DataStore {
     return bad;
   }
 
-  /** 能选的法术：2024 玩家手册 + 战役启用的书 + 资料库单独覆盖的那几条（被 2024 重印的不算） */
+  /** 自制书里的新法术（来源 HB-<id>）：当前这张卡能用的那些（随 useCampaign 换） */
+  get brewSpells(): Json[] { return this.brew.flatMap((b) => b.spell ?? []); }
+  /**
+   * 这个浏览器知道的所有自制法术（我的库 + 取过的战役挂载的）。只给**显示 / 查原文**用 ——
+   * 战斗页可能还没算过任何一张卡（brew 是空的），也可能同时有几个人的卡。能不能选、进战斗的键看 spellsAll。
+   */
+  brewKnown: () => Json[] = () => [];
+  /** 按名字查环阶、原文用的全集：能选的 + 装过的书 + 知道的自制法术 */
+  get spellsAny(): Json[] { return [...this.spellsAll, ...[...this.bookSpells.values()].flat(), ...this.brewKnown()]; }
+
+  /** 能选的法术：2024 玩家手册 + 战役启用的书 + 资料库单独覆盖的那几条（被 2024 重印的不算）+ 自制书里的新法术 */
   get spellsAll(): Json[] {
-    const out: Json[] = [...(this.data.spellsXphb?.spell || [])];
+    const out: Json[] = [...(this.data.spellsXphb?.spell || []), ...this.brewSpells];
     for (const [src, list] of this.bookSpells) {
       for (const s of list) {
         if (Source.isReprinted(s)) continue;

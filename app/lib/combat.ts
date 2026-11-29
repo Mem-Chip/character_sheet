@@ -16,7 +16,7 @@ import { RULE_FILES } from '../../src/bridge/rule-files';
 import { RuleBook, encounterLayers, type HouseRule } from '../../src/combat';
 import { api } from './api';
 import { music } from './music';
-import { applyLocalRules, tagCampaign } from './library';
+import { applyLocalRules, onLibraryChange, tagCampaign } from './library';
 import type { Tpl } from './area';
 import { setDiceLocalColor, setDiceLocalPhys, type DicePhysics } from './dicefx';
 import type { Engine } from './engine';
@@ -217,8 +217,29 @@ function ctxFor(engine: Engine): EngineCtx {
   };
 }
 
+/**
+ * 本地遭遇跟着我的资料库走：库里的战斗数据改了（写了自制法术的数据、改了家规），
+ * 换上新规则书、整场按它重放（和战役遭遇的「更新规则」一样），不用刷新页面。
+ * 正停在等人回答的决定上时先不换（重放会把这一步丢掉），下次库变了再换。
+ */
+let libraryWatch: (() => void) | null = null;
+function watchLibrary(engine: Engine): void {
+  if (libraryWatch) return;
+  libraryWatch = onLibraryChange(() => {
+    const s = ui.session;
+    if (ui.remote || !s || s.pending) return;
+    if (!applyLocalRules(engine, true)) return;
+    try {
+      set({ session: Session.restore(s.save(), ctxFor(engine)) }, false);
+    } catch (e) {
+      console.warn('资料库的新规则让本地遭遇重放失败，先用原来的', e);
+    }
+  });
+}
+
 export function initCombat(engine: Engine): void {
   engineRef = engine;
+  watchLibrary(engine);
   if (ui.session) return;
   // 本地遭遇：规则书 = 官方 + 我自己的资料库（战役遭遇由服务器发快照，不走这里）
   if (!ui.remote) applyLocalRules(engine);

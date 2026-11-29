@@ -16,6 +16,7 @@ import { togglePin, useCastAt, usePins } from '../../lib/hotpin';
 import { clamp, dragPointer, isNums, useStored } from '../../lib/layout';
 import { pickIcon, useIconData } from '../../lib/icons';
 import { useApp } from '../../lib/store';
+import { useLibraryVersion } from '../../lib/library';
 import { Clip, sgn } from '../../components/ui';
 import type { Engine } from '../../lib/engine';
 import { Actor, COST_CN, CostIcon, actionsFor, costKind, freeSlots, runAction, type ActItem, type Group } from './Actor';
@@ -234,7 +235,9 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
   s: Session; ui: CombatUi; engine: Engine; name: Namer; turnButton: React.ReactNode; collapsed: boolean; onToggle: () => void;
 }) {
   const id = selectedId(s, ui);
-  const spells: Json[] = useMemo(() => [...engine.env.store.spellsAll, ...[...engine.env.store.bookSpells.values()].flat()], [engine, ui.version]);
+  // 自制法术的记录来自资料库：库取回来 / 改了要重算
+  const libV = useLibraryVersion();
+  const spells: Json[] = useMemo(() => engine.env.store.spellsAny, [engine, ui.version, libV]);
   const items = useMemo(() => (id && !combat.isSecret(id) ? actionsFor(s, engine.rules, spells, id) : []), [s, engine.rules, spells, id, ui.version]);
   const [castAt, setCastAt] = useCastAt();
   // 快捷栏：按角色名存（换一场遭遇照样在）

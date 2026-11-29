@@ -10,7 +10,7 @@ import { FeatureOptions, ItemRules, LanguageRules, OptionalFeatureRules, ToolRul
 import { createRules, type Pipeline } from './pipeline';
 import { Resources, Rest } from './resources';
 import { Source } from './source';
-import { DataStore, type DataProvider, type Json } from './store';
+import { DataStore, type BrewData, type DataProvider, type Json } from './store';
 
 /** 一张卡所在战役的资料：启用的书 + 本团家规（卡面那部分） */
 export interface CampaignData {
@@ -20,8 +20,8 @@ export interface CampaignData {
   covered?: string[];
   /** 条目键 → 覆盖后的显示名（选择面板显示它，值仍是原名） */
   names?: Record<string, string>;
-  /** 这个战役挂着的自制书（5etools 格式的子职，见 src/library/brew.ts） */
-  brew?: Array<{ subclass: Json[]; subclassFeature: Json[] }>;
+  /** 这个战役挂着的自制书（5etools 格式的子职 / 法术，见 src/library/brew.ts） */
+  brew?: BrewData[];
 }
 
 export interface SheetEnvOptions {
@@ -73,7 +73,7 @@ export class SheetEnv {
   /** 我自己资料库覆盖后的显示名（条目键 → 名字）；界面挂进来 */
   userNames: () => Record<string, string> = () => ({});
   /** 我自己资料库里的自制书（不在战役里的卡能选这些子职）；界面挂进来 */
-  userBrew: () => Array<{ subclass: Json[]; subclassFeature: Json[] }> = () => [];
+  userBrew: () => BrewData[] = () => [];
   private campRules: HomeRuleEntry[] = [];
   /** 计算前改角色的钩子（原项目 Plugins.applyCharHooks） */
   readonly charHooks: Array<(char: CharData) => void> = [];

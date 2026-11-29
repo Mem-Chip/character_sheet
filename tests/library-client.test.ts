@@ -34,6 +34,7 @@ function fakeEngine() {
     campaignOf: (_c: CharData): CampaignData | null => null,
     homelib: { server: [], user: (_c: CharData): HomeRuleEntry[] => [], camp: (_c: CharData): HomeRuleEntry[] => [] },
     userSources: (): string[] => [],
+    store: { brewKnown: (): unknown[] => [] },
   };
   return { env };
 }

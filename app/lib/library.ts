@@ -24,6 +24,11 @@ export type { LibraryItem, ResPart, ShareState, ShareView };
 const listeners = new Set<() => void>();
 let version = 0;
 const bump = () => { version++; for (const l of listeners) l(); };
+/** 库或战役资料变了就叫一声（非 React 的地方用：本地遭遇据此换规则书）；返回取消订阅 */
+export function onLibraryChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
 export function useLibraryVersion(): number {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => version);
 }
@@ -197,15 +202,26 @@ export function installLibrary(engine: Engine): void {
   engine.env.userCovered = () => [...new Set(libraryNow().flatMap(coveredKeysOf))];
   engine.env.userNames = () => namesOf(libraryNow());
   engine.env.userBrew = () => libraryNow().flatMap((x) => (x.brew ? [x.brew] : []));
+  // 显示 / 查原文用：我的库 + 取过的每个战役挂着的自制法术（战斗页不一定算过卡）
+  engine.env.store.brewKnown = () => [...libraryNow(), ...[...hubs.values()].flatMap((h) => (h ? effectiveItems(h) : []))]
+    .flatMap((x) => x.brew?.spell ?? []);
 }
 
 /**
  * 本地遭遇（不在战役里）的规则书：官方 + **我自己的资料库**。
  * 战役遭遇不走这里——它用开遭遇时抄进遭遇的那份快照（含每个参战者各自的资料库）。
  */
-export function applyLocalRules(engine: Engine): void {
-  const layers = encounterLayers([], [{ name: '我的资料库', rules: houseRulesFor(libraryNow()) }]);
+let localRulesKey: string | null = null;
+/** 换上本地遭遇的规则书；onlyIfChanged = 库里的战斗数据没变就不换（返回 false） */
+export function applyLocalRules(engine: Engine, onlyIfChanged = false): boolean {
+  const rules = houseRulesFor(libraryNow());
+  const key = JSON.stringify(rules);
+  // 战役资料变了也会叫一声：我的库没变就不换，免得本地遭遇白白重放
+  if (onlyIfChanged && key === localRulesKey) return false;
+  localRulesKey = key;
+  const layers = encounterLayers([], [{ name: '我的资料库', rules }]);
   engine.rules = layers.length ? new RuleBook(RULE_FILES, layers) : engine.base;
+  return true;
 }
 
 /** 算卡前：给副本标上战役，并确保资料已经取到 */

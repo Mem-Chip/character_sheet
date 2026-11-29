@@ -94,6 +94,9 @@ export function createTaskBuilder(src: TaskSource) {
 
   /** 法术文件：XPHB 以外的书按站点的 spells/index.json 找 */
   async function spellsOf(source: string): Promise<Json[]> {
+    // 资料库自制书里的新法术（HB-<id>）：站点上没有，从规则环境当前挂着的自制书找
+    const brew = src.env.store.brewSpells.filter((s: Json) => s.source === source);
+    if (brew.length) return brew;
     if (source === 'XPHB') return (await src.load('spells/spells-xphb.json')).spell;
     const idx = await src.load('spells/index.json') as Record<string, string>;
     const file = idx[source];
