@@ -10,6 +10,7 @@ import { Clip, Panel, Pips, Tag, sgn } from '../components/ui';
 import type { Engine } from '../lib/engine';
 import { actions, stripDerived } from '../lib/store';
 import { termOfResource } from '../lib/terms';
+import { effectLeft, type CarriedEffect } from '../../src/bridge/pending';
 import {
   getSpellbooks,
   createSpellbook,
@@ -603,6 +604,35 @@ function Resources({ engine, id, char, sheet }: Props) {
   );
 }
 
+/**
+ * 身上持续的效应（法师护甲、力竭、长时间增益…）：战斗里挂上、打完带出来的，存在 char.effects；
+ * 下次进遭遇会带进去。长休时到期的自动去掉；也可以手动移除。
+ */
+function Effects({ id, char }: Props) {
+  const list = (char.effects || []) as CarriedEffect[];
+  if (!list.length) return null;
+  const remove = (eid: string) => actions.update(id, (c) => { c.effects = (c.effects || []).filter((e: CarriedEffect) => e.id !== eid); });
+  return (
+    <Panel title="身上的效应" flush>
+      <table className="rows">
+        <tbody>
+          {list.map((e) => (
+            <tr key={e.id}>
+              <td className="serif">
+                {e.name}{e.state?.level ? ` ${e.state.level} 级` : ''}
+                {e.sourceName && <span className="small faint">（来自 {e.sourceName}）</span>}
+                {e.suppressed && <span className="small faint">（被压制）</span>}
+              </td>
+              <td className="r small faint">{effectLeft(e)}</td>
+              <td className="r"><button className="btn ghost sm" onClick={() => remove(e.id)} title="效应结束了（被驱散、时间到了）就移除">移除</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Panel>
+  );
+}
+
 /** 生命骰记账：每种骰面一行，点方格改已花的颗数；「花 1 颗」掷 1dX + 体质调整值回血（长休全部恢复） */
 function HitDice({ id, char, sheet }: { id: string; char: CharData; sheet: Json }) {
   const [last, setLast] = useState('');
@@ -734,6 +764,7 @@ export function SheetView(p: Props) {
           <Panel title="提示">{warnings.map((w, i) => <div key={i} className="warnline">{w}</div>)}</Panel>
         )}
         <Resources {...p} />
+        <Effects {...p} />
         <Profs {...p} />
       </div>
     </div>

@@ -6,7 +6,8 @@
  */
 import { condName } from './conditions';
 import { useSyncExternalStore } from 'react';
-import { combatantFromSheet, syncLiveToChar, viewFromSheet } from '../../src/bridge/from-sheet';
+import { carriedEffectsOf, combatantFromSheet, viewFromSheet } from '../../src/bridge/from-sheet';
+import { applyPending, pendingOf, type CardPending } from '../../src/bridge/pending';
 import {
   Session, createEncounter, defaultDiceMode, diceSourceFor, footprint, gridSpatial, makeCombatant, makeView, chatEntry, physicalDice, type ChatRoll,
   type Area, type Positions,
@@ -21,6 +22,7 @@ import type { Tpl } from './area';
 import { setDiceLocalColor, setDiceLocalPhys, type DicePhysics } from './dicefx';
 import type { Engine } from './engine';
 import { actions as cardActions, getApp, stripDerived } from './store';
+import { pull as pullCards } from './sync';
 
 const KEY = 'dnd2024-engine:combat';
 
@@ -55,6 +57,8 @@ export interface CombatUi {
   toast: { text: string; tone: 'danger' | 'ok' } | null;
   /** 战役遭遇（在服务器上跑）：本地的 session 只是镜像，所有操作发给服务器 */
   remote: Remote | null;
+  /** 本地遭遇已归档：变化已经写进人物卡，只剩回放（战役遭遇的在 remote.archived） */
+  archived: boolean;
 }
 
 export interface FormPick {
@@ -118,6 +122,8 @@ export interface Remote {
   /** 别人（和自己）的标点、分享的测距：过一会儿自己消失 */
   pings: Ping[];
   connected: boolean;
+  /** 已归档：只剩回放 */
+  archived?: boolean;
 }
 
 export interface Stroke { id: string; by: number; color: string; width: number; pts: number[] }
@@ -142,11 +148,11 @@ interface RemoteState {
   rules?: HouseRule[];
   /** 参战者各自的资料库（按加入顺序；靠后的盖前面） */
   ownerRules?: Array<{ name: string; rules: HouseRule[] }>;
-  save: SessionSave; owners: Record<string, number>; cards: Record<string, string>; name: string;
+  save: SessionSave; owners: Record<string, number>; cards: Record<string, string>; name: string; archived?: boolean;
   dice?: Record<string, DiceMode>; hidden?: string[]; map?: MapState; chat?: ChatRoll[]; actingAs?: string | null; dicePhys?: DicePhysics; diceColors?: Record<string, string>; diceOpen?: boolean; reveal?: Record<string, boolean>;
 }
 
-let ui: CombatUi = { session: null, version: 0, links: {}, dice: {}, selected: null, manySel: [], targets: [], aim: null, tp: null, formPick: null, summonFor: null, replay: null, chat: [], toast: null, remote: null };
+let ui: CombatUi = { session: null, version: 0, links: {}, dice: {}, selected: null, manySel: [], targets: [], aim: null, tp: null, formPick: null, summonFor: null, replay: null, chat: [], toast: null, remote: null, archived: false };
 let engineRef: Engine | null = null;
 let stream: EventSource | null = null;
 const listeners = new Set<() => void>();
@@ -159,42 +165,91 @@ function set(next: Partial<CombatUi>, persistNow = true): void {
   scheduleAutoWrite();
 }
 
-/* ───── 战斗 → 人物卡：自动写回 ─────
- * 关联了人物卡的参与者，记账字段（生命值、临时生命值、法术位、资源、生命骰、死亡豁免）一变就写回卡上。
- * 只在这台电脑「管」这张卡时写：本地遭遇都写；战役遭遇里写自己的卡，或绑定给 DM 管控的卡。
- * 第一次看到某个参与者时只记下现状、不写 —— 打开一场旧遭遇不应该把卡上的血量改回去。 */
+/* ───── 战斗 → 人物卡：挂账（CARD-LIVE.md）─────
+ * 关联了人物卡的参与者，每次变化（含撤销、事后裁定）后把他在遭遇里的样子整份挂到卡上；卡面显示「卡 + 挂账」，归档时才写进卡。
+ * 战役遭遇的挂账由服务器写、同步时带下来；这里也照样算一份放在本机，好让卡页面立刻跟上（不上传）。
+ * 第一次看到某个参与者时只记下现状、不写 —— 打开一场旧遭遇不应该把卡上的血量改回去；卡上本来就挂着这场的，照常跟着走。 */
 const lastLive = new Map<string, string>();
 let autoTimer: ReturnType<typeof setTimeout> | undefined;
-const liveKey = (c: { live: { hp: number; tempHp: number; deathSaves: unknown; resourcesUsed: unknown; slotsUsed: unknown; hitDiceUsed?: unknown } }) =>
-  JSON.stringify([c.live.hp, c.live.tempHp, c.live.deathSaves, c.live.resourcesUsed, c.live.slotsUsed, c.live.hitDiceUsed ?? {}]);
+
+/** 这场遭遇在挂账里的名字 */
+function encounterRef(): CardPending['encounter'] | null {
+  const s = ui.session;
+  if (!s) return null;
+  return ui.remote ? { id: ui.remote.id, name: ui.remote.name, local: false } : { id: s.state.id, name: '本地遭遇', local: true };
+}
+function pendingFor(id: string): CardPending | null {
+  const enc = encounterRef();
+  return enc && ui.session ? pendingOf(ui.session.state, id, enc, ui.session.transactions.length) : null;
+}
+const pendingKeyOf = (p: CardPending | null) => JSON.stringify(p ? { ...p, atTx: 0 } : null);
 
 function scheduleAutoWrite(): void {
   clearTimeout(autoTimer);
-  autoTimer = setTimeout(autoWrite, 600);
+  autoTimer = setTimeout(autoWrite, 300);
 }
 function autoWrite(): void {
   const s = ui.session;
-  if (!s || !engineRef || s.pending || ui.replay !== null) return;
-  const r = ui.remote;
+  const enc = encounterRef();
+  if (!s || !enc || s.pending || ui.replay !== null || isArchived()) return;
   for (const [id, cardId] of Object.entries(ui.links)) {
-    const c = s.state.combatants[id];
     const card = getApp().cards[cardId];
-    if (!c || !card) continue;
-    const dmControlledHere = r && r.role === 'dm' && r.owners[c.controller] == null;
-    if (r && !dmControlledHere && !(card.owner ? card.owner.id === r.me : r.owners[c.controller] === r.me)) continue;
-    const k = `${r?.id ?? 'local'}:${id}`;
-    const now = liveKey(c);
+    if (!card) continue;
+    const p = pendingFor(id);
+    // 同一张卡移出后又加了一次：旧的那个不在了，别把新的挂账清掉
+    if (!p && Object.entries(ui.links).some(([o, k]) => o !== id && k === cardId && s.state.combatants[o])) continue;
+    const k = `${enc.id}:${id}`;
+    const now = pendingKeyOf(p);
     const prev = lastLive.get(k);
     lastLive.set(k, now);
-    if (prev === undefined || prev === now) continue;
-    void combat.writeBack(engineRef, id, true);
+    const mine = card.pending?.encounter.id === enc.id;
+    if (prev === undefined && !mine) continue;
+    if (prev === now) continue;
+    if (!p) { if (mine) cardActions.setPending(cardId, null); continue; }
+    // 卡挂在别的遭遇里（加进来之前就挂着）：不抢
+    if (card.pending && !mine && heldOpen(card.pending)) continue;
+    cardActions.setPending(cardId, p);
   }
 }
+
+/** 卡上挂着的这场遭遇还开着吗（本地遭遇只有一场：不是现在这场就是没了） */
+function heldOpen(p: CardPending): boolean {
+  if (p.encounter.local) return !ui.remote && p.encounter.id === ui.session?.state.id && !ui.archived;
+  return true;   // 战役遭遇：服务器说了算（加人时它会拦）
+}
+
+const isArchived = () => (ui.remote ? !!ui.remote.archived : ui.archived);
+
+/** 归档一个参与者：挂账写进卡，清掉挂账 */
+function archiveOne(id: string, p: CardPending | null = pendingFor(id)): void {
+  const cardId = ui.links[id];
+  const card = cardId ? getApp().cards[cardId] : null;
+  if (!card) return;
+  if (p) cardActions.commitLive(cardId, (c) => applyPending(c, p));
+  else if (card.pending?.encounter.id === encounterRef()?.id) cardActions.setPending(cardId, null);
+}
+/** 不归档：这场挂在卡上的挂账都丢掉 */
+function dropPendings(): void {
+  const enc = encounterRef();
+  for (const cardId of new Set(Object.values(ui.links))) {
+    const card = getApp().cards[cardId];
+    if (card?.pending && card.pending.encounter.id === enc?.id) cardActions.setPending(cardId, null);
+  }
+}
+/** 本机那场本地遭遇的 id（卡页面判断挂账是不是过时了）：战斗页没打开过时从存档里读 */
+export function localEncounterId(): string | null {
+  if (ui.session && !ui.remote) return ui.archived ? null : ui.session.state.id;
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    return saved?.archived ? null : saved?.save?.base?.id ?? null;
+  } catch { return null; }
+}
+const newLocalId = () => `local-${Math.random().toString(36).slice(2, 10)}`;
 
 function persist(): void {
   if (!ui.session || ui.remote) return;   // 战役遭遇存在服务器上
   try {
-    localStorage.setItem(KEY, JSON.stringify({ save: ui.session.save(), links: ui.links, dice: ui.dice, selected: ui.selected, targets: ui.targets, chat: ui.chat.slice(-100) }));
+    localStorage.setItem(KEY, JSON.stringify({ save: ui.session.save(), links: ui.links, dice: ui.dice, selected: ui.selected, targets: ui.targets, chat: ui.chat.slice(-100), archived: ui.archived }));
   } catch { /* 存不下：这次会话照常用 */ }
 }
 
@@ -245,13 +300,13 @@ export function initCombat(engine: Engine): void {
   if (ui.session) return;
   // 本地遭遇：规则书 = 官方 + 我自己的资料库（战役遭遇由服务器发快照，不走这里）
   if (!ui.remote) applyLocalRules(engine);
-  let saved: { save: SessionSave; links?: Record<string, string>; dice?: Record<string, DiceMode>; selected?: string | null; targets?: string[]; chat?: ChatRoll[] } | null = null;
+  let saved: { save: SessionSave; links?: Record<string, string>; dice?: Record<string, DiceMode>; selected?: string | null; targets?: string[]; chat?: ChatRoll[]; archived?: boolean } | null = null;
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) saved = JSON.parse(raw);
   } catch { /* 坏了就开新遭遇 */ }
   if (saved?.save) {
-    ui = { ...ui, links: saved.links ?? {}, dice: legacyDice(saved.dice), chat: saved.chat ?? [], selected: saved.selected ?? null, targets: saved.targets ?? [] };
+    ui = { ...ui, links: saved.links ?? {}, dice: legacyDice(saved.dice), chat: saved.chat ?? [], selected: saved.selected ?? null, targets: saved.targets ?? [], archived: !!saved.archived };
     try {
       set({ session: Session.restore(saved.save, ctxFor(engine)) }, false);
       return;
@@ -259,7 +314,7 @@ export function initCombat(engine: Engine): void {
       console.error('读档失败，开新遭遇', e);
     }
   }
-  set({ session: new Session(createEncounter('enc'), ctxFor(engine)) });
+  set({ session: new Session(createEncounter(newLocalId()), ctxFor(engine)), archived: false });
 }
 
 function toast(text: string, tone: 'danger' | 'ok' = 'danger'): void {
@@ -308,6 +363,7 @@ function useEncounterRules(engine: Engine, camp: HouseRule[] | undefined, owners
 
 function applyRemote(data: RemoteState): void {
   if (!ui.remote || !engineRef) return;
+  const wasArchived = !!ui.remote.archived;
   useEncounterRules(engineRef, data.rules, data.ownerRules);
   try {
     const session = Session.restore(data.save, ctxFor(engineRef));
@@ -315,8 +371,10 @@ function applyRemote(data: RemoteState): void {
     const cur = st.round !== null ? st.order[st.turnIndex] : null;
     const selected = ui.selected && st.combatants[ui.selected] ? ui.selected : cur ?? Object.keys(st.combatants)[0] ?? null;
     set({ session, links: data.cards, selected, targets: ui.targets.filter((t) => st.combatants[t]), remote: {
-      ...ui.remote, owners: data.owners, name: data.name, dice: data.dice ?? {}, hidden: data.hidden ?? [], map: data.map ?? ui.remote.map, chat: data.chat ?? ui.remote.chat, actingAs: data.actingAs ?? null, dicePhys: data.dicePhys ?? {}, diceColors: data.diceColors ?? {}, diceOpen: !!data.diceOpen, reveal: data.reveal ?? {}, connected: true,
+      ...ui.remote, owners: data.owners, name: data.name, dice: data.dice ?? {}, hidden: data.hidden ?? [], map: data.map ?? ui.remote.map, chat: data.chat ?? ui.remote.chat, actingAs: data.actingAs ?? null, dicePhys: data.dicePhys ?? {}, diceColors: data.diceColors ?? {}, diceOpen: !!data.diceOpen, reveal: data.reveal ?? {}, connected: true, archived: !!data.archived,
     } }, false);
+    // 刚归档：卡已经在服务器上改好了，取回来
+    if (data.archived && !wasArchived) void pullCards();
   } catch (e) {
     toast('同步遭遇失败：' + (e as Error).message);
   }
@@ -355,7 +413,10 @@ const localHost: Host = {
   dispatch(cmd) {
     const s = ui.session!;
     const turnBefore = `${s.state.round}:${s.state.turnIndex}`;
+    // 把带卡的人移出遭遇 = 只归档他一个
+    const leaving = cmd.type === 'removeCombatant' && ui.links[cmd.id] ? pendingFor(cmd.id) : null;
     const r = s.dispatch(cmd);
+    if (leaving && r.status === 'done' && cmd.type === 'removeCombatant') { archiveOne(cmd.id, leaving); lastLive.set(`${s.state.id}:${cmd.id}`, pendingKeyOf(null)); }
     if (r.status === 'done' && (cmd.type === 'startCombat' || cmd.type === 'nextTurn') && `${s.state.round}:${s.state.turnIndex}` !== turnBefore) {
       ui = { ...ui, selected: s.state.order[s.state.turnIndex] ?? ui.selected };
     }
@@ -377,7 +438,8 @@ const localHost: Host = {
   override: (txIndex, patch) => after(ui.session!.override(txIndex, patch)),
   rerollDie: (txIndex, at, o) => after(ui.session!.rerollDie(txIndex, at, o)),
   reset(engine) {
-    set({ session: new Session(createEncounter('enc'), ctxFor(engine)), links: {}, selected: null, manySel: [], targets: [], formPick: null, summonFor: null, replay: null });
+    if (!ui.archived) dropPendings();
+    set({ session: new Session(createEncounter(newLocalId()), ctxFor(engine)), links: {}, selected: null, manySel: [], targets: [], formPick: null, summonFor: null, replay: null, archived: false });
   },
   chat(entry) { set({ chat: [...ui.chat, entry].slice(-100) }); },
   setDice(user, mode) {
@@ -406,7 +468,15 @@ const remoteHost: Host = {
   setDiceColor(color) { act({ op: 'diceColor', color }); },
 };
 
-const host = (): Host => (ui.remote ? remoteHost : localHost);
+/** 已归档的遭遇：只剩回放。改东西的操作一律拦下（本地的「新遭遇」、指令框、骰子设置照常） */
+function frozen(base: Host): Host {
+  const no = (): DispatchResult => { toast('这场遭遇已归档，只能看回放'); return { status: 'rejected', reason: '已归档' }; };
+  return { ...base, dispatch: no, add: () => { no(); }, decide: no, cancelPending: () => { no(); }, undo: () => { no(); }, redo: no, override: no, rerollDie: no, reset: ui.remote ? () => { no(); } : base.reset };
+}
+const host = (): Host => {
+  const h = ui.remote ? remoteHost : localHost;
+  return isArchived() ? frozen(h) : h;
+};
 
 /** 上次进的战役遭遇（遭遇管理页的「继续」） */
 const LAST_KEY = 'dnd2024-engine:lastEncounter';
@@ -825,10 +895,20 @@ export const combat = {
     const id = uniqueId('pc');
     const c = combatantFromSheet(engine.env, work, sheet, { id, controller: id, side: 'party' });
     if (!c.name) c.name = card.char.name || '未命名';
+    // 一张卡同时只挂一场没归档的遭遇，同一场里也只能有一份
+    const enc = encounterRef();
+    if (card.pending && card.pending.encounter.id !== enc?.id && heldOpen(card.pending)) {
+      toast(`「${c.name}」还在遭遇「${card.pending.encounter.name}」里没归档：先去那边归档，或者把他移出那场`);
+      return;
+    }
+    if (Object.entries(ui.links).some(([cid, k]) => k === cardId && ui.session?.state.combatants[cid])) { toast(`「${c.name}」已经在这场遭遇里了`); return; }
     // 归谁（只有战役遭遇用得上）：卡上标记了 dmControlled 或卡主就是当前 DM，直接归 DM 控制（owner: null）
     const r = ui.remote;
     const dmBound = !!card.char.dmControlled || (r?.role === 'dm' && (!card.owner || card.owner.id === r.me));
-    host().add([{ type: 'addCombatant', combatant: c, joinInitiative: true }], { cardId, owner: dmBound ? null : card.owner?.id });
+    // 卡上身上的效应（法师护甲、力竭…）一起带进来
+    host().add([{ type: 'addCombatant', combatant: c, joinInitiative: true, effects: carriedEffectsOf(work, id) }], { cardId, owner: dmBound ? null : card.owner?.id });
+    // 刚加进来就挂账（卡从这一刻起被这场占着），不等第一次变化
+    if (enc) { lastLive.set(`${enc.id}:${id}`, 'new'); scheduleAutoWrite(); }
   },
 
   /** 人物卡 → 战斗：按卡上现在的样子重算数值（升级、换装备之后），作为一笔操作记进日志 */
@@ -853,18 +933,37 @@ export const combat = {
     host().add(cmds, { hidden });
   },
 
-  /** 战斗结果写回人物卡：HP、临时生命值、法术位、资源、死亡豁免（quiet：自动写回，出错不弹提示） */
-  async writeBack(engine: Engine, id: string, quiet = false): Promise<boolean> {
-    const cardId = ui.links[id];
-    const card = cardId ? getApp().cards[cardId] : null;
-    const c = ui.session!.state.combatants[id];
-    if (!card || !c) { if (!quiet) toast('这个参与者没有对应的人物卡'); return false; }
-    const work = structuredClone(stripDerived(card.char));
-    await tagCampaign(work, card.campaignId);
-    const sheet = await engine.env.compute(work);
-    syncLiveToChar(work, sheet, c);
-    delete (work as { _campaign?: string })._campaign;
-    cardActions.replace(cardId, work);
+  /** 这场遭遇里有几个人带着卡（归档会写进卡的） */
+  linkedCount(): number {
+    const st = ui.session?.state;
+    return st ? Object.keys(ui.links).filter((id) => st.combatants[id]).length : 0;
+  },
+  isArchived,
+
+  /**
+   * 归档：每个带卡的人把遭遇里的样子（生命值、资源、法术位、身上的效应…）写进人物卡，遭遇只剩回放。
+   * 战役遭遇由服务器做（卡在服务器上改，之后同步下来）。
+   */
+  async archive(): Promise<boolean> {
+    const s = ui.session;
+    if (!s || isArchived()) return false;
+    if (s.pending) { toast('还有一个决定没做完：先做完或取消，再归档'); return false; }
+    if (ui.remote) {
+      try {
+        const r = await api<{ cards: number }>('POST', `encounters/${ui.remote.id}/archive`);
+        await pullCards();
+        toast(r.cards ? `已归档，${r.cards} 张人物卡已更新` : '已归档', 'ok');
+        return true;
+      } catch (e) { toast((e as Error).message); return false; }
+    }
+    let n = 0;
+    for (const id of Object.keys(ui.links)) {
+      const p = s.state.combatants[id] ? pendingFor(id) : null;
+      if (p) n++;
+      archiveOne(id, p);
+    }
+    set({ archived: true, replay: null });
+    toast(n ? `已归档，${n} 张人物卡已更新` : '已归档', 'ok');
     return true;
   },
 };

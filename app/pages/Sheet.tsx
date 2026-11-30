@@ -1,10 +1,11 @@
 /** 人物卡页：抬头 + 卡面 / 物品 / 档案 / 升级 / 建卡 / 数据几个视图 */
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Json } from '../../src/sheet';
 import { openChoiceItems } from '../components/Choices';
 import { Tag } from '../components/ui';
 import type { Engine } from '../lib/engine';
-import { actions, useApp } from '../lib/store';
+import { actions, onBlocked, shownChar, useApp, type Card } from '../lib/store';
+import { localEncounterId } from '../lib/combat';
 import { useComputed } from '../lib/useSheet';
 import { SheetBuild } from './SheetBuild';
 import { SheetData } from './SheetData';
@@ -25,7 +26,9 @@ export function SheetPage({ engine }: { engine: Engine }) {
   const app = useApp();
   const id = app.currentId;
   const card = id ? app.cards[id] : null;
-  const computed = useComputed(engine, id, card?.char ?? null);
+  // 卡面显示「卡 + 挂账」（卡在没归档的遭遇里时，记账半边以遭遇为准）
+  const shown = useMemo(() => (card ? shownChar(card) : null), [card?.char, card?.pending]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const computed = useComputed(engine, id, shown);
   const [tab, setTab] = useState<'view' | 'items' | 'profile' | 'levelup' | 'build' | 'data'>(card && !card.char.race && !card.char.classes?.[0]?.name ? 'build' : 'view');
 
   if (!card || !id) {
@@ -55,6 +58,7 @@ export function SheetPage({ engine }: { engine: Engine }) {
           )}
         </>}
       />
+      <PendingBanner card={card} />
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'view'} onClick={() => setTab('view')}>卡面{pending > 0 && tab !== 'view' && <span className="count">●{pending}</span>}</button>
         <button role="tab" aria-selected={tab === 'items'} onClick={() => setTab('items')}>物品</button>
@@ -71,6 +75,39 @@ export function SheetPage({ engine }: { engine: Engine }) {
         : tab === 'levelup' ? <SheetLevelUp engine={engine} id={id} char={char} sheet={sheet} />
         : tab === 'data' ? <SheetData engine={engine} id={id} char={char} sheet={sheet} />
           : <SheetBuild engine={engine} id={id} char={char} sheet={sheet} />}
+    </div>
+  );
+}
+
+/**
+ * 卡在一场没归档的遭遇里：告诉用户记账半边（生命值、资源、效应）以遭遇为准，在卡上改的不会存。
+ * 本地遭遇已经没了（开了新遭遇、换了浏览器存档）的挂账可以丢掉。
+ */
+function PendingBanner({ card }: { card: Card }) {
+  const [blocked, setBlocked] = useState('');
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const off = onBlocked((what) => { setBlocked(what); clearTimeout(t); t = setTimeout(() => setBlocked(''), 6000); });
+    return () => { off(); clearTimeout(t); };
+  }, []);
+  const p = card.pending;
+  if (!p) return null;
+  const stale = p.encounter.local && p.encounter.id !== localEncounterId();
+  return (
+    <div className="pending-banner">
+      <div>
+        <b>在遭遇「{p.encounter.name}」里，还没归档。</b>
+        生命值、资源、法术位、身上的效应以遭遇为准，卡上显示的是遭遇里现在的样子；在战斗页改，归档后写进卡。升级、换装备照常在这里改。
+        {blocked && <div className="pending-blocked">刚才改的{blocked}没有存：这些要在战斗页改。</div>}
+      </div>
+      <div className="row">
+        {!stale && <button className="btn sm" onClick={() => actions.go('combat')}>去战斗页</button>}
+        {stale && (
+          <button className="btn sm danger" onClick={() => { if (confirm('这场本地遭遇已经不在了。丢掉它留在卡上的变化，卡回到进遭遇前的样子？')) actions.setPending(card.id, null); }}>
+            丢掉这些变化
+          </button>
+        )}
+      </div>
     </div>
   );
 }

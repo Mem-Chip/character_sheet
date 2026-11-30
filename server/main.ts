@@ -63,6 +63,8 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS cards_owner ON cards(owner_id);
   CREATE INDEX IF NOT EXISTS cards_campaign ON cards(campaign_id);
 `);
+// 挂账（CARD-LIVE.md）：卡在一场没归档的战役遭遇里时，遭遇里的样子存在这一列，不进 data（data 有修订号防冲突，遭遇每笔都写会和玩家改卡打架）
+if (!(db.prepare('PRAGMA table_info(cards)').all() as Array<{ name: string }>).some((c) => c.name === 'pending')) db.exec('ALTER TABLE cards ADD COLUMN pending TEXT');
 
 type Row = Record<string, unknown>;
 const one = (sql: string, ...args: Array<string | number | null>) => db.prepare(sql).get(...args) as Row | undefined;
@@ -127,6 +129,7 @@ const cardJson = (r: Row) => ({
   owner: { id: r.owner_id, name: r.owner_name },
   campaignId: r.campaign_id ?? null,
   char: r.deleted ? null : JSON.parse(String(r.data)),
+  pending: r.deleted || !r.pending ? null : JSON.parse(String(r.pending)),
 });
 
 const roleIn = (u: User, campaignId: string) =>

@@ -11,6 +11,7 @@ import type { SheetEnv } from './env';
 import type { Json } from './store';
 import type { CharData } from './character';
 import { nameOfKey } from '../keys';
+import { restEffects } from '../bridge/pending';
 
 export const RESOURCE_PICKS: Record<string, { n: number; hint: string }> = {
   神圣干预: { n: 2, hint: '指定你要请求的法术（用掉一次 = 一次请求）' },
@@ -267,14 +268,24 @@ export class Rest {
     // 人类「适应力」：长休后获得英雄激励
     const resourceful = kind === 'long' && !char.inspiration && inspiredByLongRest(char);
     if (resourceful) char.inspiration = true;
+    const effects = this.restEffects(char, kind);
     const parts = [got.length ? `已恢复：${got.join('、')}` : '没有需要恢复的资源池'];
     parts.push(kind === 'long' ? '法术位已全恢复' : sheet?.spell?.pact ? '契约法术位已恢复' : '法术位不受短休影响');
     if (hp) parts.push('HP 已回满、临时生命值已清空');
     if (dice) parts.push(`恢复了 ${dice} 颗生命骰`);
     if (kind === 'long' && char.arcaneRecovery) parts.push('「奥术回想」的已用标记也清了');
     if (resourceful) parts.push('种族特性：获得英雄激励');
+    if (effects.length) parts.push(`效应：${effects.join('、')}`);
     if (kind === 'short') parts.push('HP 需要花生命骰恢复（在「生命值记账」里手动填）');
     return parts.join('；');
+  }
+
+  /** 身上的效应（char.effects）随休息的时间流逝（pending.ts 的 restEffects）；返回发生了什么 */
+  restEffects(char: CharData, kind: 'short' | 'long'): string[] {
+    if (!char.effects?.length) return [];
+    const { left, notes } = restEffects(char.effects, kind);
+    char.effects = left;
+    return notes;
   }
 
   hitDicePools(char: CharData, sheet: Json): Array<{ faces: number; total: number; used: number; left: number; cls: string }> {

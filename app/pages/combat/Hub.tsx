@@ -10,7 +10,7 @@ import { actions } from '../../lib/store';
 import { useSync } from '../../lib/sync';
 import { Tag } from '../../components/ui';
 
-interface EncRow { id: string; name: string; updated: number }
+interface EncRow { id: string; name: string; updated: number; closed?: number }
 
 const when = (t: number) => {
   const d = Date.now() - t;
@@ -108,7 +108,8 @@ function CampaignCard(p: { c: Campaign; list: EncRow[]; busy: boolean; onEnter: 
     } catch (e) { p.onErr((e as Error).message); }
   };
   const remove = (e: EncRow) => {
-    if (!confirm(`删除遭遇「${e.name}」？日志和地图会一起删掉。`)) return;
+    const lost = e.closed ? '' : '\n\n这场还没归档：带卡的人在这场里的变化（生命值、资源、法术位、身上的效应）不会写进人物卡，卡回到进遭遇前的样子。要留下这些变化，先进去点「归档」。';
+    if (!confirm(`删除遭遇「${e.name}」？日志和地图会一起删掉。${lost}`)) return;
     api('DELETE', `encounters/${e.id}`).then(p.onChanged, (x: Error) => p.onErr(x.message));
   };
 
@@ -122,9 +123,9 @@ function CampaignCard(p: { c: Campaign; list: EncRow[]; busy: boolean; onEnter: 
       <div className="hub-list">
         {list.map((e) => (
           <div key={e.id} className="hub-row">
-            <span className="nm">{e.name}</span>
+            <span className="nm">{e.name}{!!e.closed && <> <Tag>已归档</Tag></>}</span>
             <span className="tiny faint">{when(e.updated)}</span>
-            <button className="btn sm primary" disabled={p.busy} onClick={() => void p.onEnter(e.id)}>进入</button>
+            <button className={'btn sm' + (e.closed ? '' : ' primary')} disabled={p.busy} onClick={() => void p.onEnter(e.id)}>{e.closed ? '看回放' : '进入'}</button>
             {dm && <button className="btn ghost sm danger" onClick={() => remove(e)} title="删除这场遭遇">删除</button>}
           </div>
         ))}

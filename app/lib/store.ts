@@ -4,6 +4,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { blankCharacter, LEGACY_FIELDS, type CharData } from '../../src/sheet';
+import { withPending, type CardPending } from '../../src/bridge/pending';
 
 export type Page = 'library' | 'data' | 'sheet' | 'combat' | 'campaigns' | 'notes';
 export type Theme = 'light' | 'dark';
@@ -21,6 +22,42 @@ export interface Card {
   campaignId?: string | null;
   /** 登录时选了「不上传」的本机卡 */
   localOnly?: boolean;
+  /**
+   * 挂账（CARD-LIVE.md）：卡在一场没归档的遭遇里时，遭遇里的样子。卡面显示「卡 + 挂账」，归档时才写进 char。
+   * 战役遭遇的由服务器写（同步时带下来），本地遭遇的由这台电脑写；都不算「改过」、不上传。
+   */
+  pending?: CardPending | null;
+}
+
+/** 卡面上看到的样子：卡 + 挂账 */
+export const shownChar = (card: Card): CharData => withPending(card.char, card.pending);
+
+/** 挂账期间不能在卡上直接改的记账字段（以遭遇为准）。装备不在里面：换装备是建卡的事 */
+const LIVE_FIELDS = ['hp', 'deathSaves', 'slots', 'resources', 'hitDiceSpent', 'inspiration', 'effects'] as const;
+const LIVE_CN: Record<string, string> = { hp: '生命值', deathSaves: '死亡豁免', slots: '法术位', resources: '资源', hitDiceSpent: '生命骰', inspiration: '英雄激励', effects: '效应' };
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** 挂账期间在卡上改了记账字段：没存，告诉界面一声（卡页面的横幅显示） */
+type BlockedListener = (what: string) => void;
+const blockedListeners = new Set<BlockedListener>();
+export function onBlocked(l: BlockedListener): () => void { blockedListeners.add(l); return () => blockedListeners.delete(l); }
+
+/**
+ * 改卡时要存的东西。没挂账：原样存。有挂账：next 是在「卡 + 挂账」上改出来的，
+ * 记账字段一律保留卡上原来的（改了的不存，报出来）；其余字段照存。装备没动就保留原来的（不把挂账里用掉的药水写进卡）。
+ */
+function mergeEdit(card: Card, next: CharData): CharData {
+  if (!card.pending) return next;
+  const shown = shownChar(card);
+  const out = { ...next };
+  const blocked: string[] = [];
+  for (const f of LIVE_FIELDS) {
+    if (!same(next[f], shown[f])) blocked.push(LIVE_CN[f]);
+    if (f in card.char) out[f] = card.char[f]; else delete out[f];
+  }
+  if (same(next.equipment, shown.equipment)) out.equipment = card.char.equipment;
+  if (blocked.length) for (const l of blockedListeners) l(blocked.join('、'));
+  return out;
 }
 
 /** 同步层（sync.ts）挂进来的回调：卡变了 / 删了 */
@@ -163,15 +200,36 @@ export const actions = {
   update(id: string, fn: (c: CharData) => void): void {
     const card = state.cards[id];
     if (!card) return;
-    const char = structuredClone(stripDerived(card.char));
+    const char = structuredClone(stripDerived(shownChar(card)));
     fn(char);
-    set({ cards: { ...state.cards, [id]: { ...card, char, updatedAt: Date.now(), dirty: true } } });
+    const merged = mergeEdit(card, char);
+    if (same(merged, stripDerived(card.char))) return;
+    set({ cards: { ...state.cards, [id]: { ...card, char: merged, updatedAt: Date.now(), dirty: true } } });
   },
 
+  /** 整张换掉（char 是在卡面上看到的样子上改出来的：有挂账时记账字段不存） */
   replace(id: string, char: CharData): void {
     const card = state.cards[id];
     if (!card) return;
-    set({ cards: { ...state.cards, [id]: { ...card, char: stripDerived(char), updatedAt: Date.now(), dirty: true } } });
+    const merged = mergeEdit(card, stripDerived(char));
+    if (same(merged, stripDerived(card.char))) return;
+    set({ cards: { ...state.cards, [id]: { ...card, char: merged, updatedAt: Date.now(), dirty: true } } });
+  },
+
+  /** 归档：直接改卡的记账半边（不经过挂账的拦截），同时清掉挂账 */
+  commitLive(id: string, fn: (c: CharData) => void): void {
+    const card = state.cards[id];
+    if (!card) return;
+    const char = structuredClone(stripDerived(card.char));
+    fn(char);
+    set({ cards: { ...state.cards, [id]: { ...card, char, pending: null, updatedAt: Date.now(), dirty: true } } });
+  },
+
+  /** 写 / 清挂账：不算「改过」，不上传 */
+  setPending(id: string, pending: CardPending | null): void {
+    const card = state.cards[id];
+    if (!card || same(card.pending, pending)) return;
+    set({ cards: { ...state.cards, [id]: { ...card, pending } } });
   },
 
   remove(id: string): void {

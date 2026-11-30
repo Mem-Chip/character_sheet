@@ -70,6 +70,7 @@ worktree 里没有 git 忽略的东西，要自己补：
 | `tests/` | `expr`、`combat`（黄金场景、房规、区域…）、`sheet`（快照对比、战役）、`bridge`（集成、物品、怪物）、`factory` |
 
 设计文档（要改核心机制时再读）：
+[CARD-LIVE.md](CARD-LIVE.md)（人物卡和遭遇：卡分建卡 / 记账两半，遭遇里的变化挂在卡上，归档才写进卡），
 [DM-NOTES.md](DM-NOTES.md)（备团页交接说明），
 [UX-SCENARIOS.md](UX-SCENARIOS.md)（按使用场景理界面：每个场景的操作、现状的问题、改动先后），
 [COMBAT-DESIGN.md](COMBAT-DESIGN.md)（战斗引擎，§十六是实现时的修订）、
@@ -90,6 +91,8 @@ worktree 里没有 git 忽略的东西，要自己补：
   撤销 = 去掉最后几个事务后从头重放；事后裁定 = 改某次掷骰 / 结果后重放。所以**规则代码不能有副作用、不能读当前时间或 Math.random**（骰子走 `diceFor`）。
 - **决定（Decision）**。规则需要人回答（可选能力用不用、选目标、距离多少）时，`dispatch` 返回 `pending`，界面弹窗，`decide()` 继续。
 - **三处跑同一份引擎**：浏览器本地遭遇、浏览器重放战役遭遇画界面、服务器跑战役遭遇（权威）。改引擎时三处都受影响。
+- **挂账与归档**（[CARD-LIVE.md](CARD-LIVE.md)）：卡在没归档的遭遇里时，遭遇不直接改卡，而是把这个人的样子挂在卡上（`card.pending` / 服务器 `cards.pending`），卡面显示「卡 + 挂账」；
+  点「归档」才写进卡的记账半边（生命值、资源、法术位、效应…）。身上的效应存在 `char.effects`，进出遭遇跟着走。
 - **房规层**：`RuleBook` 可以叠层（全服 → 战役 → 场景），同键后盖前。战役遭遇开局时把本团内容抄进遭遇（`meta.rules`），之后重放都用这份。
 - **卡在战役里**时按战役的资料算（启用的书、本团家规）：界面算卡前给副本标 `_campaign`（`tagCampaign`），`SheetEnv.useCampaign` 生效。
 - **5etools 数据**取自 https://5e.kiwee.top（中文站，允许跨域），本地缓存在 `data/5etools`，构建时复制进 `dist/5etools`。
@@ -108,7 +111,7 @@ worktree 里没有 git 忽略的东西，要自己补：
   界面状态和发命令在 `app/lib/combat.ts`（`combat.dispatch(命令)`）。日志的每一行怎么写在 `app/lib/events.ts` 的 `describe`。
 - **新的战斗命令**（比如短休）：`src/combat/types.ts` 的 `Command` 加一种 → `src/combat/session.ts` 的 `switch (cmd.type)` 里处理（在事务里 `tx.emit` 事件）→
   事件怎么改状态写在 `src/combat/reducer.ts` → 日志文字在 `app/lib/events.ts`。玩家也能发的命令要加进 `server/encounters.ts` 的 `PLAYER_CMDS`。
-  战斗结果要写回人物卡的，改 `from-sheet.ts` 的 `syncLiveToChar`。
+  战斗结果要写回人物卡的（新的记账字段），改 `src/bridge/pending.ts` 的 `pendingOf` / `applyPending`（归档时写进卡）。
 - **数据里的新写法**（新的效果节点、新的 modify 操作）：`types.ts` 加形状 → `exec.ts`（节点）或 `triggers.ts` / `d20.ts` / `damage.ts`（窗口里的操作）实现 →
   `src/factory/lint.ts` 的 `NODE_KEYS` / `MODIFY_KEYS` 加上字段 → `src/combat/audit.ts` 审计要认得 → 说明书 `src/factory/spec.ts` 补一句约定（类型部分是从 types.ts 自动生成的）→ `tests/combat/` 写黄金场景。
 - **改某条能力、法术的战斗数据**：手写的在 `data/dyn/features.json`、`data/dyn/spells.json`、`data/rules-2024.json`；改完 `npm run check:data`。

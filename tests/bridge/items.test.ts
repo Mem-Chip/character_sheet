@@ -66,9 +66,9 @@ describe.skipIf(!hasLocalData())('物品', () => {
     dice.push(3, 4);
     done(s.dispatch({ type: 'useAction', actor: 'f', action: 'XDMG:item:治疗药水#use', targets: ['f'] }));
     expect(s.state.combatants.f.live.hp).toBe(10 + 9);
-    syncLiveToChar(c, sheet, s.state.combatants.f);
+    syncLiveToChar(c, s.state, 'f');
     expect(c.equipment.find((e: { name: string }) => e.name === '治疗药水').qty).toBe(1);
-    syncLiveToChar(c, sheet, s.state.combatants.f);   // 再写一次不会再扣
+    syncLiveToChar(c, s.state, 'f');   // 再写一次不会再扣
     expect(c.equipment.find((e: { name: string }) => e.name === '治疗药水').qty).toBe(1);
   });
 });

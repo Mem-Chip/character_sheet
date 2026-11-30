@@ -57,7 +57,7 @@ describe.skipIf(!hasLocalData())('真实角色卡进战斗', () => {
     done(s.dispatch({ type: 'useAction', actor: 'f', action: `weapon:${row('匕首').id}`, targets: ['g'] }));
     expect(row('匕首').held).toBe(true);
     expect(evs(s, 'note').some((e) => String(e.text).includes('拔出 匕首'))).toBe(true);
-    syncLiveToChar(char, sheets.f, s.state.combatants.f);
+    syncLiveToChar(char, s.state, 'f');
     const slot = (n: string) => (char.equipment as Array<{ name: string; slot?: string | null }>).find((e) => e.name === n)?.slot ?? null;
     expect(slot('长剑')).toBeNull();
     expect(slot('匕首')).toBe('右手');
@@ -156,7 +156,7 @@ describe.skipIf(!hasLocalData())('真实角色卡进战斗', () => {
     done(s.dispatch({ type: 'damage', id: 'b', amount: 12, damageType: '挥砍' }));
     expect(s.state.combatants.b.live.hp).toBe(35 - 6);
 
-    syncLiveToChar(char, sheets.b, s.state.combatants.b);
+    syncLiveToChar(char, s.state, 'b');
     expect(char.hp.current).toBe(29);
     const again = await env.compute(char);
     const rage = again._resources.find((r: { name: string }) => r.name === '狂暴次数');
@@ -172,7 +172,7 @@ describe.skipIf(!hasLocalData())('真实角色卡进战斗', () => {
     expect(d.to).toBe('w');
     done(s.decide(['0']));
     expect(evs(s, 'attackMissed')).toHaveLength(1);
-    syncLiveToChar(char, sheets.w, s.state.combatants.w);
+    syncLiveToChar(char, s.state, 'w');
     expect(char.slots).toEqual({ 1: { used: 1 } });
   });
 
@@ -215,7 +215,7 @@ describe.skipIf(!hasLocalData())('真实角色卡进战斗', () => {
     expect(s.state.combatants.f.live.resourcesUsed[surgeId] ?? 0).toBe(0);
     expect(s.state.combatants.f.live.hitDiceUsed?.[10]).toBe(1);
 
-    syncLiveToChar(char, sheets.f, s.state.combatants.f);
+    syncLiveToChar(char, s.state, 'f');
     expect(char.hitDiceSpent?.[10]).toBe(1);
     expect(char.hp.current).toBe(maxHp - 20 + Math.max(1, 6 + conMod));
   });
@@ -237,15 +237,15 @@ describe.skipIf(!hasLocalData())('真实角色卡进战斗', () => {
     done(s.rerollDie(s.transactions.length - 1, { tape: 0, term: 0, face: 0 }, { by: 'heroic', who: 'f' }));
     expect(last(s, 'd20Rolled')?.natural, '用了新掷的那颗').toBe(17);
     expect(s.state.combatants.f.live.resourcesUsed['英雄激励']).toBe(1);
-    syncLiveToChar(human, sheets.f, s.state.combatants.f);
+    syncLiveToChar(human, s.state, 'f');
     expect(human.inspiration).toBe(false);
 
     // 长休：人类重新得到，侏儒还是没有
     done(s.dispatch({ type: 'rest', ids: ['f', 'r'], kind: 'long' }));
     expect(s.state.combatants.f.live.resourcesUsed['英雄激励'] ?? 0).toBe(0);
     expect(s.state.combatants.r.live.resourcesUsed['英雄激励']).toBe(1);
-    syncLiveToChar(human, sheets.f, s.state.combatants.f);
-    syncLiveToChar(gnome, sheets.r, s.state.combatants.r);
+    syncLiveToChar(human, s.state, 'f');
+    syncLiveToChar(gnome, s.state, 'r');
     expect(human.inspiration).toBe(true);
     expect(gnome.inspiration).toBe(false);
   });

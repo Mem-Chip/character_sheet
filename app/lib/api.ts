@@ -43,6 +43,8 @@ export interface ServerCard {
   owner: User;
   campaignId: string | null;
   char: Record<string, unknown> | null;
+  /** 挂账：卡在一场没归档的战役遭遇里时，遭遇里的样子（CARD-LIVE.md） */
+  pending?: import('../../src/bridge/pending').CardPending | null;
 }
 
 export interface Campaign {

@@ -84,7 +84,7 @@ export function describe(ev: GameEvent, name: (id: unknown) => string, secret: S
     }
     case 'healed': return secret(p.target) ? L(`${name(p.target)} 恢复了生命值`, 'heal') : L(`${name(p.target)} 恢复 ${p.amount} 点生命值（${p.label}）　${p.hpBefore} → ${p.hpAfter}`, 'heal');
     case 'tempHpGained': return L(`${name(p.target)} 获得 ${p.amount} 点临时生命值${p.kept !== p.amount ? `（保留较高的 ${p.kept}）` : ''}`, 'heal');
-    case 'effectApplied': return L(`${name(p.bearer)} 获得「${p.name}」${p.source && p.source !== p.bearer ? `（来自 ${name(p.source)}）` : ''}`);
+    case 'effectApplied': return L(p.carried ? `${name(p.bearer)} 身上还有「${p.name}」（人物卡上带来的）` : `${name(p.bearer)} 获得「${p.name}」${p.source && p.source !== p.bearer ? `（来自 ${name(p.source)}）` : ''}`);
     case 'effectEnded': return L(`${name(p.bearer)} 的「${p.name}」结束${p.reason ? `（${p.reason}）` : ''}`);
     case 'effectBlocked': return L(p.reason, 'warn');
     case 'effectLevel': return L(`${name(p.bearer)} 的「${p.name}」到 ${p.level} 级`, 'warn');

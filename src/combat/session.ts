@@ -1,7 +1,7 @@
 import { ABIL_CN, parseDice } from '../expr';
 import { applyDamagePacket, applyHeal, grantTempHp, kill, normType, rollComponent, type DamageComponent } from './damage';
 import { d20Test } from './d20';
-import { applyEffect, checkEndsOn, concentrationOf, effectiveView, endConcentration, endEffect, skillBonus, templateOf } from './effects';
+import { applyEffect, checkEndsOn, concentrationOf, effectiveView, endConcentration, endEffect, restack, skillBonus, templateOf } from './effects';
 import { Dice } from '../expr';
 import { engineDice } from './dice';
 import { executeAction, findAction, onlyOneSpent } from './exec';
@@ -80,6 +80,11 @@ function handle(tx: Tx, cmd: Command): void {
     case 'addCombatant': {
       if (tx.state.combatants[cmd.combatant.id]) throw new Rejected(`已经有 id 为 ${cmd.combatant.id} 的参与者`);
       const seq = tx.emit('combatantAdded', { combatant: cmd.combatant });
+      // 卡上带进来的效应：原样挂上（施加时的副作用早就发生过了，不再跑 onApply），再按叠加规则排一次
+      if (cmd.effects?.length) {
+        for (const e of cmd.effects) tx.emit('effectApplied', { effect: { ...structuredClone(e), bearer: cmd.combatant.id, appliedSeq: tx.state.seq + 1 }, bearer: cmd.combatant.id, key: e.key, name: e.name, source: e.source, carried: true }, seq);
+        restack(tx, cmd.combatant.id, seq);
+      }
       if (cmd.combatant.summoner) placeSummon(tx, cmd.combatant.summoner, cmd.combatant.id, cmd.combatant.base.size, seq);
       // 战斗中途加进来的（召唤物除外：它们紧跟主人）：掷先攻、按数值插队
       else if (cmd.joinInitiative && tx.state.round !== null) joinInitiative(tx, cmd.combatant.id, undefined, seq);

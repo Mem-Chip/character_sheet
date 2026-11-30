@@ -6,10 +6,11 @@
  */
 import { normType } from '../combat/damage';
 import { freshEconomy } from '../combat/view';
-import type { AttackRow, Combatant, CombatantView, Entry, LiveState } from '../combat/types';
+import type { AttackRow, Combatant, CombatantView, EncounterState, Entry, LiveState } from '../combat/types';
 import { plain } from './from-monster';
 import { RULE_FILES } from './rule-files';
-import { ABILS, BOTH_HANDS, COUNT_ONLY, HANDS, SIZE_CN, inHand, isTwoHanded, sourceKeyOf, type CharData, type Json, type SheetEnv } from '../sheet';
+import { ABILS, COUNT_ONLY, SIZE_CN, sourceKeyOf, type CharData, type Json, type SheetEnv } from '../sheet';
+import { CHARGE_RES, INSPIRATION, ITEM_RES, USES_RES, applyPending, effectsIntoEncounter, pendingOf, type CardPending } from './pending';
 import { inspiredByLongRest } from '../sheet/resources';
 import type { Ability } from '../expr';
 
@@ -114,9 +115,8 @@ export function resourceMap(char: CharData, sheet: Json): ResourceMap {
 }
 
 /** 英雄激励：战斗里是一个上限 1 的资源（规则数据 `XPHB:rule:英雄激励` 花它重骰），卡上记在 char.inspiration（有 / 没有） */
-export const INSPIRATION = '英雄激励';
+export { INSPIRATION };
 
-const ITEM_RES = '物品:';
 /** 用得掉的物品：药水、标了「消耗品」的 */
 export function isConsumable(ent: Json): boolean {
   return String(ent?.type ?? '').split('|')[0] === 'P' || (ent?.miscTags || []).includes('CNS');
@@ -129,8 +129,6 @@ export function healDiceOf(ent: Json): string | null {
 }
 /** 物品的规则条目键：和法术一样，<来源>:item:<名字> */
 export const itemKey = (ent: Json) => `${ent.source ?? 'XPHB'}:item:${ent.name}`;
-const CHARGE_RES = '物品充能:';
-const USES_RES = '物品次数:';
 
 /** 物品条目里声明的次数池（「长休前只能用一次」）：规则书里写好的条目才有；后面的文件盖前面的 */
 function itemPools(key: string): Array<{ id: string; name: string; max: number }> {
@@ -305,6 +303,7 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
     ...(char.profile?.portrait ? { avatar: String(char.profile.portrait) } : {}),
     ...(Object.keys(hitDice).length ? { hitDice } : {}),
     ...(shortRest ? { shortRest } : {}),
+    ...(Object.keys(res.toSheetKey).length ? { sheetKeys: { ...res.toSheetKey } } : {}),
   };
 }
 
@@ -360,67 +359,17 @@ export function combatantFromSheet(env: SheetEnv, char: CharData, sheet: Json, o
 }
 
 /**
- * 战斗结果写回人物卡（LiveSink）：HP、临时生命值、法术位、资源、生命骰、死亡豁免。
- * 只写记账字段；build 半边（属性、职业、装备…）一概不碰。
+ * 战斗结果直接写回人物卡：等于把这个人的挂账立刻归档（pending.ts 的 applyPending）。
+ * 只写记账字段（生命值、法术位、资源、生命骰、死亡豁免、物品数量、身上的效应）；建卡半边一概不碰。
  */
-export function syncLiveToChar(char: CharData, sheet: Json, c: Combatant): void {
-  // 物品的次数池（长休一次之类）：记在卡上那件物品下
-  for (const [id, max] of Object.entries(c.base.resources)) {
-    if (!id.startsWith(USES_RES)) continue;
-    const i = (char.equipment || []).findIndex((e: Json) => e?.name === id.slice(USES_RES.length).split(':')[0]);
-    if (i >= 0) char.equipment[i] = { ...char.equipment[i], uses: { ...(char.equipment[i].uses || {}), [id]: Math.min(max, c.live.resourcesUsed[id] ?? 0) } };
-  }
-  // 充能物品：用过几次记在卡上
-  for (const [id, max] of Object.entries(c.base.resources)) {
-    if (!id.startsWith(CHARGE_RES)) continue;
-    const i = (char.equipment || []).findIndex((e: Json) => e?.name === id.slice(CHARGE_RES.length));
-    if (i >= 0) char.equipment[i] = { ...char.equipment[i], chargesUsed: Math.min(max, c.live.resourcesUsed[id] ?? 0) };
-  }
-  // 消耗品：带进来多少 − 用掉多少（绝对值，重复写回不会重复扣）
-  for (const [id, max] of Object.entries(c.base.resources)) {
-    if (!id.startsWith(ITEM_RES)) continue;
-    const name = id.slice(ITEM_RES.length);
-    const left = Math.max(0, max - (c.live.resourcesUsed[id] ?? 0));
-    const i = (char.equipment || []).findIndex((e: Json) => (typeof e === 'string' ? e : e.name) === name);
-    if (i < 0) continue;
-    if (left <= 0) char.equipment.splice(i, 1);
-    else char.equipment[i] = { ...(typeof char.equipment[i] === 'string' ? { name } : char.equipment[i]), qty: left };
-  }
-  // 战斗中拔出 / 收起的武器：改卡上的装备槽（收起 = 放回背包；拔出 = 放进空着的手，双手武器要两只手都空）
-  for (const [attackId, held] of Object.entries(c.live.wield ?? {})) {
-    const row = c.base.attacks.find((a) => a.id === attackId);
-    if (!row || (row.held !== false) === held) continue;
-    const eq: Json[] = char.equipment || [];
-    const i = eq.findIndex((e) => typeof e === 'object' && e?.name === row.name && (held ? !inHand(e.slot) : inHand(e.slot)));
-    if (i < 0) continue;
-    if (!held) { eq[i] = { ...eq[i], slot: null, equipped: false }; continue; }
-    const used = new Set(eq.filter((e) => typeof e === 'object' && inHand(e?.slot)).map((e) => String(e.slot)));
-    const both = used.has(BOTH_HANDS);
-    const ent = (sheet.attacks || []).find((r: Json) => r?.name === row.name)?.ent;
-    const free = HANDS.filter((h) => !used.has(h) && !both);
-    const slot = isTwoHanded(ent) ? (free.length === 2 ? BOTH_HANDS : null) : free[0] ?? null;
-    if (slot) eq[i] = { ...eq[i], slot, equipped: true };
-  }
-  const view = c.base;
-  char.hp = { ...(char.hp || {}), current: c.live.hp >= view.hpMax ? null : c.live.hp, temp: c.live.tempHp };
-  char.deathSaves = { success: c.live.deathSaves.s, failure: c.live.deathSaves.f };
-  const slots: Record<string, { used: number }> = {};
-  for (const [lvl, used] of Object.entries(c.live.slotsUsed)) if (used) slots[lvl] = { used };
-  char.slots = slots;
-  if (view.hitDice && Object.keys(view.hitDice).length) {
-    const spent: Record<string, number> = {};
-    for (const [faces, max] of Object.entries(view.hitDice)) {
-      const u = Math.min(max, c.live.hitDiceUsed?.[Number(faces)] ?? 0);
-      if (u > 0) spent[faces] = u;
-    }
-    char.hitDiceSpent = spent;
-  }
-  if (INSPIRATION in c.base.resources) char.inspiration = !(c.live.resourcesUsed[INSPIRATION] ?? 0);
-  const res = resourceMap(char, sheet);
-  char.resources = char.resources || {};
-  for (const [id, used] of Object.entries(c.live.resourcesUsed)) {
-    const key = res.toSheetKey[id];
-    if (!key) continue;
-    char.resources[key] = { ...(char.resources[key] || {}), used };
-  }
+export function syncLiveToChar(char: CharData, state: EncounterState, id: string): void {
+  const p = pendingOf(state, id, { id: state.id, name: '', local: true }, 0);
+  if (p) applyPending(char, p);
 }
+
+/** 加参与者命令的附带：卡上的效应（法师护甲、力竭…）一起带进遭遇 */
+export function carriedEffectsOf(char: CharData, id: string) {
+  return effectsIntoEncounter(char.effects, id);
+}
+
+export type { CardPending };

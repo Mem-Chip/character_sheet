@@ -145,9 +145,15 @@ function markLocal(id: string, why: string): void {
 function fromServer(s: ServerCard, prev?: Card): Card {
   return {
     id: s.id, rev: s.rev, dirty: false, owner: s.owner, campaignId: s.campaignId,
-    updatedAt: s.updated, char: (s.char ?? {}) as CharData,
+    updatedAt: s.updated, char: (s.char ?? {}) as CharData, pending: pendingFrom(s, prev),
     ...(prev && prev.updatedAt > s.updated ? { updatedAt: prev.updatedAt } : {}),
   };
+}
+
+/** 挂账：战役遭遇的以服务器为准；本地遭遇的只在这台电脑上，服务器不知道，留着 */
+function pendingFrom(s: ServerCard, prev?: Card): Card['pending'] {
+  if (prev?.pending?.encounter.local) return prev.pending;
+  return s.pending ?? null;
 }
 
 /** 从服务器取：新的加进来，没改过的本机卡换成新版本，删掉的删掉；本机改过的留到传的时候处理冲突 */
@@ -168,8 +174,8 @@ export async function pull(): Promise<void> {
         continue;
       }
       if (!local) { cards[s.id] = fromServer(s); order.push(s.id); continue; }
-      if (local.dirty) { cards[s.id] = { ...local, owner: s.owner, campaignId: s.campaignId }; continue; }
-      cards[s.id] = s.rev > (local.rev ?? 0) ? fromServer(s, local) : { ...local, rev: s.rev, owner: s.owner, campaignId: s.campaignId };
+      if (local.dirty) { cards[s.id] = { ...local, owner: s.owner, campaignId: s.campaignId, pending: pendingFrom(s, local) }; continue; }
+      cards[s.id] = s.rev > (local.rev ?? 0) ? fromServer(s, local) : { ...local, rev: s.rev, owner: s.owner, campaignId: s.campaignId, pending: pendingFrom(s, local) };
     }
     // 服务器上看不到了的服务器卡（比如玩家把卡移出了你的战役）：从本机拿掉
     for (const [id, c] of Object.entries(cards)) {

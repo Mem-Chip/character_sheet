@@ -776,6 +776,8 @@ export interface CombatantView {
   shortRest?: { resources?: Record<string, number | 'all'>; pact?: { level: number; count: number } };
   /** 长休**不**恢复的资源（英雄激励：得别人给，睡一觉不会有；人类的「适应力」除外） */
   keepOnLongRest?: string[];
+  /** PC：资源 id → 人物卡 char.resources 的键（归档写回卡时用，不用再算一遍卡） */
+  sheetKeys?: Record<string, string>;
 }
 
 export interface LiveState {
@@ -928,8 +930,8 @@ export interface GameEvent {
 }
 
 export type Command =
-  /** joinInitiative：战斗已经开始时，掷先攻、按数值插进先攻队列（不带 = 排到队尾，旧存档照旧） */
-  | { type: 'addCombatant'; combatant: Combatant; joinInitiative?: boolean }
+  /** joinInitiative：战斗已经开始时，掷先攻、按数值插进先攻队列（不带 = 排到队尾，旧存档照旧）；effects：人物卡上带进来的效应（法师护甲、力竭） */
+  | { type: 'addCombatant'; combatant: Combatant; joinInitiative?: boolean; effects?: ActiveEffect[] }
   | { type: 'removeCombatant'; id: Id }
   /** 战斗中改先攻顺序（拖动排序；少了的人 = 移出先攻，人还在遭遇里）。正在行动的人不能移出 */
   | { type: 'setOrder'; order: Id[] }

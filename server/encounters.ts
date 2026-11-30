@@ -20,6 +20,7 @@ import {
   type Command, type DispatchResult, type EngineCtx, type Diagonal, type HouseRule, type OverridePatch, type Positions, type RuleLayer, type SessionSave,
 } from '../src/combat';
 import { RULE_FILES } from '../src/bridge/rule-files';
+import { applyPending, pendingOf, type CardPending } from '../src/bridge/pending';
 
 type Row = Record<string, unknown>;
 interface User { id: number; name: string }
@@ -91,8 +92,12 @@ interface Live {
   session: Session;
   /** 控制者 id → 用户 id（PC 的控制者就是参与者 id；没登记的都归 DM） */
   owners: Record<string, number>;
-  /** 参与者 id → 人物卡 id（写回用） */
+  /** 参与者 id → 人物卡 id（写挂账、归档用） */
   cards: Record<string, string>;
+  /** 已归档：只剩回放，不再接受操作（表里的 closed 列） */
+  closed: boolean;
+  /** 每个有卡的参与者上次的挂账（比较用；遭遇刚读进内存时记下现状，不写） */
+  lastPending: Map<string, string>;
   /** 控制者 id（'*' = 默认，'dm' = DM 和怪物）→ 骰子来源 */
   dice: Record<string, DiceMode>;
   /** DM 藏起来的参与者 */
@@ -188,15 +193,18 @@ export function createEncounters(d: Deps) {
       id, campaignId: String(r.campaign_id), name: String(r.name),
       owners: meta.owners ?? {}, cards: meta.cards ?? {}, dice: meta.dice ?? {}, hidden: meta.hidden ?? [], chat: meta.chat ?? [],
       actingAs: meta.actingAs ?? null, autoHid: meta.autoHid ?? [], dicePhys: meta.dicePhys ?? {}, diceColors: meta.diceColors ?? {}, diceOpen: !!meta.diceOpen, reveal: meta.reveal ?? {}, map: upgradeMap({ ...newMap(), ...(meta.map ?? {}) }), rules: meta.rules ?? [], ownerRules: meta.ownerRules ?? [], seq: 0, watchers: new Set(), peers: new Map(),
+      closed: !!r.closed, lastPending: new Map(),
     } as unknown as Live;
     e.ctx = ctxOf(e);
     e.session = Session.restore(JSON.parse(String(r.save)) as SessionSave, e.ctx);
+    // 第一次看到只记下现状：没人动过的老遭遇读进来，不该把卡上的数改回去
+    for (const cid of Object.keys(e.cards)) e.lastPending.set(cid, pendingKey(pendingNow(e, cid)));
     live.set(id, e);
     return e;
   }
 
   const stateOf = (e: Live) => ({
-    id: e.id, name: e.name, campaignId: e.campaignId, seq: e.seq, owners: e.owners, cards: e.cards,
+    id: e.id, name: e.name, campaignId: e.campaignId, seq: e.seq, archived: e.closed, owners: e.owners, cards: e.cards,
     dice: e.dice, hidden: e.hidden, map: e.map, chat: e.chat, actingAs: e.actingAs, dicePhys: e.dicePhys, diceColors: e.diceColors, diceOpen: e.diceOpen, reveal: e.reveal, rules: e.rules,
     // 参战者各自的资料库也发给客户端：它要按同一份层重放
     ownerRules: e.ownerRules.map(({ name, rules: rs }) => ({ name, rules: rs })),
@@ -251,7 +259,61 @@ export function createEncounters(d: Deps) {
       } else if (!c.live.dead && e.autoHid.includes(c.id)) e.autoHid = e.autoHid.filter((x) => x !== c.id);
     }
     d.run('UPDATE encounters SET save = ?, meta = ?, updated = ? WHERE id = ?', JSON.stringify(e.session.save()), metaOf(e), Date.now(), e.id);
+    syncPending(e);
     broadcast(e, 'state', stateOf(e));
+  }
+
+  /* ───── 挂账（CARD-LIVE.md）─────
+   * 卡在一场没归档的遭遇里时，记账半边（生命值、资源、效应…）以遭遇为准：每笔事务之后把这个人在遭遇里的样子
+   * 整份写到 cards.pending；归档时才写进卡的 data。一张卡同时只挂一场没归档的遭遇。 */
+  function pendingNow(e: Live, cid: string): CardPending | null {
+    return pendingOf(e.session.state, cid, { id: e.id, name: e.name, local: false }, e.session.transactions.length);
+  }
+  function pendingKey(p: CardPending | null): string { return JSON.stringify(p ? { ...p, atTx: 0 } : null); }
+  const openEncounter = (id: string) => { const r = d.one('SELECT closed FROM encounters WHERE id = ?', id); return !!r && !r.closed; };
+  /** 卡上挂着的另一场还开着的遭遇（没有 = null） */
+  function heldElsewhere(e: Live, cardId: string): CardPending | null {
+    const row = d.one('SELECT pending FROM cards WHERE id = ?', cardId);
+    const cur = row?.pending ? JSON.parse(String(row.pending)) as CardPending : null;
+    return cur && cur.encounter.id !== e.id && (cur.encounter.local || openEncounter(cur.encounter.id)) ? cur : null;
+  }
+  function writePending(e: Live, cardId: string, p: CardPending | null): void {
+    const row = d.one('SELECT pending FROM cards WHERE id = ? AND deleted = 0', cardId);
+    if (!row || heldElsewhere(e, cardId)) return;
+    const cur = row.pending ? JSON.parse(String(row.pending)) as CardPending : null;
+    if (!p && cur?.encounter.id !== e.id) return;
+    d.run('UPDATE cards SET pending = ? WHERE id = ?', p ? JSON.stringify(p) : null, cardId);
+  }
+  function syncPending(e: Live): void {
+    if (e.closed) return;
+    const st = e.session.state;
+    for (const [cid, cardId] of Object.entries(e.cards)) {
+      const p = pendingNow(e, cid);
+      // 同一张卡移出后又加了一次：旧的那个参与者不在了，别把新的挂账清掉
+      if (!p && Object.entries(e.cards).some(([o, k]) => o !== cid && k === cardId && st.combatants[o])) continue;
+      const k = pendingKey(p);
+      if (e.lastPending.get(cid) === k) continue;
+      e.lastPending.set(cid, k);
+      writePending(e, cardId, p);
+    }
+  }
+  /** 归档一张卡：挂账写进 data（修订号 +1，玩家那边下次同步拿到），清掉挂账 */
+  function archiveCard(e: Live, cardId: string, p: CardPending | null): boolean {
+    const row = d.one('SELECT data, pending, deleted FROM cards WHERE id = ?', cardId);
+    if (!row || row.deleted || heldElsewhere(e, cardId)) return false;
+    if (p) {
+      const char = JSON.parse(String(row.data));
+      applyPending(char, p);
+      d.run('UPDATE cards SET data = ?, rev = rev + 1, updated = ?, pending = NULL WHERE id = ?', JSON.stringify(char), Date.now(), cardId);
+      return true;
+    }
+    const cur = row.pending ? JSON.parse(String(row.pending)) as CardPending : null;
+    if (cur?.encounter.id === e.id) d.run('UPDATE cards SET pending = NULL WHERE id = ?', cardId);
+    return false;
+  }
+  /** 不归档就丢掉（删遭遇、清空遭遇）：卡上挂的这场的挂账清掉，卡回到进遭遇前的样子 */
+  function dropPending(e: Live): void {
+    for (const cardId of new Set(Object.values(e.cards))) archiveCard(e, cardId, null);
   }
   /** 握手消息：from 发给 to（null = 除自己外所有人） */
   function rtcSend(e: Live, from: string, to: string | null, data: unknown): void {
@@ -635,10 +697,30 @@ export function createEncounters(d: Deps) {
 
     if (method === 'DELETE' && sub === '') {
       if (role !== 'dm') throw d.fail(403, '只有 DM 能删遭遇');
+      if (!e.closed) dropPending(e);
       for (const w of e.watchers) w.end();
       live.delete(e.id);
       d.run('DELETE FROM encounters WHERE id = ?', e.id);
       d.send(res, 200, { ok: true });
+      return true;
+    }
+
+    // 归档：每个有卡的 PC 把遭遇里的样子写进卡，遭遇只剩回放
+    if (method === 'POST' && sub === '/archive') {
+      if (role !== 'dm') throw d.fail(403, '只有 DM 能归档');
+      if (e.closed) { d.send(res, 200, { ok: true, cards: 0 }); return true; }
+      if (e.session.pending) throw d.fail(409, '还有一个决定没做完：先做完或取消，再归档');
+      const st = e.session.state;
+      const written = new Set<string>();
+      for (const [cid, cardId] of Object.entries(e.cards)) {
+        if (!st.combatants[cid] || written.has(cardId)) continue;
+        if (archiveCard(e, cardId, pendingNow(e, cid))) written.add(cardId);
+      }
+      for (const cardId of new Set(Object.values(e.cards))) if (!written.has(cardId)) archiveCard(e, cardId, null);
+      e.closed = true;
+      d.run('UPDATE encounters SET closed = 1, updated = ? WHERE id = ?', Date.now(), e.id);
+      broadcast(e, 'state', stateOf(e));
+      d.send(res, 200, { ok: true, cards: written.size });
       return true;
     }
 
@@ -648,6 +730,7 @@ export function createEncounters(d: Deps) {
       let r: DispatchResult = { status: 'done', events: [] };
       const s = e.session;
       const reject = (reason: string) => { d.send(res, 200, { status: 'rejected', reason }); return true; };
+      if (e.closed && op !== 'ping' && op !== 'chat') return reject('这场遭遇已归档，只能看回放');
       if (op === 'dispatch') {
         const cmd = b.cmd as Command;
         if (!cmd || typeof cmd !== 'object' || !cmd.type) throw d.fail(400, '缺命令');
@@ -658,8 +741,20 @@ export function createEncounters(d: Deps) {
         const subj = subjectOf(cmd);
         const ctl = subj ? e.session.state.combatants[subj]?.controller ?? subj : null;
         e.actingAs = role === 'dm' && ctl && e.owners[ctl] != null ? ctl : null;
+        // 带卡加人：一张卡同时只挂一场没归档的遭遇，同一场里也只能有一份
+        if (cmd.type === 'addCombatant' && typeof b.cardId === 'string') {
+          const other = heldElsewhere(e, b.cardId);
+          if (other) return reject(`「${cmd.combatant.name}」还在遭遇「${other.encounter.name || '另一场'}」里没归档：先去那边归档，或者把他移出那场`);
+          if (Object.entries(e.cards).some(([cid, k]) => k === b.cardId && s.state.combatants[cid])) return reject(`「${cmd.combatant.name}」已经在这场遭遇里了`);
+        }
+        // 把带卡的人移出遭遇 = 只归档他一个（他在这场里的变化写进卡）
+        const leaving = cmd.type === 'removeCombatant' && e.cards[cmd.id] ? pendingNow(e, cmd.id) : null;
         r = s.dispatch(cmd);
         applyMoves(e, r);
+        if (leaving && r.status !== 'rejected' && cmd.type === 'removeCombatant') {
+          archiveCard(e, e.cards[cmd.id], leaving);
+          e.lastPending.set(cmd.id, pendingKey(null));
+        }
         if (r.status !== 'rejected' && cmd.type === 'addCombatant') {
           const ctl = cmd.combatant.controller ?? cmd.combatant.id;
           // 玩家加的归自己；DM 替玩家加（带了非 DM 的卡主）就归卡主；绑定 DM 或 DM 自己的卡/怪不登记，直接归 DM
@@ -735,7 +830,7 @@ export function createEncounters(d: Deps) {
           e.reveal = Object.fromEntries(Object.entries(e.reveal).filter(([k]) => Number(k.split(':')[1]) < n));
         }
         else if (op === 'override') r = s.override(Number(b.txIndex), b.patch as OverridePatch);
-        else { e.owners = {}; e.cards = {}; e.hidden = []; e.chat = []; e.reveal = {}; e.autoHid = []; e.map.tokens = {}; e.map.avatars = {}; e.map.trail = null; e.session = new Session(createEncounter(e.id), e.ctx); }
+        else { dropPending(e); e.owners = {}; e.cards = {}; e.hidden = []; e.chat = []; e.reveal = {}; e.autoHid = []; e.map.tokens = {}; e.map.avatars = {}; e.map.trail = null; e.session = new Session(createEncounter(e.id), e.ctx); }
       } else if (op === 'setDice') {
         // 玩家只能改自己控制的；DM 什么都能改（包括默认 '*' 和怪物 'dm'）
         const who = String(b.user ?? '');
