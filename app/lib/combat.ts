@@ -7,7 +7,7 @@
 import { condName } from './conditions';
 import { useSyncExternalStore } from 'react';
 import { carriedEffectsOf, combatantFromSheet, viewFromSheet } from '../../src/bridge/from-sheet';
-import { applyPending, pendingOf, type CardPending } from '../../src/bridge/pending';
+import { applyPending, liveEditCommands, pendingOf, type CardPending } from '../../src/bridge/pending';
 import {
   Session, createEncounter, defaultDiceMode, diceSourceFor, footprint, gridSpatial, makeCombatant, makeView, chatEntry, physicalDice, type ChatRoll,
   type Area, type Positions,
@@ -21,7 +21,8 @@ import { applyLocalRules, onLibraryChange, tagCampaign } from './library';
 import type { Tpl } from './area';
 import { setDiceLocalColor, setDiceLocalPhys, type DicePhysics } from './dicefx';
 import type { Engine } from './engine';
-import { actions as cardActions, getApp, stripDerived } from './store';
+import { actions as cardActions, getApp, notice as cardNotice, setEncounterHooks, stripDerived } from './store';
+import { loadEngine } from './engine';
 import { pull as pullCards } from './sync';
 
 const KEY = 'dnd2024-engine:combat';
@@ -677,6 +678,8 @@ export const combat = {
   },
   undo(n = 1): void {
     if (ui.replay !== null) ui = { ...ui, replay: null };
+    const s = ui.session;
+    if (s && s.transactions.length - n < s.locked) { toast(`前 ${s.locked} 笔已经归档（写进了人物卡），不能撤销到那里`); return; }
     host().undo(n);
   },
   /** 重放最后一步（日志里的「重放」）：骰子照旧，连「不问我」关掉的可选能力也重新问 */
@@ -944,17 +947,36 @@ export const combat = {
    * 归档：每个带卡的人把遭遇里的样子（生命值、资源、法术位、身上的效应…）写进人物卡，遭遇只剩回放。
    * 战役遭遇由服务器做（卡在服务器上改，之后同步下来）。
    */
-  async archive(): Promise<boolean> {
+  async archive(upTo?: number): Promise<boolean> {
     const s = ui.session;
     if (!s || isArchived()) return false;
     if (s.pending) { toast('还有一个决定没做完：先做完或取消，再归档'); return false; }
+    const partial = upTo !== undefined && upTo < s.transactions.length;
+    if (partial && upTo <= s.locked) { toast(`前 ${s.locked} 笔已经归档过了`); return false; }
     if (ui.remote) {
       try {
-        const r = await api<{ cards: number }>('POST', `encounters/${ui.remote.id}/archive`);
+        const r = await api<{ cards: number }>('POST', `encounters/${ui.remote.id}/archive`, partial ? { upTo } : {});
         await pullCards();
-        toast(r.cards ? `已归档，${r.cards} 张人物卡已更新` : '已归档', 'ok');
+        const what = partial ? `已归档到第 ${upTo} 笔` : '已归档';
+        toast(r.cards ? `${what}，${r.cards} 张人物卡已更新` : what, 'ok');
+        if (partial) set({ replay: null });
         return true;
       } catch (e) { toast((e as Error).message); return false; }
+    }
+    if (partial) {
+      // 只归档到第 upTo 笔：卡写成那一刻的样子，挂账（最新的）留着；前面锁住，遭遇接着打
+      const then = s.replayTo(upTo);
+      let n = 0;
+      for (const [id, cardId] of Object.entries(ui.links)) {
+        const p = pendingOf(then.state, id, encounterRef()!, upTo);
+        if (!p || !getApp().cards[cardId]) continue;
+        cardActions.commitLive(cardId, (c) => applyPending(c, p), true);
+        n++;
+      }
+      s.lock(upTo);
+      set({ replay: null });
+      toast(n ? `已归档到第 ${upTo} 笔，${n} 张人物卡已更新` : `已归档到第 ${upTo} 笔`, 'ok');
+      return true;
     }
     let n = 0;
     for (const id of Object.keys(ui.links)) {
@@ -1044,3 +1066,77 @@ export function replayedView(u: CombatUi): { s: Session | null; remote: Remote |
 }
 
 
+
+/* ───── 人物卡 → 遭遇（CARD-LIVE.md §2.4）─────
+ * 卡挂在一场没归档的遭遇里时：卡上改记账半边（扣血、用资源、休息…）翻成命令发给那场遭遇；改建卡半边（升级、换装备）让遭遇按新卡刷新。
+ * 那场遭遇在哪就发到哪：本地遭遇进本地的 Session；战役遭遇正开着就走 act，没开就直接发给服务器，再把卡同步回来。 */
+
+/** 这张卡挂在哪场遭遇里（没有 = null） */
+export function encounterOfCard(cardId: string): CardPending | null {
+  return getApp().cards[cardId]?.pending ?? null;
+}
+
+/** 把命令发给卡所在的那场遭遇；出错的话在卡页面的横幅上说 */
+export async function sendForCard(cardId: string, cmds: Command[]): Promise<boolean> {
+  const card = getApp().cards[cardId];
+  const p = card?.pending;
+  if (!p || !cmds.length) return false;
+  const who = card.char.name || '这个角色';
+  try {
+    if (p.encounter.local) {
+      if (ui.remote) throw new Error(`「${who}」在本地遭遇里：先回到本地遭遇（战斗页「离开遭遇」），再改`);
+      if (!ui.session) initCombat(engineRef ?? await loadEngine());
+      if (ui.session!.state.id !== p.encounter.id) throw new Error('那场本地遭遇已经不在了：可以在卡上丢掉这些变化');
+      for (const cmd of cmds) {
+        const r = host().dispatch(cmd);
+        if (r.status === 'rejected') throw new Error(r.reason);
+        if (r.status === 'pending') { cardNotice('遭遇里有个问题等你回答：去战斗页'); break; }
+      }
+      clearTimeout(autoTimer);
+      autoWrite();
+      return true;
+    }
+    if (ui.remote?.id === p.encounter.id) {
+      for (const cmd of cmds) act({ op: 'dispatch', cmd });
+      return true;
+    }
+    for (const cmd of cmds) {
+      const r = await api<{ status: string; reason?: string }>('POST', `encounters/${p.encounter.id}/act`, { op: 'dispatch', cmd });
+      if (r.status === 'rejected') throw new Error(r.reason || '遭遇拒绝了');
+    }
+    await pullCards();
+    return true;
+  } catch (e) {
+    cardNotice(`没发到遭遇「${p.encounter.name}」：${(e as Error).message}`);
+    return false;
+  }
+}
+
+/** 按卡现在的样子重算参与者，刷新遭遇里的这个人（生命值、已用次数不变） */
+async function refreshCard(cardId: string): Promise<void> {
+  const card = getApp().cards[cardId];
+  const p = card?.pending;
+  if (!p) return;
+  const engine = engineRef ?? await loadEngine();
+  const work = structuredClone(stripDerived(card.char));
+  await tagCampaign(work, card.campaignId);
+  const sheet = await engine.env.compute(work);
+  const view = viewFromSheet(engine.env, work, sheet);
+  if (!view.name) view.name = card.char.name || '未命名';
+  await sendForCard(cardId, [{ type: 'refreshCombatant', id: p.combatantId, view }]);
+}
+
+const refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+setEncounterHooks({
+  live: (card, before, after) => {
+    const p = card.pending!;
+    const { cmds, unsupported } = liveEditCommands(p, before, after);
+    void sendForCard(card.id, cmds);
+    return unsupported;
+  },
+  // 建卡改动常常连着好几下（点选择、改数值）：停一会儿再刷新
+  build: (cardId) => {
+    clearTimeout(refreshTimers.get(cardId));
+    refreshTimers.set(cardId, setTimeout(() => { refreshTimers.delete(cardId); void refreshCard(cardId); }, 800));
+  },
+});

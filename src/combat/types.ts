@@ -786,6 +786,11 @@ export interface LiveState {
   deathSaves: { s: number; f: number };
   resourcesUsed: Record<string, number>;
   slotsUsed: Record<number, number>;
+  /**
+   * 契约环的已用里有几个是契约位（邪术师；契约位和同环普通位在 slotsUsed 里是一个池）。
+   * 由 reducer 跟着 slotUsed 事件记：用掉先算契约位，恢复也先恢复契约位；短休只恢复这么多。没有 = 按「先用契约位」现算
+   */
+  pactUsed?: number;
   /** 已用生命骰：骰面 → 已用颗数 */
   hitDiceUsed?: Record<number, number>;
   heroicInspiration: boolean;
@@ -966,7 +971,7 @@ export type Command =
       activation?: 'action' | 'bonus' | 'reaction' | 'none'; concentration?: boolean; targets?: Id[]; force?: boolean;
     }
   /** 手动改次数：资源、某一环法术位或某一种生命骰「已用」多少 */
-  | { type: 'setUsage'; id: Id; resource?: string; slot?: number; hitDie?: number; used: number }
+  | { type: 'setUsage'; id: Id; resource?: string; slot?: number; hitDie?: number; used: number; /** 和 slot 一起：used 是契约位用了几个（同环普通位不变） */ pact?: boolean }
   /** 拔出 / 收起一把武器（attack = AttackRow.id）。攻击时用不在手上的武器会自动拔出 */
   | { type: 'wield'; id: Id; attack: string; held: boolean }
   /** 花生命骰回血（1d<faces> + 体质调整值，至少 1 点） */

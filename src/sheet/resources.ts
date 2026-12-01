@@ -236,11 +236,16 @@ export class Rest {
   }
 
   restoreSlots(char: CharData, sheet: Json, kind: 'short' | 'long'): boolean {
+    // 契约位单独记在 char.pactUsed：短休只恢复它，普通法术位不动（多职业邪术师兼法师之类）
     const pact = sheet?.spell?.pact;
-    const before = JSON.stringify(char.slots || {});
-    if (kind === 'long') char.slots = {};
-    else if (pact) char.slots = {};
-    return before !== JSON.stringify(char.slots || {});
+    const before = JSON.stringify([char.slots || {}, char.pactUsed ?? null]);
+    if (kind === 'long') { char.slots = {}; if (pact) char.pactUsed = 0; }
+    else if (pact) {
+      // 老卡：契约环没有普通法术位时，那一格记的是契约位
+      if (!sheet?.spell?.slots?.[pact.level - 1] && char.slots?.[pact.level]) { const { [pact.level]: _p, ...rest } = char.slots; char.slots = rest; }
+      char.pactUsed = 0;
+    }
+    return before !== JSON.stringify([char.slots || {}, char.pactUsed ?? null]);
   }
 
   restoreHp(char: CharData, kind: 'short' | 'long'): boolean {

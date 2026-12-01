@@ -297,14 +297,15 @@ export function createEncounters(d: Deps) {
       writePending(e, cardId, p);
     }
   }
-  /** 归档一张卡：挂账写进 data（修订号 +1，玩家那边下次同步拿到），清掉挂账 */
-  function archiveCard(e: Live, cardId: string, p: CardPending | null): boolean {
+  /** 归档一张卡：挂账写进 data（修订号 +1，玩家那边下次同步拿到），清掉挂账（keep：归档到某一笔，挂账留着） */
+  function archiveCard(e: Live, cardId: string, p: CardPending | null, keep = false): boolean {
     const row = d.one('SELECT data, pending, deleted FROM cards WHERE id = ?', cardId);
     if (!row || row.deleted || heldElsewhere(e, cardId)) return false;
     if (p) {
       const char = JSON.parse(String(row.data));
       applyPending(char, p);
-      d.run('UPDATE cards SET data = ?, rev = rev + 1, updated = ?, pending = NULL WHERE id = ?', JSON.stringify(char), Date.now(), cardId);
+      if (keep) d.run('UPDATE cards SET data = ?, rev = rev + 1, updated = ? WHERE id = ?', JSON.stringify(char), Date.now(), cardId);
+      else d.run('UPDATE cards SET data = ?, rev = rev + 1, updated = ?, pending = NULL WHERE id = ?', JSON.stringify(char), Date.now(), cardId);
       return true;
     }
     const cur = row.pending ? JSON.parse(String(row.pending)) as CardPending : null;
@@ -370,7 +371,7 @@ export function createEncounters(d: Deps) {
   };
 
   /** 玩家能发的命令 */
-  const PLAYER_CMDS = new Set(['useAction', 'roll', 'addCombatant', 'removeCombatant', 'refreshCombatant', 'heal', 'tempHp', 'setUsage', 'wield', 'spendHitDie', 'rest', 'manualCast', 'damage', 'setEconomy', 'endConcentration', 'groupRoll', 'setTriggerOff', 'moveZone', 'removeZone']);
+  const PLAYER_CMDS = new Set(['useAction', 'roll', 'addCombatant', 'removeCombatant', 'refreshCombatant', 'heal', 'tempHp', 'adjustHp', 'removeEffect', 'setEffectLevel', 'setUsage', 'wield', 'spendHitDie', 'rest', 'manualCast', 'damage', 'setEconomy', 'endConcentration', 'groupRoll', 'setTriggerOff', 'moveZone', 'removeZone']);
 
   function check(e: Live, u: User, role: 'dm' | 'player', cmd: Command): string | null {
     if (role === 'dm') return null;
@@ -389,6 +390,11 @@ export function createEncounters(d: Deps) {
     if (cmd.type === 'rest') {
       if (!cmd.ids?.length || !cmd.ids.every((id) => ownerOf(e, id) === u.id)) return '只能让自己的角色休息';
       return null;
+    }
+    // 效应：玩家只能动自己角色身上的（在人物卡上移除法师护甲、力竭降级）
+    if (cmd.type === 'removeEffect' || cmd.type === 'setEffectLevel') {
+      const bearer = e.session.state.effects[cmd.id]?.bearer;
+      return bearer && ownerOf(e, bearer) === u.id ? null : '只能动自己角色身上的效应';
     }
     // 群体豁免：玩家只能让自己的角色掷（伤害由 DM 来）
     if (cmd.type === 'groupRoll') {
@@ -705,11 +711,28 @@ export function createEncounters(d: Deps) {
       return true;
     }
 
-    // 归档：每个有卡的 PC 把遭遇里的样子写进卡，遭遇只剩回放
+    // 归档：每个有卡的 PC 把遭遇里的样子写进卡，遭遇只剩回放。
+    // 带 upTo（< 事务数）= 只归档到第 upTo 笔：卡写成那一刻的样子，前面锁住不能再撤销、裁定，遭遇照常往下打
     if (method === 'POST' && sub === '/archive') {
       if (role !== 'dm') throw d.fail(403, '只有 DM 能归档');
       if (e.closed) { d.send(res, 200, { ok: true, cards: 0 }); return true; }
       if (e.session.pending) throw d.fail(409, '还有一个决定没做完：先做完或取消，再归档');
+      const b = await d.bodyOf(req);
+      const upTo = b.upTo == null ? null : Math.floor(Number(b.upTo));
+      if (upTo !== null && Number.isFinite(upTo) && upTo < e.session.transactions.length) {
+        if (upTo <= e.session.locked) throw d.fail(400, `前 ${e.session.locked} 笔已经归档过了`);
+        const then = e.session.replayTo(upTo).state;
+        const written = new Set<string>();
+        for (const [cid, cardId] of Object.entries(e.cards)) {
+          if (written.has(cardId)) continue;
+          const p = pendingOf(then, cid, { id: e.id, name: e.name, local: false }, upTo);
+          if (p && archiveCard(e, cardId, p, true)) written.add(cardId);
+        }
+        e.session.lock(upTo);
+        changed(e);
+        d.send(res, 200, { ok: true, cards: written.size, upTo });
+        return true;
+      }
       const st = e.session.state;
       const written = new Set<string>();
       for (const [cid, cardId] of Object.entries(e.cards)) {
@@ -822,6 +845,7 @@ export function createEncounters(d: Deps) {
         if (role !== 'dm') return reject('只有 DM 能撤销、裁定、清空');
         if (op === 'undo') {
           const count = Math.max(1, Number(b.n ?? 1));
+          if (s.transactions.length - count < s.locked) return reject(`前 ${s.locked} 笔已经归档（写进了人物卡），不能撤销到那里`);
           const gone = s.transactions.slice(Math.max(0, s.transactions.length - count));
           s.undo(count);
           undoMoves(e, gone);

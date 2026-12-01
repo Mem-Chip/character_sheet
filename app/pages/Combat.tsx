@@ -191,8 +191,14 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
       setTimeout(() => void combat.archive(), remote ? 600 : 0);
     }
   };
+  // 回放到某一笔时：DM 可以「归档到这里」—— 卡写成那一刻的样子，前面锁住，遭遇接着打
+  const archiveHere = ui.replay !== null && dm && !archived && ui.replay > fullS.locked && ui.replay < fullS.transactions.length
+    ? <button className="btn" onClick={() => {
+        if (confirm(`归档到第 ${ui.replay} 笔？带卡的人会写成那一刻的样子，前 ${ui.replay} 笔之后不能再撤销、裁定。这场遭遇接着打，之后的变化照旧挂在卡上。`)) void combat.archive(ui.replay!);
+      }} title="把到这一笔为止的变化写进人物卡">归档到这里</button>
+    : null;
   const turnButton = ui.replay !== null
-    ? <button className="btn primary" onClick={() => combat.setReplay(null)}>退出回放</button>
+    ? <>{archiveHere}<button className="btn primary" onClick={() => combat.setReplay(null)}>退出回放</button></>
     : archived ? null
     : !inCombat
       ? (dm ? <button className="btn primary" disabled={!count} onClick={() => combat.dispatch({ type: 'startCombat' })} title="所有人掷先攻">开始战斗</button> : null)
@@ -299,6 +305,7 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
           {ui.replay !== null && <Tag tone="accent">回放 #{ui.replay}/{fullS.transactions.length}</Tag>}
           {!remote!.connected && <Tag tone="warn">重连中</Tag>}
           {archived && <Tag tone="warn">已归档 · 只能看回放</Tag>}
+          {!archived && fullS.locked > 0 && <Tag title="这些已经写进人物卡，不能再撤销、裁定">前 {fullS.locked} 笔已归档</Tag>}
           <MusicBar dm={dm} />
           <button className={'btn sm' + (drawer === 'roster' ? ' on' : '')} onClick={() => setDrawer(drawer === 'roster' ? null : 'roster')}>参与者</button>
           {!inSplit && <button className={'btn sm' + (notesOpen ? ' on' : '')} onClick={() => setNotesOpen((v) => !v)}>备团</button>}
@@ -359,6 +366,7 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
           : <Tag>本地</Tag>}
         {ui.replay !== null && <Tag tone="accent">回放 #{ui.replay}/{fullS.transactions.length}</Tag>}
         {archived && <Tag tone="warn">已归档 · 只能看回放</Tag>}
+        {!archived && fullS.locked > 0 && <Tag title="这些已经写进人物卡，不能再撤销、裁定">前 {fullS.locked} 笔已归档</Tag>}
         <span className="muted small">
           {inCombat ? <>第 <b className="num">{st.round}</b> 轮 · {curName} 的回合</> : count ? `${count} 名参与者，战斗未开始` : '空的遭遇'}
         </span>

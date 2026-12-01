@@ -270,6 +270,18 @@ function handle(tx: Tx, cmd: Command): void {
     case 'setUsage': {
       if (!tx.state.combatants[cmd.id]) throw new Rejected(`没有参与者 ${cmd.id}`);
       const v = effectiveView(tx, cmd.id);
+      // 只改契约位（人物卡上点契约位的方格）：同环普通位不变
+      const pact = v.shortRest?.pact ?? tx.state.combatants[cmd.id].base.shortRest?.pact;
+      if (cmd.pact && cmd.slot !== undefined && pact && cmd.slot === pact.level) {
+        const live = tx.state.combatants[cmd.id].live;
+        const total = live.slotsUsed[pact.level] ?? 0;
+        const pu = Math.min(total, live.pactUsed ?? Math.min(total, pact.count));
+        const used = Math.max(0, Math.min(pact.count, cmd.used));
+        const seq = tx.emit('manualOverride', { what: 'usage', id: cmd.id, resource: null, slot: cmd.slot, pact: true, hitDie: null, used });
+        tx.emit('slotUsed', { id: cmd.id, level: pact.level, used: total - pu + used }, seq);
+        tx.emit('pactUsed', { id: cmd.id, used }, seq);
+        return;
+      }
       const max = cmd.slot !== undefined ? v.slots[cmd.slot] ?? 0
         : cmd.hitDie !== undefined ? v.hitDice?.[cmd.hitDie] ?? 0
         : cmd.resource ? v.resources[cmd.resource] ?? 0 : 0;
@@ -407,6 +419,8 @@ export interface SessionSave {
   base: EncounterState;
   inputs: TxInput[];
   pending: TxInput | null;
+  /** 前几笔已归档（CARD-LIVE.md §2.3）：写进了人物卡，不能再撤销、裁定、重骰 */
+  locked?: number;
 }
 
 export class Session {
@@ -416,6 +430,8 @@ export class Session {
   private queue: TxInput[] = [];
   state: EncounterState;
   pending: { input: TxInput; decision: Decision; preview: GameEvent[] } | null = null;
+  /** 前几笔已归档：撤销、事后裁定、重骰、重放最后一步都不能碰到它们 */
+  locked = 0;
 
   constructor(init: EncounterState, readonly ctx: EngineCtx) {
     this.base = structuredClone(init);
@@ -478,14 +494,22 @@ export class Session {
       base: structuredClone(this.base),
       inputs: this.txs.map((t) => structuredClone(t.input)),
       pending: this.pending ? structuredClone(this.pending.input) : null,
+      ...(this.locked ? { locked: this.locked } : {}),
     };
   }
+
+  /** 归档到第 n 笔：前 n 笔锁住（只能往后锁，不能解开） */
+  lock(n: number): void {
+    this.locked = Math.max(this.locked, Math.min(this.txs.length, Math.floor(n)));
+  }
+  private lockedMsg(): string { return `前 ${this.locked} 笔已经归档（写进了人物卡），不能再改`; }
 
   /** 读档：从存档的起点把事务重跑一遍（磁带里有骰面，结果和存档时一样） */
   static restore(save: SessionSave, ctx: EngineCtx): Session {
     const s = new Session(save.base, ctx);
     s.rebuild(save.inputs);
     if (save.pending && !s.pending) s.run(save.pending);
+    s.lock(save.locked ?? 0);
     return s;
   }
 
@@ -518,6 +542,7 @@ export class Session {
     if (this.pending) return { status: 'rejected', reason: '先处理完等待中的决定' };
     const last = this.txs[this.txs.length - 1];
     if (!last) return { status: 'rejected', reason: '还没有可以重放的步骤' };
+    if (this.txs.length - 1 < this.locked) return { status: 'rejected', reason: this.lockedMsg() };
     const prev = last.input.reask;
     const reask: 'all' | UserId[] = who === 'all' || prev === 'all' ? 'all' : [...new Set([...(prev ?? []), ...who])];
     const { redo: _old, ...input } = structuredClone(last.input);
@@ -525,9 +550,10 @@ export class Session {
     return this.run({ ...input, tape: [], answers: {}, reask, redo: { tape: input.tape, answers: input.answers, ...(prev ? { reask: prev } : {}) } });
   }
 
+  /** 撤销最后几笔（最多撤到已归档的那里为止） */
   undo(count = 1): void {
     this.cancelPending();
-    const keep = this.txs.slice(0, Math.max(0, this.txs.length - count)).map((t) => t.input);
+    const keep = this.txs.slice(0, Math.max(this.locked, this.txs.length - count)).map((t) => t.input);
     this.rebuild(keep);
   }
 
@@ -536,6 +562,7 @@ export class Session {
     if (this.pending) return { status: 'rejected', reason: '先处理完等待中的决定' };
     const t = this.txs[txIndex];
     if (!t) return { status: 'rejected', reason: `没有第 ${txIndex} 笔事务` };
+    if (txIndex < this.locked) return { status: 'rejected', reason: this.lockedMsg() };
     const inputs = this.txs.map((x) => structuredClone(x.input));
     inputs[txIndex].overrides = [...inputs[txIndex].overrides.filter((o) => !sameTarget(o, patch)), patch];
     return this.rebuild(inputs);
@@ -553,6 +580,7 @@ export class Session {
     if (this.pending) return no('先处理完等待中的决定');
     const t = this.txs[txIndex];
     if (!t) return no(`没有第 ${txIndex} 笔事务`);
+    if (txIndex < this.locked) return no(this.lockedMsg());
     const entry = t.input.tape[at.tape];
     const sigTerm = entry?.sig.split('+')[at.term];
     const faces = Number(/d(\d+)$/.exec(sigTerm ?? '')?.[1]);

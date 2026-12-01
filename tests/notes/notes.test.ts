@@ -143,6 +143,7 @@ describe('备团资料夹', () => {
 
 // 范本文件夹在本机时，整个导一遍：所有 [[双链]] 都要指得到（格式约定里点名的举例除外）
 const SAMPLE = 'C:/Users/70278/Desktop/ProjectAI/claude_campaign_gemini';
+const META = new Set(['CLAUDE', 'AGENTS']);
 describe.skipIf(!existsSync(SAMPLE))('范本备团文件夹', () => {
   it('导入、双链', () => {
     const list: NoteFile[] = [];
@@ -159,10 +160,11 @@ describe.skipIf(!existsSync(SAMPLE))('范本备团文件夹', () => {
     expect(v.docs.size).toBeGreaterThan(50);
     const bad: string[] = [];
     for (const d of v.docs.values()) {
-      if (d.name === 'CLAUDE' || d.name === '格式约定') continue;
+      // 给 AI 的说明文件（CLAUDE.md，后来改名 AGENTS.md）和格式约定里全是举例，不查；正文里提到它们的链接也不算（文件会改名）
+      if (META.has(d.name) || d.name === '格式约定') continue;
       const visit = (ts: unknown[]) => {
         for (const t of ts as Array<Record<string, unknown>>) {
-          if (t.type === 'wikilink') {
+          if (t.type === 'wikilink' && !META.has(String(t.target))) {
             const r = resolveLink(v, t.target as string, t.heading as string | undefined, d.path);
             if (!r || r.missingHeading) bad.push(`${d.path}: ${t.raw}`);
           }

@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { RuleBook, Session, createEncounter, makeCombatant, makeView, scriptedDice, type Combatant } from '../../src/combat';
-import { ageEffects, applyPending, restEffects, carryEffects, effectLeft, effectsIntoEncounter, pendingOf, samePending, withPending } from '../../src/bridge/pending';
+import { ageEffects, applyPending, liveEditCommands, mergedSlotsUsed, pactUsedOf, restEffects, carryEffects, effectLeft, effectsIntoEncounter, pendingOf, samePending, withPending } from '../../src/bridge/pending';
 import { blankCharacter, type CharData } from '../../src/sheet';
 import { FILES, done } from '../combat/helpers';
 
@@ -136,5 +136,101 @@ describe('效应带出遭遇、带进下一场', () => {
     expect(long1.left.map((e) => [e.name, e.state.level])).toEqual([['力竭', 1]]);
     expect(long1.notes).toEqual(['「法师护甲」结束', '力竭降到 1 级']);
     expect(restEffects(long1.left, 'long')).toEqual({ left: [], notes: ['力竭消除'] });
+  });
+});
+
+describe('挂账期间在卡上改记账 → 发给遭遇的命令', () => {
+  it('生命值、资源、法术位、生命骰、英雄激励、移除效应都翻成命令；翻过去之后遭遇里的样子和卡上改的一样', () => {
+    const s = encounter();
+    done(s.dispatch(armor()));
+    const p = pendingOf(s.state, 'a', ENC, s.transactions.length)!;
+    const before = withPending({ ...blankCharacter(), inspiration: true, resources: { 'ability:XPHB:野蛮人:狂暴': { used: 0 } } }, p);
+    const after: CharData = structuredClone(before);
+    after.hp = { ...after.hp, current: 12, temp: 3 };
+    after.resources['ability:XPHB:野蛮人:狂暴'] = { used: 2 };
+    after.slots = { 1: { used: 1 } };
+    after.inspiration = false;
+    after.effects = [];
+    const { cmds, unsupported } = liveEditCommands(p, before, after);
+    expect(unsupported).toEqual([]);
+    for (const c of cmds) done(s.dispatch(c));
+    const c = s.state.combatants.a;
+    expect([c.live.hp, c.live.tempHp]).toEqual([12, 3]);
+    expect(c.live.resourcesUsed).toMatchObject({ 狂暴: 2, 英雄激励: 1 });
+    expect(c.live.slotsUsed[1]).toBe(1);
+    expect(Object.keys(s.state.effects)).toEqual([]);
+    // 再生成一次挂账，卡面就是刚才改的样子
+    const shown = withPending(before, pendingOf(s.state, 'a', ENC, s.transactions.length));
+    expect(shown.hp).toMatchObject({ current: 12, temp: 3 });
+    expect(shown.resources['ability:XPHB:野蛮人:狂暴'].used).toBe(2);
+  });
+
+  it('没改记账 = 没命令；改死亡豁免、加效应翻不了', () => {
+    const s = encounter();
+    const p = pendingOf(s.state, 'a', ENC, 0)!;
+    const before = withPending(blankCharacter(), p);
+    expect(liveEditCommands(p, before, structuredClone(before))).toEqual({ cmds: [], unsupported: [] });
+    const after = structuredClone(before);
+    after.deathSaves = { success: 1, failure: 0 };
+    after.effects = [{ id: 'x', key: 'k', name: '新的' }];
+    expect(liveEditCommands(p, before, after).unsupported).toEqual(['新加的效应', '死亡豁免']);
+  });
+});
+
+
+describe('归档到第 N 笔', () => {
+  it('卡写成第 N 笔时的样子；前 N 笔锁住：撤销停在那里，裁定、重放最后一步被拒；存档读档还锁着', () => {
+    const s = encounter();   // 已有 2 笔（加了两个人）
+    done(s.dispatch({ type: 'damage', id: 'a', amount: 5, damageType: '钝击' }));   // 第 3 笔
+    done(s.dispatch({ type: 'damage', id: 'a', amount: 4, damageType: '钝击' }));   // 第 4 笔
+    const char: CharData = blankCharacter();
+    applyPending(char, pendingOf(s.replayTo(3).state, 'a', ENC, 3)!);
+    expect(char.hp.current).toBe(25);
+    s.lock(3);
+    expect(pendingOf(s.state, 'a', ENC, 4)!.live.hp).toBe(21);   // 挂账还是最新的
+    s.undo(5);
+    expect(s.transactions.length).toBe(3);
+    expect(s.state.combatants.a.live.hp).toBe(25);
+    expect(s.override(1, { kind: 'roll', index: 0, total: 1 } as never)).toMatchObject({ status: 'rejected' });
+    expect(s.redoLast('all')).toMatchObject({ status: 'rejected' });
+    s.lock(1);   // 只能往后锁
+    expect(s.locked).toBe(3);
+    const back = Session.restore(s.save(), s.ctx);
+    expect(back.locked).toBe(3);
+    done(back.dispatch({ type: 'damage', id: 'a', amount: 1, damageType: '钝击' }));
+    back.undo(1);
+    expect(back.transactions.length).toBe(3);
+  });
+});
+
+describe('契约法术位单独记账', () => {
+  const pact = { level: 3, count: 2 };
+  it('卡 → 战斗：契约位并进同环；老卡（契约环没有普通位）那一格算契约位', () => {
+    expect(mergedSlotsUsed({ slots: { 1: { used: 2 }, 3: { used: 1 } }, pactUsed: 2 }, pact, { 1: 4, 3: 2 })).toEqual({ 1: 2, 3: 3 });
+    expect(mergedSlotsUsed({ slots: { 3: { used: 1 } } }, pact, {})).toEqual({ 3: 1 });
+    expect(pactUsedOf({ slots: { 3: { used: 1 } } }, pact, 0)).toBe(1);
+    expect(pactUsedOf({ slots: { 3: { used: 1 } } }, pact, 2)).toBe(0);
+  });
+
+  it('战斗 → 卡：同环的已用先算契约位，剩下的是普通位；战斗里短休只恢复契约位那么多', () => {
+    const dice = scriptedDice();
+    const s = new Session(createEncounter('pact'), { rules: new RuleBook(FILES), diceFor: () => dice });
+    done(s.dispatch({ type: 'addCombatant', combatant: pc('w', { slots: { 1: 4, 3: 4 }, shortRest: { pact } }) }));
+    done(s.dispatch({ type: 'setUsage', id: 'w', slot: 3, used: 3 }));
+    const char: CharData = blankCharacter();
+    applyPending(char, pendingOf(s.state, 'w', ENC, 1)!);
+    expect(char.pactUsed).toBe(2);
+    expect(char.slots).toEqual({ 3: { used: 1 } });
+    done(s.dispatch({ type: 'rest', kind: 'short', ids: ['w'] }));
+    applyPending(char, pendingOf(s.state, 'w', ENC, 2)!);
+    expect(char.pactUsed).toBe(0);
+    expect(char.slots).toEqual({ 3: { used: 1 } });
+    // 卡上只点契约位：同环普通位不变
+    done(s.dispatch({ type: 'setUsage', id: 'w', slot: 3, used: 1, pact: true }));
+    expect(s.state.combatants.w.live.slotsUsed[3]).toBe(2);
+    expect(s.state.combatants.w.live.pactUsed).toBe(1);
+    // 撤销、重放出来的一样（pactUsed 是事件折叠出来的）
+    const back = Session.restore(s.save(), s.ctx);
+    expect(back.state.combatants.w.live.pactUsed).toBe(1);
   });
 });

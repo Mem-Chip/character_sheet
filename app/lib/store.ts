@@ -33,31 +33,51 @@ export interface Card {
 export const shownChar = (card: Card): CharData => withPending(card.char, card.pending);
 
 /** 挂账期间不能在卡上直接改的记账字段（以遭遇为准）。装备不在里面：换装备是建卡的事 */
-const LIVE_FIELDS = ['hp', 'deathSaves', 'slots', 'resources', 'hitDiceSpent', 'inspiration', 'effects'] as const;
-const LIVE_CN: Record<string, string> = { hp: '生命值', deathSaves: '死亡豁免', slots: '法术位', resources: '资源', hitDiceSpent: '生命骰', inspiration: '英雄激励', effects: '效应' };
+const LIVE_FIELDS = ['hp', 'deathSaves', 'slots', 'pactUsed', 'resources', 'hitDiceSpent', 'inspiration', 'effects'] as const;
+const LIVE_CN: Record<string, string> = { hp: '生命值', deathSaves: '死亡豁免', slots: '法术位', pactUsed: '契约法术位', resources: '资源', hitDiceSpent: '生命骰', inspiration: '英雄激励', effects: '效应' };
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/** 挂账期间在卡上改了记账字段：没存，告诉界面一声（卡页面的横幅显示） */
-type BlockedListener = (what: string) => void;
-const blockedListeners = new Set<BlockedListener>();
-export function onBlocked(l: BlockedListener): () => void { blockedListeners.add(l); return () => blockedListeners.delete(l); }
+/** 卡页面要告诉用户的话（挂账期间改记账没存、发给遭遇被拒…）：卡页面的横幅显示 */
+type NoticeListener = (text: string) => void;
+const noticeListeners = new Set<NoticeListener>();
+export function onNotice(l: NoticeListener): () => void { noticeListeners.add(l); return () => noticeListeners.delete(l); }
+export function notice(text: string): void { for (const l of noticeListeners) l(text); }
+
+/**
+ * 战斗模块挂进来的两个回调（store 不直接依赖战斗模块）：
+ * - live：挂账期间在卡上改了记账半边 → 翻成命令发给那场遭遇；返回翻不了的字段名
+ * - build：挂账期间改了建卡半边（升级、换装备）→ 按新卡刷新遭遇里的这个人
+ */
+const encounterHooks: { live: ((card: Card, before: CharData, after: CharData) => string[]) | null; build: ((cardId: string) => void) | null } = { live: null, build: null };
+export function setEncounterHooks(h: Partial<typeof encounterHooks>): void { Object.assign(encounterHooks, h); }
 
 /**
  * 改卡时要存的东西。没挂账：原样存。有挂账：next 是在「卡 + 挂账」上改出来的，
- * 记账字段一律保留卡上原来的（改了的不存，报出来）；其余字段照存。装备没动就保留原来的（不把挂账里用掉的药水写进卡）。
+ * 记账字段一律保留卡上原来的，改动翻成命令发给遭遇（翻不了的报出来）；其余字段照存。
+ * 装备没动就保留原来的（不把挂账里用掉的药水写进卡）。
  */
 function mergeEdit(card: Card, next: CharData): CharData {
   if (!card.pending) return next;
   const shown = shownChar(card);
   const out = { ...next };
-  const blocked: string[] = [];
+  const changed: string[] = [];
   for (const f of LIVE_FIELDS) {
-    if (!same(next[f], shown[f])) blocked.push(LIVE_CN[f]);
+    if (!same(next[f], shown[f])) changed.push(LIVE_CN[f]);
     if (f in card.char) out[f] = card.char[f]; else delete out[f];
   }
   if (same(next.equipment, shown.equipment)) out.equipment = card.char.equipment;
-  if (blocked.length) for (const l of blockedListeners) l(blocked.join('、'));
+  if (changed.length) {
+    const left = encounterHooks.live ? encounterHooks.live(card, shown, next) : changed;
+    if (left.length) notice(`刚才改的${left.join('、')}没法从卡上改，没有存：去战斗页改。`);
+  }
   return out;
+}
+
+/** 存一张卡；挂账期间建卡半边变了就让遭遇按新卡刷新 */
+function save(card: Card, merged: CharData): void {
+  if (same(merged, stripDerived(card.char))) return;
+  set({ cards: { ...state.cards, [card.id]: { ...card, char: merged, updatedAt: Date.now(), dirty: true } } });
+  if (card.pending) encounterHooks.build?.(card.id);
 }
 
 /** 同步层（sync.ts）挂进来的回调：卡变了 / 删了 */
@@ -202,27 +222,23 @@ export const actions = {
     if (!card) return;
     const char = structuredClone(stripDerived(shownChar(card)));
     fn(char);
-    const merged = mergeEdit(card, char);
-    if (same(merged, stripDerived(card.char))) return;
-    set({ cards: { ...state.cards, [id]: { ...card, char: merged, updatedAt: Date.now(), dirty: true } } });
+    save(card, mergeEdit(card, char));
   },
 
   /** 整张换掉（char 是在卡面上看到的样子上改出来的：有挂账时记账字段不存） */
   replace(id: string, char: CharData): void {
     const card = state.cards[id];
     if (!card) return;
-    const merged = mergeEdit(card, stripDerived(char));
-    if (same(merged, stripDerived(card.char))) return;
-    set({ cards: { ...state.cards, [id]: { ...card, char: merged, updatedAt: Date.now(), dirty: true } } });
+    save(card, mergeEdit(card, stripDerived(char)));
   },
 
-  /** 归档：直接改卡的记账半边（不经过挂账的拦截），同时清掉挂账 */
-  commitLive(id: string, fn: (c: CharData) => void): void {
+  /** 归档：直接改卡的记账半边（不经过挂账的拦截），同时清掉挂账（keepPending：只归档到某一笔，遭遇还在打，挂账留着） */
+  commitLive(id: string, fn: (c: CharData) => void, keepPending = false): void {
     const card = state.cards[id];
     if (!card) return;
     const char = structuredClone(stripDerived(card.char));
     fn(char);
-    set({ cards: { ...state.cards, [id]: { ...card, char, pending: null, updatedAt: Date.now(), dirty: true } } });
+    set({ cards: { ...state.cards, [id]: { ...card, char, ...(keepPending ? {} : { pending: null }), updatedAt: Date.now(), dirty: true } } });
   },
 
   /** 写 / 清挂账：不算「改过」，不上传 */

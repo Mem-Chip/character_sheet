@@ -1,6 +1,6 @@
 # 人物卡与遭遇：一张卡、两半、挂账、归档
 
-> 状态：第 1 步（挂账 + 整个遭遇归档 + 效应进出卡）已实现，见 §八；第 2～5 步在 BACKLOG。取代 COMBAT-DESIGN §8.4「LiveSink 每个事件写回」和以前的「快照进、整卡覆盖出」。
+> 状态：第 1～4 步已实现（§八、§九），契约位单独记账也做了；第 5 步（物品、特性按 id 认）在 BACKLOG。取代 COMBAT-DESIGN §8.4「LiveSink 每个事件写回」和以前的「快照进、整卡覆盖出」。
 
 ## 一、要解决的问题
 
@@ -154,4 +154,21 @@ interface CardPending {
 - 浏览器：`app/lib/combat.ts` 的 `autoWrite` 改成写挂账（战役遭遇也在本机算一份，卡页面立刻跟上，不上传）；
   本地遭遇 id 改成 `local-随机`，「新遭遇」= 不归档丢弃；已归档的遭遇 `frozen` 拦下所有操作。
 - 卡：`app/lib/store.ts` 的 `update` / `replace` 在「卡 + 挂账」上改，记账字段改了的不存（`onBlocked` 通知横幅）；归档走 `commitLive`。
+
+## 九、实现记录（第 2～4 步、契约位）
+
+- **卡上改记账 → 命令**：`pending.ts` 的 `liveEditCommands`（卡面「卡 + 挂账」→ 改完的卡，翻成 `adjustHp` / `setUsage` / `removeEffect` / `setEffectLevel`；
+  死亡豁免、新加效应翻不了，横幅提示）。store 不依赖战斗模块：`setEncounterHooks` 由 `app/lib/combat.ts` 挂进来，
+  `sendForCard` 按挂账里的遭遇发：本地遭遇进本地 Session（没打开过就先读档）；战役遭遇正开着走 act，没开就直接 `POST /encounters/:id/act` 再同步卡。
+  卡上的短休 / 长休 / 花生命骰直接发 `rest` / `spendHitDie`（由遭遇掷骰、算时间流逝、记日志）。
+  玩家能发的命令加了 `adjustHp`、`removeEffect`、`setEffectLevel`（效应只能动自己角色身上的）。
+- **改建卡自动刷新**：挂账期间存卡时建卡半边变了 → 停 0.8 秒 → 重算参与者发 `refreshCombatant`。
+- **卡面叠效应**：`app/lib/effect-numbers.ts`：临时遭遇里只有这一个人，带上身上的效应读 `effectiveView`；换掉 sheet 的 AC / 速度 / 生命值上限 / 法术 DC，
+  原来的数记在 `sheet._fx`。本文 §五原来设想在挂账里存 `shown`，改成现算：遭遇里外一个算法，不用存。
+- **归档到第 N 笔**：没有换起点（存档格式不变、日志和回放照旧完整），而是 `Session.locked`：前 N 笔锁住，`undo` 最多撤到那里，
+  `override` / `rerollDie` / `redoLast` 碰到就拒；存进 `SessionSave.locked`，三处引擎都认。卡写成 `replayTo(N)` 那一刻的样子，挂账留着。
+  界面：日志回放翻到某一笔，DM 点「归档到这里」；服务器 `POST /archive` 带 `upTo`。
+- **契约法术位**：卡上 `char.pactUsed` 单独记（老卡在契约环没有普通位时，`char.slots[契约环]` 就是契约位）；
+  战斗里还是同环一个池，另记 `live.pactUsed`（reducer 跟着 slotUsed 事件记：用掉先算契约位、恢复先恢复契约位），短休只恢复它；
+  `setUsage` 带 `pact: true` = 精确设契约位（卡上点契约位方格）。
 

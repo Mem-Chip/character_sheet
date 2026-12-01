@@ -10,7 +10,9 @@ import { Clip, Panel, Pips, Tag, sgn } from '../components/ui';
 import type { Engine } from '../lib/engine';
 import { actions, stripDerived } from '../lib/store';
 import { termOfResource } from '../lib/terms';
-import { effectLeft, type CarriedEffect } from '../../src/bridge/pending';
+import { effectLeft, pactUsedOf, type CarriedEffect } from '../../src/bridge/pending';
+import { encounterOfCard, sendForCard } from '../lib/combat';
+import { fxTitle } from '../lib/effect-numbers';
 import {
   getSpellbooks,
   createSpellbook,
@@ -148,12 +150,12 @@ export function SheetHero({ engine, id, char, sheet, tags, tools }: Omit<Props, 
         </div>
       </div>
       <div className="hero-vitals">
-        <div className="vt vt-ac" title={sheet.acNote}>
-          <i>护甲等级</i><b>{sheet.ac}</b>
+        <div className="vt vt-ac" title={fxTitle(sheet._fx, 'ac') ?? sheet.acNote}>
+          <i>护甲等级</i><b className={sheet._fx?.ac ? 'fx' : undefined}>{sheet.ac}</b>
         </div>
         <div className="vt vt-hp">
           <i title={sheet.hpNotes}>生命值</i>
-          <b>{cur}<span>/ {max}</span>{temp > 0 && <u>+{temp} 临时</u>}</b>
+          <b>{cur}<span className={sheet._fx?.hpMax ? 'fx' : undefined} title={fxTitle(sheet._fx, 'hpMax')}>/ {max}</span>{temp > 0 && <u>+{temp} 临时</u>}</b>
           <div className={'hpbar' + (cur <= max / 4 ? ' low' : '')}><i style={{ width: `${Math.min(100, (cur / Math.max(1, max)) * 100)}%` }} /></div>
           {cur === 0
             ? (
@@ -177,7 +179,7 @@ export function SheetHero({ engine, id, char, sheet, tags, tools }: Omit<Props, 
               </div>
             )}
         </div>
-        <div className="vt"><i>速度</i><b>{sheet.speed}<small>尺</small></b></div>
+        <div className="vt" title={fxTitle(sheet._fx, 'speed')}><i>速度</i><b className={sheet._fx?.speed ? 'fx' : undefined}>{sheet.speed}<small>尺</small></b></div>
         <div className="vt"><i>先攻</i><b>{sgn(sheet.initiative)}</b></div>
         <div className="vt"><i>熟练加值</i><b>{sgn(sheet.pb)}</b></div>
         <div className="vt"><i>被动察觉</i><b>{sheet.passivePerception}</b></div>
@@ -243,6 +245,13 @@ function Spells({ engine, id, char, sheet }: Props) {
     .sort((a: Json, b: Json) => a.lv - b.lv || String(a.s.name).localeCompare(String(b.s.name), 'zh'));
   const slotsUsed = (lvl: number) => char.slots?.[lvl]?.used ?? 0;
   const setSlot = (lvl: number, used: number) => actions.update(id, (c) => { c.slots = { ...(c.slots || {}), [lvl]: { used } }; });
+  // 契约位单独记（char.pactUsed）；老卡记在同环 char.slots 里的，改的时候顺手挪过来
+  const pactRegular = sc.pact ? (sc.slots || [])[sc.pact.level - 1] || 0 : 0;
+  const pactUsed = pactUsedOf(char, sc.pact, pactRegular);
+  const setPact = (used: number) => actions.update(id, (c) => {
+    c.pactUsed = used;
+    if (!pactRegular && c.slots?.[sc.pact.level]) { const { [sc.pact.level]: _p, ...rest } = c.slots; c.slots = rest; }
+  });
   const prepared = (char.spells || []).filter((s: Json) => s.prepared !== false && (ent(s.name)?.level ?? 1) > 0).length;
 
   // 当前法术书收录的法术（按环阶、名字排序）
@@ -288,7 +297,7 @@ function Spells({ engine, id, char, sheet }: Props) {
     <Panel
       title="法术"
       aside={<>
-        {sc.dc != null && <span>豁免 DC <b className="serif">{sc.dc}</b> · 攻击 <b className="serif">{sgn(sc.atk)}</b> · {ABIL_CN[sc.ability as keyof typeof ABIL_CN]}</span>}
+        {sc.dc != null && <span>豁免 DC <b className={'serif' + (sheet._fx?.dc ? ' fx' : '')} title={fxTitle(sheet._fx, 'dc')}>{sc.dc}</b> · 攻击 <b className="serif">{sgn(sc.atk)}</b> · {ABIL_CN[sc.ability as keyof typeof ABIL_CN]}</span>}
       </>}
     >
       {/* 法术位方格 */}
@@ -304,8 +313,8 @@ function Spells({ engine, id, char, sheet }: Props) {
           {sc.pact && (
             <div className="slot">
               <span className="lv">契约 {sc.pact.level} 环</span>
-              <Pips max={sc.pact.count} used={slotsUsed(sc.pact.level)} onChange={(u) => setSlot(sc.pact.level, u)} />
-              <span className="left">剩 {Math.max(0, sc.pact.count - slotsUsed(sc.pact.level))}</span>
+              <Pips max={sc.pact.count} used={pactUsed} onChange={setPact} />
+              <span className="left">剩 {Math.max(0, sc.pact.count - pactUsed)}</span>
             </div>
           )}
         </div>
@@ -575,6 +584,9 @@ function Spells({ engine, id, char, sheet }: Props) {
 function Resources({ engine, id, char, sheet }: Props) {
   const pools: Json[] = (sheet._resources || []).filter((r: Json) => r.max != null);
   const rest = (kind: 'short' | 'long') => {
+    // 在没归档的遭遇里：休息是那场遭遇的事（时间流逝、效应到期、恢复都由引擎算，记进日志）
+    const p = encounterOfCard(id);
+    if (p) { void sendForCard(id, [{ type: 'rest', kind, ids: [p.combatantId] }]); return; }
     const work = structuredClone(char);
     work._resolved = char._resolved;
     work._derived = char._derived;
@@ -644,6 +656,12 @@ function HitDice({ id, char, sheet }: { id: string; char: CharData; sheet: Json 
   const spentOf = (f: number) => Math.min(pool[f], Number(char.hitDiceSpent?.[f]) || 0);
   const setSpent = (f: number, u: number) => actions.update(id, (c) => { c.hitDiceSpent = { ...(c.hitDiceSpent || {}), [f]: Math.max(0, Math.min(pool[f], u)) }; });
   const spend = (f: number) => {
+    // 在没归档的遭遇里：由遭遇掷（骰子按遭遇的设置，结果进战斗日志）
+    const p = encounterOfCard(id);
+    if (p) {
+      void sendForCard(id, [{ type: 'spendHitDie', id: p.combatantId, faces: f }]).then((ok) => ok && setLast(`在遭遇「${p.encounter.name}」里花了 1 颗 d${f}（掷出多少看战斗日志）`));
+      return;
+    }
     const roll = 1 + Math.floor(Math.random() * f);
     const gain = Math.max(1, roll + con);
     const max = sheet.hpMax ?? 0;

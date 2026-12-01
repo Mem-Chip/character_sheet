@@ -4,8 +4,9 @@ import type { Json } from '../../src/sheet';
 import { openChoiceItems } from '../components/Choices';
 import { Tag } from '../components/ui';
 import type { Engine } from '../lib/engine';
-import { actions, onBlocked, shownChar, useApp, type Card } from '../lib/store';
+import { actions, onNotice, shownChar, useApp, type Card } from '../lib/store';
 import { localEncounterId } from '../lib/combat';
+import { withEffectNumbers } from '../lib/effect-numbers';
 import { useComputed } from '../lib/useSheet';
 import { SheetBuild } from './SheetBuild';
 import { SheetData } from './SheetData';
@@ -29,6 +30,8 @@ export function SheetPage({ engine }: { engine: Engine }) {
   // 卡面显示「卡 + 挂账」（卡在没归档的遭遇里时，记账半边以遭遇为准）
   const shown = useMemo(() => (card ? shownChar(card) : null), [card?.char, card?.pending]);   // eslint-disable-line react-hooks/exhaustive-deps
   const computed = useComputed(engine, id, shown);
+  // 卡面上的 AC、速度、生命值上限、法术 DC 叠上身上的效应（和战斗页同一个算法）
+  const fxSheet = useMemo(() => (computed ? withEffectNumbers(engine, computed.char, computed.sheet) : null), [engine, computed]);
   const [tab, setTab] = useState<'view' | 'items' | 'profile' | 'levelup' | 'build' | 'data'>(card && !card.char.race && !card.char.classes?.[0]?.name ? 'build' : 'view');
 
   if (!card || !id) {
@@ -36,7 +39,8 @@ export function SheetPage({ engine }: { engine: Engine }) {
   }
   if (!computed) return <div className="page"><div className="empty">正在计算…</div></div>;
 
-  const { char, sheet } = computed;
+  const { char } = computed;
+  const sheet = fxSheet ?? computed.sheet;
   const pendingList = openChoiceItems(engine.env, char, sheet);
   const pending = pendingList.length;
   const goToChoices = () => {
@@ -84,10 +88,10 @@ export function SheetPage({ engine }: { engine: Engine }) {
  * 本地遭遇已经没了（开了新遭遇、换了浏览器存档）的挂账可以丢掉。
  */
 function PendingBanner({ card }: { card: Card }) {
-  const [blocked, setBlocked] = useState('');
+  const [msg, setMsg] = useState('');
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | undefined;
-    const off = onBlocked((what) => { setBlocked(what); clearTimeout(t); t = setTimeout(() => setBlocked(''), 6000); });
+    const off = onNotice((text) => { setMsg(text); clearTimeout(t); t = setTimeout(() => setMsg(''), 6000); });
     return () => { off(); clearTimeout(t); };
   }, []);
   const p = card.pending;
@@ -97,8 +101,8 @@ function PendingBanner({ card }: { card: Card }) {
     <div className="pending-banner">
       <div>
         <b>在遭遇「{p.encounter.name}」里，还没归档。</b>
-        生命值、资源、法术位、身上的效应以遭遇为准，卡上显示的是遭遇里现在的样子；在战斗页改，归档后写进卡。升级、换装备照常在这里改。
-        {blocked && <div className="pending-blocked">刚才改的{blocked}没有存：这些要在战斗页改。</div>}
+        生命值、资源、法术位、身上的效应以遭遇为准，卡上显示的是遭遇里现在的样子；在这里改会直接发给那场遭遇，归档后才写进卡。升级、换装备照常改，遭遇里跟着更新。
+        {msg && <div className="pending-blocked">{msg}</div>}
       </div>
       <div className="row">
         {!stale && <button className="btn sm" onClick={() => actions.go('combat')}>去战斗页</button>}

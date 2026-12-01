@@ -7,7 +7,7 @@
  *
  * 这里只依赖战斗引擎的数据形状和装备槽常量，不算人物卡：服务器也用它（战役遭遇由服务器写挂账、归档）。
  */
-import type { ActiveEffect, Duration, EncounterState, Id, LiveState } from '../combat/types';
+import type { ActiveEffect, Command, Duration, EncounterState, Id, LiveState } from '../combat/types';
 import { BOTH_HANDS, HANDS, inHand } from '../sheet/slots';
 import type { CharData } from '../sheet/character';
 
@@ -43,6 +43,46 @@ export interface CardPending {
   attacks: Array<{ id: string; name: string; held: boolean; twoHanded: boolean }>;
   hitDice?: Record<number, number>;
   effects: CarriedEffect[];
+  /** 法术位上限（环 → 个数，契约位已并进同环）和契约位：写回时把同环的已用拆成普通位 / 契约位 */
+  slots?: Record<number, number>;
+  pact?: PactInfo;
+}
+
+/** 挂账里各环的普通法术位数（去掉契约位） */
+function regularMaxOf(p: Pick<CardPending, 'slots' | 'pact'>): Record<number, number> {
+  const out: Record<number, number> = { ...(p.slots ?? {}) };
+  if (p.pact) out[p.pact.level] = Math.max(0, (out[p.pact.level] ?? 0) - p.pact.count);
+  return out;
+}
+
+/**
+ * 契约法术位（邪术师）：卡上单独记在 `char.pactUsed`，普通法术位记在 `char.slots`；短休只恢复契约位。
+ * 战斗里两种合成同环一个池（`slotsUsed[环]`），约定**先用契约位**——引擎短休恢复「契约环位 − 契约位数」正好对得上。
+ * 老卡没有 pactUsed：那一环没有普通法术位时，`char.slots[契约环]` 记的就是契约位。
+ */
+export interface PactInfo { level: number; count: number }
+
+/** 卡上已用的契约位 */
+export function pactUsedOf(char: CharData, pact: PactInfo | null | undefined, regularAtLevel: number): number {
+  if (!pact) return 0;
+  const raw = char.pactUsed != null ? Number(char.pactUsed) : regularAtLevel ? 0 : Number(char.slots?.[pact.level]?.used);
+  return Math.max(0, Math.min(pact.count, raw || 0));
+}
+
+/** 卡上的已用法术位合成战斗里的样子（环 → 已用，契约位并进同环）；regularMax：各环普通法术位数 */
+export function mergedSlotsUsed(char: CharData, pact: PactInfo | null | undefined, regularMax: Record<number, number>): Record<number, number> {
+  const out: Record<number, number> = {};
+  for (const [lvl, st] of Object.entries(char.slots || {})) {
+    const L = Number(lvl);
+    if (pact && L === pact.level && !regularMax[L]) continue;   // 老卡：这一格记的是契约位，下面算
+    const u = Number((st as { used?: number })?.used) || 0;
+    if (u) out[L] = u;
+  }
+  if (pact) {
+    const pu = pactUsedOf(char, pact, regularMax[pact.level] ?? 0);
+    if (pu) out[pact.level] = (out[pact.level] ?? 0) + pu;
+  }
+  return out;
 }
 
 /** 持续时间折成轮数（1 分钟 = 10 轮） */
@@ -120,6 +160,8 @@ export function pendingOf(state: EncounterState, id: Id, encounter: CardPending[
     attacks: b.attacks.map((a) => ({ id: a.id, name: a.name, held: a.held !== false, twoHanded: (a.props ?? []).includes('双手') })),
     ...(b.hitDice ? { hitDice: { ...b.hitDice } } : {}),
     effects: carryEffects(state, id),
+    slots: { ...b.slots },
+    ...(b.shortRest?.pact ? { pact: { ...b.shortRest.pact } } : {}),
   };
 }
 
@@ -181,9 +223,16 @@ export function applyPending(char: CharData, p: CardPending): void {
   }
   char.hp = { ...(char.hp || {}), current: live.hp >= p.hpMax ? null : live.hp, temp: live.tempHp };
   char.deathSaves = { success: live.deathSaves.s, failure: live.deathSaves.f };
+  // 法术位：契约环的已用拆成契约位（遭遇里记着几个是契约位）和普通位
   const slots: Record<string, { used: number }> = {};
-  for (const [lvl, n] of Object.entries(live.slotsUsed)) if (n) slots[lvl] = { used: n };
+  let pactUsed = 0;
+  for (const [lvl, n] of Object.entries(live.slotsUsed)) {
+    let u = n;
+    if (p.pact && Number(lvl) === p.pact.level) { pactUsed = Math.min(u, p.pact.count, live.pactUsed ?? Math.min(u, p.pact.count)); u -= pactUsed; }
+    if (u) slots[lvl] = { used: u };
+  }
   char.slots = slots;
+  if (p.pact) char.pactUsed = pactUsed;
   if (p.hitDice && Object.keys(p.hitDice).length) {
     const spent: Record<string, number> = {};
     for (const [faces, max] of Object.entries(p.hitDice)) {
@@ -263,4 +312,61 @@ export function effectLeft(e: CarriedEffect): string {
   if (min < 60) return `${min} 分钟`;
   const h = Math.floor(min / 60), m = min % 60;
   return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
+}
+
+/**
+ * 挂账期间在卡上改了记账半边：把改动翻成发给那场遭遇的命令（CARD-LIVE.md §2.4）。
+ * before = 卡面上看到的（卡 + 挂账），after = 改完的。翻不了的（死亡豁免、新加效应）列在 unsupported 里。
+ */
+export function liveEditCommands(p: CardPending, before: CharData, after: CharData): { cmds: Command[]; unsupported: string[] } {
+  const id = p.combatantId;
+  const cmds: Command[] = [];
+  const unsupported: string[] = [];
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  // 生命值、临时生命值：直接设成卡上填的数
+  const hpOf = (c: CharData) => ({ cur: c.hp?.current ?? p.hpMax, temp: Number(c.hp?.temp) || 0 });
+  const h0 = hpOf(before), h1 = hpOf(after);
+  if (h0.cur !== h1.cur || h0.temp !== h1.temp) cmds.push({ type: 'adjustHp', id, set: Math.max(0, Number(h1.cur) || 0), temp: Math.max(0, h1.temp) });
+  // 资源：卡上的键 → 引擎 id
+  const toEngine: Record<string, string> = {};
+  for (const [eid, key] of Object.entries(p.sheetKeys)) toEngine[key] = eid;
+  const keys = new Set([...Object.keys(before.resources || {}), ...Object.keys(after.resources || {})]);
+  for (const key of keys) {
+    const u0 = Number(before.resources?.[key]?.used) || 0, u1 = Number(after.resources?.[key]?.used) || 0;
+    if (u0 === u1) continue;
+    const eid = toEngine[key] ?? (Object.keys(p.sheetKeys).length ? undefined : key.split(':').pop());
+    if (eid && eid in p.resources) cmds.push({ type: 'setUsage', id, resource: eid, used: u1 });
+    else unsupported.push('资源');
+  }
+  // 法术位（契约位并进同环，和战斗里一样）
+  const regMax = regularMaxOf(p);
+  const s0 = mergedSlotsUsed(before, p.pact, regMax), s1 = mergedSlotsUsed(after, p.pact, regMax);
+  for (const lvl of new Set([...Object.keys(s0), ...Object.keys(s1)])) {
+    const u0 = s0[Number(lvl)] ?? 0, u1 = s1[Number(lvl)] ?? 0;
+    if (u0 !== u1) cmds.push({ type: 'setUsage', id, slot: Number(lvl), used: u1 });
+  }
+  // 契约位：总数改完再把其中几个是契约位定准（不然按「先算契约位」猜）
+  if (p.pact) {
+    const reg = regMax[p.pact.level] ?? 0;
+    const pu0 = pactUsedOf(before, p.pact, reg), pu1 = pactUsedOf(after, p.pact, reg);
+    if (pu0 !== pu1 || (s0[p.pact.level] ?? 0) !== (s1[p.pact.level] ?? 0)) cmds.push({ type: 'setUsage', id, slot: p.pact.level, used: pu1, pact: true });
+  }
+  // 生命骰
+  const faces = new Set([...Object.keys(before.hitDiceSpent || {}), ...Object.keys(after.hitDiceSpent || {})]);
+  for (const f of faces) {
+    const u0 = Number(before.hitDiceSpent?.[f]) || 0, u1 = Number(after.hitDiceSpent?.[f]) || 0;
+    if (u0 !== u1) cmds.push({ type: 'setUsage', id, hitDie: Number(f), used: u1 });
+  }
+  // 英雄激励：「用掉 1」= 没有
+  if (!!before.inspiration !== !!after.inspiration && INSPIRATION in p.resources) cmds.push({ type: 'setUsage', id, resource: INSPIRATION, used: after.inspiration ? 0 : 1 });
+  // 效应：移除 → removeEffect；力竭改级 → setEffectLevel；新加的翻不了（去战斗页加）
+  const e0 = (before.effects || []) as CarriedEffect[], e1 = (after.effects || []) as CarriedEffect[];
+  for (const e of e0) {
+    const now = e1.find((x) => x.id === e.id);
+    if (!now) cmds.push({ type: 'removeEffect', id: e.id });
+    else if (Number(now.state?.level ?? 0) !== Number(e.state?.level ?? 0)) cmds.push({ type: 'setEffectLevel', id: e.id, level: Number(now.state?.level) || 0 });
+  }
+  if (e1.some((x) => !e0.find((e) => e.id === x.id))) unsupported.push('新加的效应');
+  if (!same(before.deathSaves, after.deathSaves)) unsupported.push('死亡豁免');
+  return { cmds, unsupported: [...new Set(unsupported)] };
 }

@@ -163,9 +163,26 @@ export function applyEvent(s: EncounterState, ev: GameEvent): void {
     case 'resourceUsed':
       c(p.id).live.resourcesUsed[p.resource as string] = p.used as number;
       break;
-    case 'slotUsed':
-      c(p.id).live.slotsUsed[p.level as number] = p.used as number;
+    case 'slotUsed': {
+      const cb = c(p.id);
+      const level = p.level as number, used = p.used as number;
+      const before = cb.live.slotsUsed[level] ?? 0;
+      cb.live.slotsUsed[level] = used;
+      // 契约环：记下其中几个是契约位（用掉先算契约位，恢复也先恢复契约位）
+      const pact = cb.base.shortRest?.pact;
+      if (pact && level === pact.level) {
+        const cur = Math.min(before, cb.live.pactUsed ?? Math.min(before, pact.count));
+        const next = used >= before ? cur + Math.min(used - before, pact.count - cur) : Math.max(0, cur - (before - used));
+        cb.live.pactUsed = Math.max(0, Math.min(next, used, pact.count));
+      }
       break;
+    }
+    case 'pactUsed': {
+      const cb = c(p.id);
+      const level = cb.base.shortRest?.pact?.level;
+      cb.live.pactUsed = Math.max(0, Math.min(p.used as number, level ? cb.live.slotsUsed[level] ?? 0 : 0));
+      break;
+    }
     case 'triggerPref': {
       const k = c(p.id);
       const set = new Set(k.triggerOff ?? []);

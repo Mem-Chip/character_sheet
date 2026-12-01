@@ -10,7 +10,7 @@ import type { AttackRow, Combatant, CombatantView, EncounterState, Entry, LiveSt
 import { plain } from './from-monster';
 import { RULE_FILES } from './rule-files';
 import { ABILS, COUNT_ONLY, SIZE_CN, sourceKeyOf, type CharData, type Json, type SheetEnv } from '../sheet';
-import { CHARGE_RES, INSPIRATION, ITEM_RES, USES_RES, applyPending, effectsIntoEncounter, pendingOf, type CardPending } from './pending';
+import { CHARGE_RES, INSPIRATION, ITEM_RES, USES_RES, applyPending, effectsIntoEncounter, mergedSlotsUsed, pactUsedOf, pendingOf, type CardPending } from './pending';
 import { inspiredByLongRest } from '../sheet/resources';
 import type { Ability } from '../expr';
 
@@ -317,11 +317,13 @@ export interface CombatantFromSheetOpts {
 export function combatantFromSheet(env: SheetEnv, char: CharData, sheet: Json, o: CombatantFromSheetOpts): Combatant {
   const view = viewFromSheet(env, char, sheet);
   const res = resourceMap(char, sheet);
-  const slotsUsed: Record<number, number> = {};
-  for (const [lvl, st] of Object.entries(char.slots || {})) {
-    const used = (st as Json)?.used ?? 0;
-    if (used) slotsUsed[Number(lvl)] = used;
-  }
+  // 契约位并进同环（卡上分开记，见 pending.ts 的 mergedSlotsUsed）
+  const sc = sheet.spell || {};
+  const regularMax: Record<number, number> = {};
+  (sc.slots || []).forEach((n: number, i: number) => { if (n) regularMax[i + 1] = n; });
+  const pact = sc.pact ? { level: Number(sc.pact.level), count: Number(sc.pact.count) } : null;
+  const slotsUsed = mergedSlotsUsed(char, pact, regularMax);
+  const pactUsed = pactUsedOf(char, pact, pact ? regularMax[pact.level] ?? 0 : 0);
   const hitDiceUsed: Record<number, number> = {};
   for (const [faces, n] of Object.entries(char.hitDiceSpent || {})) {
     const f = Number(faces);
@@ -340,6 +342,7 @@ export function combatantFromSheet(env: SheetEnv, char: CharData, sheet: Json, o
       ...(char.inspiration ? {} : { [INSPIRATION]: 1 }),
     },
     slotsUsed,
+    ...(pact ? { pactUsed } : {}),
     hitDiceUsed,
     heroicInspiration: false,
     stable: false,

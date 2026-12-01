@@ -403,6 +403,8 @@ pre.json { margin: 0; max-height: 320px; overflow: auto; font-family: var(--font
 .pending-banner b { margin-right: 4px; }
 .pending-banner .row { display: flex; gap: 6px; flex-shrink: 0; }
 .pending-blocked { margin-top: 4px; font-weight: 600; }
+/* 卡面上叠了效应的数（法师护甲的 AC…）：换个颜色，悬停看原来是多少 */
+.fx { color: var(--accent); text-decoration: underline dotted; text-underline-offset: 3px; }
 
 .levelup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: 12px; align-items: start; }
 @media (max-width: 900px) { .levelup { grid-template-columns: 1fr; } }
