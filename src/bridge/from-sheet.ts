@@ -6,7 +6,7 @@
  */
 import { normType } from '../combat/damage';
 import { freshEconomy } from '../combat/view';
-import type { AttackRow, Combatant, CombatantView, EncounterState, Entry, LiveState } from '../combat/types';
+import type { AttackRow, Combatant, CombatantView, EncounterState, Entry, ItemPart, LiveState } from '../combat/types';
 import { plain } from './from-monster';
 import { RULE_FILES } from './rule-files';
 import { ABILS, COUNT_ONLY, SIZE_CN, sourceKeyOf, type CharData, type Json, type SheetEnv } from '../sheet';
@@ -146,9 +146,17 @@ function itemPools(key: string): Array<{ id: string; name: string; max: number }
  *   - 装备着的魔法物品（要同调的同调了）：它的条目键进 sources（规则书里有就生效）；
  *   - 有充能的：资源「物品充能:名字」= 充能数（用过的记在卡上）。
  */
-function itemsForCombat(char: CharData): { max: Record<string, number>; used: Record<string, number>; name: Record<string, string>; entries: Record<string, Entry>; keys: string[] } {
-  const out = { max: {} as Record<string, number>, used: {} as Record<string, number>, name: {} as Record<string, string>, entries: {} as Record<string, Entry>, keys: [] as string[] };
+function itemsForCombat(char: CharData): { max: Record<string, number>; used: Record<string, number>; name: Record<string, string>; entries: Record<string, Entry>; keys: string[]; parts: Record<string, ItemPart[]> } {
+  const out = { max: {} as Record<string, number>, used: {} as Record<string, number>, name: {} as Record<string, string>, entries: {} as Record<string, Entry>, keys: [] as string[], parts: {} as Record<string, ItemPart[]> };
+  // 同名的几件合成一个池：记下各件占多少，归档时分摊回去（pending.ts 的 applyPending）
+  const seenName: Record<string, number> = {};
+  const add = (id: string, eq: CharData, nth: number, max: number, used: number) => {
+    out.max[id] = (out.max[id] ?? 0) + max;
+    out.used[id] = (out.used[id] ?? 0) + Math.min(max, used);
+    (out.parts[id] ||= []).push({ ...(eq.id ? { item: String(eq.id) } : {}), name: eq.name, nth, max });
+  };
   for (const eq of char._resolved?.equipment || []) {
+    const nth = seenName[eq.name] = (seenName[eq.name] ?? -1) + 1;
     const ent = eq._ent;
     if (!ent || ent.custom) continue;
     const key = itemKey(ent);
@@ -156,14 +164,12 @@ function itemsForCombat(char: CharData): { max: Record<string, number>; used: Re
     const charges = Number(ent.charges) || 0;
     if (charges && (active || isConsumable(ent))) {
       const id = CHARGE_RES + eq.name;
-      out.max[id] = charges;
-      out.used[id] = Math.min(charges, Number(eq.chargesUsed) || 0);
+      add(id, eq, nth, charges, Number(eq.chargesUsed) || 0);
       out.name[id] = `${eq.name}（充能）`;
     }
     if (active) {
       for (const p of itemPools(key)) {
-        out.max[p.id] = p.max;
-        out.used[p.id] = Math.min(p.max, Number(eq.uses?.[p.id]) || 0);
+        add(p.id, eq, nth, p.max, Number(eq.uses?.[p.id]) || 0);
         out.name[p.id] = p.name;
       }
     }
@@ -174,7 +180,7 @@ function itemsForCombat(char: CharData): { max: Record<string, number>; used: Re
     const id = ITEM_RES + eq.name;
     const qty = Math.max(0, Number(eq.qty ?? 1) || 0);
     if (!qty) continue;
-    out.max[id] = (out.max[id] ?? 0) + qty;
+    add(id, eq, nth, qty, 0);
     out.name[id] = eq.name;
     out.keys.push(key);
     const heal = healDiceOf(ent);
@@ -230,6 +236,7 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
       held: row.held !== false,
       props: [...new Set(props.map((p) => PROP_CN[p]).filter(Boolean))],
       ...(row.ent?.bonusWeapon || String(row.name).startsWith('+') ? { magic: true } : {}),
+      ...(row.item ? { item: String(row.item) } : {}),
     };
   });
 
@@ -304,6 +311,7 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
     ...(Object.keys(hitDice).length ? { hitDice } : {}),
     ...(shortRest ? { shortRest } : {}),
     ...(Object.keys(res.toSheetKey).length ? { sheetKeys: { ...res.toSheetKey } } : {}),
+    ...(Object.keys(items.parts).length ? { itemParts: items.parts } : {}),
   };
 }
 

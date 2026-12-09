@@ -506,6 +506,11 @@ export type Node =
   /** 让某人的一项资源恢复 n 次（缺省 1，不超过上限）：给别人英雄激励（resource: '英雄激励'）、恢复气 / 术法点…… */
   | { kind: 'restore'; resource: string; n?: ExprSrc; to?: NodeTarget | 'each' }
   /**
+   * **稳定伤势**：0 生命值、还没死的人不再做死亡豁免（协助动作 + 医药检定、治疗术以外的稳定手段）。to 缺省 target。
+   * 稳定之后开 `stabilized` 窗口（after，actor = 稳定别人的人，target = 被稳定的）：奥法殡葬师「晓亡之理」这类看它
+   */
+  | { kind: 'stabilize'; to?: NodeTarget }
+  /**
    * **让人挑生物**（菜单选择）：从候选里挑 min～count 个，对每个执行 do（do 里 target = 挑中的那个）。
    * 横扫攻击「5 尺内另一个生物」、风暴之心「10 尺内你选择的生物」、巩固法术「法术的目标之一」用它。
    * 候选的筛法见 `TargetPick`；`addTo: 'cast'` = 把挑中的加进这次施法的目标（spellCast before 窗口里：孪生法术这类）；
@@ -721,6 +726,8 @@ export interface AttackRow {
   /** 武器词条（中文，见 AttackInfo.props） */
   props?: string[];
   magic?: boolean;
+  /** 人物卡上那件装备的 id（equipment[i].id）：战斗里拔出 / 收起写回卡时按它找 */
+  item?: string;
 }
 
 /** 静态数值快照（PC 来自人物卡管线，怪物来自数据卡，测试里手搓） */
@@ -778,7 +785,16 @@ export interface CombatantView {
   keepOnLongRest?: string[];
   /** PC：资源 id → 人物卡 char.resources 的键（归档写回卡时用，不用再算一遍卡） */
   sheetKeys?: Record<string, string>;
+  /**
+   * PC：物品资源（物品: / 物品充能: / 物品次数:）由卡上哪几件凑成，按顺序，各自占多少（数量 / 充能 / 次数）。
+   * 同名的几件合成一个池（数据里花的是「物品充能:<名字>」），归档时按这里把用掉的分摊回各件。
+   * item = 那件装备的 id（老卡没有 id 时空着，按名字第 nth 件找）
+   */
+  itemParts?: Record<string, ItemPart[]>;
 }
+
+/** 物品资源池里的一件（见 CombatantView.itemParts） */
+export interface ItemPart { item?: string; name: string; nth: number; max: number }
 
 export interface LiveState {
   hp: number;

@@ -268,7 +268,7 @@ export function rest(tx: Tx, kind: 'short' | 'long', ids: Id[] | undefined, caus
         // 只恢复契约位：同环的普通法术位不动（多职业邪术师兼法师之类）
         const cur = c.live.slotsUsed[pact.level] ?? 0;
         const pu = Math.min(cur, c.live.pactUsed ?? Math.min(cur, pact.count));
-        if (pu > 0) tx.emit('slotUsed', { id, level: pact.level, used: cur - pu }, seq);
+        if (pu > 0) tx.emit('slotUsed', { id, level: pact.level, used: cur - pu, pact: true }, seq);
       }
     } else if (kind === 'long') {
       tx.emit('hpChanged', { id, hp: v.hpMax, tempHp: 0 }, seq);

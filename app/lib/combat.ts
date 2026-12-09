@@ -890,6 +890,8 @@ export const combat = {
 
   /** 从卡片库加一个角色：现算一遍人物卡，转成参与者 */
   async addPc(engine: Engine, cardId: string): Promise<void> {
+    // 存一下卡：装备条目没有 id 的补上（归档写回物品按 id 找那一件），要在算参与者之前
+    cardActions.update(cardId, () => {});
     const card = getApp().cards[cardId];
     if (!card) return;
     const work = structuredClone(stripDerived(card.char));

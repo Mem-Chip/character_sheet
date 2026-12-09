@@ -18,7 +18,7 @@ import type { Action, EffectTemplate, Entry, Node, RollMod, Trigger } from './ty
 export const WINDOW_EVENTS = new Set([
   'turnStarted', 'turnEnded', 'initiativeRolled', 'spellCast', 'd20Rolled', 'attackHit', 'attackMissed',
   'saveForced', 'saveSucceeded', 'saveFailed', 'damageIncoming', 'damageTaken', 'reducedTo0', 'restCompleted', 'leftReach', 'actionDone',
-  'enteredReach', 'moved', 'summoned', 'effectApplied', 'healIncoming', 'tempHpIncoming', 'healed',
+  'enteredReach', 'moved', 'summoned', 'effectApplied', 'healIncoming', 'tempHpIncoming', 'healed', 'stabilized',
 ]);
 
 /** 引擎会发出的事件（endsOn 能监听的） */
@@ -32,7 +32,7 @@ export const EMITTED_EVENTS = new Set([
 const NODE_KINDS = new Set([
   'attack', 'save', 'check', 'damage', 'addDamage', 'heal', 'tempHp', 'applyEffect', 'removeEffect', 'extendEffect', 'endConcentration', 'grantAction', 'removeGrant', 'castFrom', 'modifyCast',
   'resource', 'economy', 'choose', 'if', 'forEach', 'repeat', 'move', 'note', 'number', 'modify', 'zone', 'moveZone', 'summon',
-  'mark', 'runBranch', 'refund', 'restore', 'chooseTargets', 'allocate', 'retype', 'trimDamage', 'repeatAction', 'contest', 'reveal', 'transferEffect', 'hitDie', 'table', 'restoreSlot',
+  'mark', 'runBranch', 'refund', 'restore', 'chooseTargets', 'allocate', 'retype', 'trimDamage', 'repeatAction', 'contest', 'reveal', 'transferEffect', 'hitDie', 'table', 'restoreSlot', 'stabilize',
 ]);
 const ROLL_OPS = new Set(['adv', 'disadv', 'noAdv', 'add', 'addDice', 'autoFail', 'autoSucceed', 'critRange', 'autoCritOnHit', 'minD20', 'minDie', 'targetAdd', 'maxDice', 'dieSize']);
 const MODIFY_OPS = new Set(['reroll', 'addToRoll', 'setD20', 'reduceDamage', 'halveDamage', 'doubleDamage', 'setHp', 'cancel', 'evasion', 'succeed', 'redirect', 'absorb', 'clearAdv', 'cancelUnlessSave', 'unlessSave', 'setDc', 'setAttackBonus', 'setDamageType', 'rerollDamage', 'adv', 'disadv']);

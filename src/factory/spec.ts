@@ -60,6 +60,7 @@ export const WINDOWS: Array<[string, string, string, string, string]> = [
   ['damageTaken', 'after', '来源 / 承受者', 'damage（damage.amount = 实际受到的；role: actor = 伤害来源那边：「造成伤害后回血一半」）', '—'],
   ['healIncoming / tempHpIncoming', 'before', '治疗的人 / 被治疗的人', 'event.amount（掷出来的量）、event.dice；slot', 'addToRoll（多恢复几点，可以带骰子）、rerollDamage（重掷治疗骰：count / below / keep: higher）'],
   ['healed', 'after', '治疗的人 / 被治疗的人', 'event.amount（实际恢复的）', '—'],
+  ['stabilized', 'after', '稳定别人伤势的人 / 被稳定的人（`stabilize` 节点之后；action 是当时的动作，协助动作 = `action.key` 以 `XPHB:action:协助` 开头）', '—', '—'],
   ['reducedTo0', 'before', '来源 / 承受者', 'damage', 'setHp（「改为降到 1」这类）'],
   ['turnStarted / turnEnded', 'after', '回合的主人（触发器里 target 也是他）', '—', '—'],
   ['leftReach', 'after', '走开的人 / 被离开触及范围的人', 'event.provokes（这次移动会不会引发借机攻击：撤离了就是 false）', '—'],
@@ -241,6 +242,7 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
   受到治疗之后挂 \`healed\` after。
 - **灵光半径随等级变**：\`radius\` 可以写表达式，按灵光主人算：\`"cond(self.levelOf('圣武士') >= 18, 30, 10)"\`。灵光给的 \`statics\`（免疫恐慌、抗性）也生效。
 - **恢复法术位**（\`restoreSlot\`）：\`{ kind: 'restoreSlot', max: '5' }\` = 恢复一个不超过 5 环的已用法术位（几环都用过时让人挑），\`level\` = 正好这一环，\`n\` = 几个。秘法回复、振奋魔法用它。
+- **稳定伤势**（\`stabilize\`）：\`{ kind: 'stabilize', to: 'target' }\` = 0 生命值的人伤势稳定（不再做死亡豁免）。之后开 \`stabilized\` 窗口（actor = 稳定别人的人，target = 被稳定的人），「稳定一名生物时……」写成这个窗口的触发器；协助动作的稳定伤势选项就是 \`check\`（感知（医药）DC 10）成功后 \`stabilize\`。
 - **力竭减一级**：\`{ kind: 'removeEffect', match: { name: '力竭' }, from: 'target', levels: '1' }\`（按等级累加的效应只降几级，降到 0 才移除）。
 - **恢复资源**（\`restore\`）：让某人的一项资源恢复几次，不超过上限：\`{ kind: 'restore', resource: '英雄激励', to: 'target' }\`（给别人英雄激励就这么写，不要再写「请在人物卡上手动记录」）；\`n\` 缺省 1。
 

@@ -63,7 +63,8 @@ export interface ActionInstance {
   /** 记号是哪次共享伤害掷骰做的（hideMarksOfRoll 用） */
   markRoll: Record<string, string>;
   /** 付掉的代价（refund 节点用） */
-  paid: { slot?: number; resources: Array<{ id: string; n: number }> };
+  /** slotPact：花的法术位是契约位（契约环上才有，退还时退同一种） */
+  paid: { slot?: number; slotPact?: boolean; resources: Array<{ id: string; n: number }> };
   /** 外层的那次动作（反应的反应；窗口里用的动作）；没有 = null */
   parent: ActionInstance | null;
   /** 当前停在哪个攻击 / 豁免的结果上（attackMissed / saveSucceeded 窗口里 runBranch 用） */

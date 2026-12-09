@@ -4,8 +4,8 @@
  "entries": {
   "AU:奥法殡葬师": {
    "name": "奥法殡葬师",
-   "automation": "partial",
-   "text": "习得死灵学派戏法属于人物卡静态层授予。【源死之识】进行智力（历史）或感知（医药）检定时加 1d4。【晓亡之理】执行协助动作稳定一名 0 生命值生物的伤势时，获得英雄激励（需手动记录）。长休恢复 1 次。",
+   "automation": "full",
+   "text": "习得死灵学派戏法属于人物卡静态层授予。【源死之识】进行智力（历史）或感知（医药）检定时加 1d4。【晓亡之理】执行协助动作稳定一名 0 生命值生物的伤势后，可以获得英雄激励（已经有英雄激励时不问）。长休恢复 1 次。",
    "rollMods": [
     {
      "on": {
@@ -33,6 +33,37 @@
    "tags": [
     "ai",
     "未审"
+   ],
+   "resources": [
+    {
+     "id": "death-lore",
+     "name": "晓亡之理",
+     "formula": 1,
+     "recovery": "long"
+    }
+   ],
+   "triggers": [
+    {
+     "id": "death-lore",
+     "label": "晓亡之理：获得英雄激励",
+     "on": "stabilized",
+     "role": "actor",
+     "window": "after",
+     "optional": true,
+     "when": "action.key == 'XPHB:action:协助' && self.resource('英雄激励') < 1",
+     "cost": [
+      {
+       "resource": "death-lore"
+      }
+     ],
+     "do": [
+      {
+       "kind": "restore",
+       "resource": "英雄激励",
+       "to": "self"
+      }
+     ]
+    }
    ]
   },
   "AU:奥法超负荷": {
@@ -8538,18 +8569,7 @@
   "FRHoF:散塔林会暴徒": {
    "name": "散塔林会暴徒",
    "automation": "partial",
-   "text": "【见缝插针】借机攻击的伤害掷骰，可以把武器伤害骰整组再掷一次取高（命中时会问你）。【家人至上】投掷先攻时若你具有英雄激励，可以消耗它令你与你的盟友的这次先攻检定具有优势。你自己的先攻优势已自动化：投先攻时会问一句「消耗一枚英雄激励吗」，答是就按优势掷（两颗 d20 取高）。两件事要人守：① 英雄激励不在战斗的资源池里（引擎读不到也扣不掉），用完请在人物卡上手动划掉；② 盟友的先攻优势做不到 —— 先攻修正只能挂在掷骰者自己身上，引擎没有「给别人先攻加优势」的写法，请在盟友的先攻检定上手动加优势。",
-   "rollMods": [
-    {
-     "on": {
-      "kind": "initiative"
-     },
-     "who": "bearer",
-     "when": "ask('投掷先攻时消耗一枚英雄激励吗？（消耗后你和盟友这次先攻具有优势）')",
-     "op": "adv",
-     "label": "家人至上：先攻优势"
-    }
-   ],
+   "text": "【见缝插针】借机攻击的伤害掷骰，可以把武器伤害骰整组再掷一次取高（命中时会问你）。【家人至上】投掷先攻时若你具有英雄激励，可以消耗它令你与你的盟友的这次先攻检定具有优势。引擎里：你掷完先攻会问要不要花英雄激励（再掷一颗 d20 取高 = 优势），花了之后才掷先攻的盟友自动再掷一颗取高；比你先掷的盟友（先攻条上排在你前面掷的）不会补上，需要的话 DM 在日志里给他重骰取高。",
    "triggers": [
     {
      "id": "opening",
@@ -8562,6 +8582,53 @@
      "modify": [
       {
        "op": "rerollDamage",
+       "keep": "higher"
+      }
+     ]
+    },
+    {
+     "id": "family-self",
+     "label": "家人至上：花英雄激励，你和盟友这次先攻有优势",
+     "on": "d20Rolled",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "when": "roll.sub == 'initiative' && self.resource('英雄激励') > 0",
+     "cost": [
+      {
+       "resource": "英雄激励"
+      }
+     ],
+     "modify": [
+      {
+       "op": "reroll",
+       "keep": "higher"
+      }
+     ],
+     "do": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "name": "家人至上",
+       "duration": {
+        "rounds": 1
+       },
+       "inline": {
+        "text": "这次掷先攻的盟友有优势（再掷一颗取高）"
+       }
+      }
+     ]
+    },
+    {
+     "id": "family-ally",
+     "label": "家人至上：盟友先攻优势",
+     "on": "d20Rolled",
+     "role": "ally",
+     "window": "before",
+     "when": "roll.sub == 'initiative' && self.hasEffect('家人至上')",
+     "modify": [
+      {
+       "op": "reroll",
        "keep": "higher"
       }
      ]

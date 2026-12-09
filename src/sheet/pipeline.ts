@@ -543,6 +543,7 @@ export function createRules(): Pipeline {
       const dmgMod = ctx.out['mod:' + abil] + bonus + plus + (magicOn ? num(w.bonusWeaponDamage) : 0);
       rows.push({
         name: w.name, ent: w, prof, abil, atk, dmg, held: inHand(eq.slot),
+        ...(eq.id ? { item: eq.id } : {}),
         dmgText: `${dmg} ${dmgMod >= 0 ? '+' + dmgMod : dmgMod} ${DMG_CN[w.dmgType] || ''}`.trim(),
         dmgType: DMG_CN[w.dmgType] || w.dmgType,
         dmg2: w.dmg2 ? `${w.dmg2} ${dmgMod >= 0 ? '+' + dmgMod : dmgMod}` : null,

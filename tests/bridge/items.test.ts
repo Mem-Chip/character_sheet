@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { combatantFromSheet, syncLiveToChar, viewFromSheet } from '../../src/bridge/from-sheet';
 import { RuleBook, Session, createEncounter, scriptedDice } from '../../src/combat';
-import type { CharData, SheetEnv } from '../../src/sheet';
+import { ensureItemIds, type CharData, type SheetEnv } from '../../src/sheet';
 import { createNodeEnv } from '../../src/sheet/node-env';
 import { hasLocalData } from '../../src/sheet/node-provider';
 import { FILES, done } from '../combat/helpers';
@@ -70,5 +70,17 @@ describe.skipIf(!hasLocalData())('物品', () => {
     expect(c.equipment.find((e: { name: string }) => e.name === '治疗药水').qty).toBe(1);
     syncLiveToChar(c, s.state, 'f');   // 再写一次不会再扣
     expect(c.equipment.find((e: { name: string }) => e.name === '治疗药水').qty).toBe(1);
+  });
+
+  it('同名的两摞药水合成一个池，记下各摞的装备 id；武器行带装备 id', async () => {
+    const c = fighter();
+    ensureItemIds(c.equipment);
+    c.equipment.push({ id: 'p1', name: '治疗药水', qty: 2 }, { id: 'p2', name: '治疗药水', qty: 3 });
+    const sheet = await env.compute(c);
+    const v = viewFromSheet(env, c, sheet);
+    expect(v.resources['物品:治疗药水']).toBe(5);
+    expect(v.itemParts?.['物品:治疗药水']).toEqual([{ item: 'p1', name: '治疗药水', nth: 0, max: 2 }, { item: 'p2', name: '治疗药水', nth: 1, max: 3 }]);
+    const sword = c.equipment.find((e: { name: string }) => e.name === '长剑');
+    expect(v.attacks.find((a) => a.name === '长剑')?.item).toBe(sword.id);
   });
 });

@@ -10,7 +10,7 @@ import { placeSummon, placeZone, relocateZone, shove } from './space';
 import { blockedEconomy, fireWindow } from './triggers';
 import { Rejected, type Tx } from './tx';
 import { makeCombatant, makeView } from './view';
-import type { Action, ActionMod, ActiveEffect, AttackInfo, AttackRow, CombatantView, Cost, Duration, EffectId, Entry, Id, Modify, Node, TargetPick, Zone } from './types';
+import type { Action, ActionMod, ActiveEffect, AttackInfo, AttackRow, Combatant, CombatantView, Cost, Duration, EffectId, Entry, Id, Modify, Node, TargetPick, Zone } from './types';
 import { entryKeyOf, isSpellKey, splitRef, subOf } from '../keys';
 
 /**
@@ -359,6 +359,20 @@ function runNode(tx: Tx, n: Node, ctx: ExecCtx): void {
       }
       return;
     }
+    case 'stabilize': {
+      // 0 生命值、没死、还没稳定的才算；稳定了就不再做死亡豁免（和死亡豁免成功 3 次一样，次数不清）
+      for (const id of recipients(tx, ctx, n.to ?? 'target')) {
+        const c = tx.state.combatants[id];
+        if (!c || c.live.hp > 0 || c.live.dead || c.live.stable) {
+          if (c) tx.emit('note', { text: `${ctx.actionName}：${c.name} 不需要稳定伤势`, owner: ctx.self, target: id }, ctx.cause);
+          continue;
+        }
+        tx.emit('stableChanged', { id, stable: true }, ctx.cause);
+        tx.emit('note', { text: `${ctx.actionName}：${c.name} 伤势稳定`, owner: ctx.self, target: id }, ctx.cause);
+        fireWindow(tx, { event: 'stabilized', window: 'after', actor: ctx.self, target: id, scope: {}, cause: ctx.cause });
+      }
+      return;
+    }
     case 'tempHp': {
       for (const id of recipients(tx, ctx, n.to)) {
         const d = dice(tx, ctx, n.amount, '临时生命值');
@@ -419,7 +433,9 @@ function runNode(tx: Tx, n: Node, ctx: ExecCtx): void {
             const pick = Number(Array.isArray(v) ? v[0] : v);
             if (levels.includes(pick)) level = pick;
           }
-          tx.emit('slotUsed', { id, level, used: used[level] - 1 }, ctx.cause);
+          // 契约环上先恢复普通位：契约位短休就回来，恢复普通位更值
+          const pa = pactAt(tx.state.combatants[id], level);
+          slotBack(tx, id, level, ctx.cause, pa ? pa.total - pa.used <= 0 : undefined);
           tx.emit('note', { text: `${ctx.actionName}：${c.name} 恢复一个 ${level} 环法术位`, owner: ctx.self, target: id }, ctx.cause);
         }
       }
@@ -1368,7 +1384,7 @@ function refund(tx: Tx, n: Extract<Node, { kind: 'refund' }>, ctx: ExecCtx): voi
     const lv = inst.paid.slot;
     if (lv === undefined) return;
     inst.paid.slot = undefined;
-    tx.emit('slotUsed', { id: inst.by, level: lv, used: Math.max(0, (c.live.slotsUsed[lv] ?? 1) - 1) }, ctx.cause);
+    slotBack(tx, inst.by, lv, ctx.cause, inst.paid.slotPact);
     if (inCombat(tx)) tx.emit('economyChanged', { id: inst.by, patch: { slotSpellCast: false } }, ctx.cause);
     tx.emit('note', { text: `${ctx.actionName}：退还「${inst.name}」的 ${lv} 环法术位`, owner: inst.by }, ctx.cause);
     return;
@@ -1512,6 +1528,23 @@ export function canPay(tx: Tx, id: Id, costs: Cost[]): boolean {
 }
 
 /** 付代价。法术位选环：传入 slotLevel；没传就用能用的最低环（反应型的护盾术就是这样） */
+/**
+ * 契约环上的契约位（邪术师）：这一环不是契约环就是 null。
+ * used = 其中已用的契约位（老存档没记 pactUsed：按「先用契约位」从同环已用里推）。
+ */
+export function pactAt(c: Combatant, level: number): { count: number; used: number; total: number } | null {
+  const pact = c.base.shortRest?.pact;
+  if (!pact || pact.level !== level) return null;
+  const total = c.live.slotsUsed[level] ?? 0;
+  return { count: pact.count, used: Math.min(total, c.live.pactUsed ?? Math.min(total, pact.count)), total };
+}
+
+/** 退还 / 恢复同环的一个法术位：pact = 退的是契约位还是普通位（不知道就不写，按老办法猜） */
+function slotBack(tx: Tx, id: Id, level: number, cause: number | null, pact?: boolean): void {
+  const c = tx.state.combatants[id];
+  tx.emit('slotUsed', { id, level, used: Math.max(0, (c.live.slotsUsed[level] ?? 1) - 1), ...(pact !== undefined && pactAt(c, level) ? { pact } : {}) }, cause);
+}
+
 export function payCosts(tx: Tx, id: Id, costs: Cost[], label: string, cause: number | null, slotLevel?: number, paid?: ActionInstance['paid']): number | undefined {
   const c = tx.state.combatants[id];
   let usedSlot: number | undefined;
@@ -1530,7 +1563,11 @@ export function payCosts(tx: Tx, id: Id, costs: Cost[], label: string, cause: nu
     } else if ('slot' in k) {
       const level = slotLevel ?? lowestSlot(tx, id, k.slot.min, k.slot.max);
       if (level === null || level < k.slot.min || !slotAvailable(tx, id, level)) throw new Rejected(`${label}：没有可用的 ${slotLevel ?? k.slot.min} 环法术位`);
-      tx.emit('slotUsed', { id, level, used: (c.live.slotsUsed[level] ?? 0) + 1 }, cause);
+      // 契约环先花契约位（短休就回来）；记下花的是哪种，退还时退同一种
+      const pact = pactAt(c, level);
+      const isPact = pact ? pact.used < pact.count : undefined;
+      tx.emit('slotUsed', { id, level, used: (c.live.slotsUsed[level] ?? 0) + 1, ...(pact ? { pact: isPact } : {}) }, cause);
+      if (paid && pact) paid.slotPact = isPact;
       usedSlot = level;
     } else if ('recharge' in k) {
       tx.emit('resourceUsed', { id, resource: rechargeKey(k), used: 1 }, cause);
@@ -1975,7 +2012,7 @@ function runAction(tx: Tx, o: ExecuteOpts, x: {
     if (plan.canceled !== null) {
       const { by, refundSlot } = plan.canceled;
       if (slot !== undefined && refundSlot) {
-        tx.emit('slotUsed', { id: actor, level: slot, used: Math.max(0, (c.live.slotsUsed[slot] ?? 1) - 1) }, seq);
+        slotBack(tx, actor, slot, seq, inst.paid.slotPact);
         if (inCombat(tx)) tx.emit('economyChanged', { id: actor, patch: { slotSpellCast: false } }, seq);
       }
       tx.emit('note', {

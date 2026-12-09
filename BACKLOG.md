@@ -16,6 +16,13 @@
   已知：上线前就开着的老战役遭遇都算「没归档」，有人动它时才挂账；卡被挂住加不进新遭遇时，去老遭遇点「归档」或删掉它。
   本地遭遇的挂账只在这台电脑上（换设备看不到）。没实际点过：DM + 玩家两个号的战役遭遇（只用一个 DM 号带自己的卡测过）。
 
+- **物品按装备 id 写回 + 契约位按种类记 + 协助稳定伤势**（`tests/bridge/pending.test.ts`、`tests/bridge/items.test.ts`、`tests/combat/inspiration-data.test.ts`）：
+  卡上的装备条目有了稳定 id（存卡时补，`src/sheet/slots.ts` 的 `ensureItemIds`；加进遭遇前先存一次）。同名的几件（两摞药水、两根同名魔杖）在战斗里合成一个池，
+  参与者记下每件占多少（`itemParts`），归档时按顺序分摊回各件（先用前面的）；拔出 / 收起按武器行带的装备 id 找。老卡老遭遇没有 id 的照旧按名字找。
+  法术位事件带 `pact`：契约环上先花契约位，退还退同一种，恢复法术位先恢复普通位。
+  协助动作加了 2024 的「稳定伤势」（感知（医药）DC 10，新节点 `stabilize` + `stabilized` 窗口）；奥法殡葬师「晓亡之理」、散塔林会暴徒「家人至上」改成自动
+  （家人至上：比你先掷先攻的盟友不会补上优势）。界面上只看了加角色时补 id，没在战斗里实际点过「协助 → 稳定伤势」和归档两摞药水。
+
 - **装备槽 + 徒手打击**（`src/sheet/slots.ts`、`app/pages/SheetItems.tsx`、`tests/sheet/slots.test.ts`、`tests/combat/unarmed-oa.test.ts`）：
   槽位：右手、左手（双手武器占两只）、头部、手部、脚部、身体、腿部、随身（不限件数），可加自定义槽（`char.customSlots`）。
   老卡只有 `equipped` 的按种类自动放（护甲 → 身体、盾牌 → 左手、近战武器先上手），放不下的算背包；起始装备不再靠手写名单。
@@ -83,7 +90,7 @@
   同一条能力里的后续动作（移动匕首之云、龙息术：喷吐、收起飞翼）：前置条件不成立就不列；法术的后续动作没写条件的，只在这个法术还有效果时列（`Actor.tsx` 的 `actionsFor`）。
   专注 = 「正在施这道法术」的状态：专注效应自动给施法者这道法术的后续动作；效应模板写 `grants` 能把动作给别人（龙息术的喷吐给被施法的盟友，手写覆盖在 `data/dyn/spells.json`）。
   在战役遭遇里实测过龙息术（施法者没有喷吐、盟友有）。不专注的法术还靠「法术留下的东西还在不在」猜。
-  已知：龙息术的喷吐用的是**喷吐者自己**的法术 DC（`self.spell.dc`），应该是施法者的；其他写成「给别人用」的法术也要查一遍（AI 数据里大多没写 grants）。
+  已知：龙息术的喷吐 DC 用错了人（记在下面「小的」里）。
   只在战役遭遇里看过 6 级术士（深色主题）；浅色主题、怪物、玩家视角没看。哪张图不像：改 answers 里那一条再跑 build；实在没有的写 `{"draw": …}`，手画的放 `data/icons-hand.json`。
 - **力竭加减**：详情「效应与状态」里力竭那行有「N 级 − ＋」；`/cond 力竭 2` 加两级、`/uncond 中毒` 去掉状态（这两条指令没在界面上敲过）。
 - **飞行 / 攀爬 / 游泳 / 掘穴速度进战斗**：只显示在详情的速度下面，移动规则不变（界面没找到带飞行速度的卡实测）。
@@ -91,15 +98,11 @@
 
 ## 小的（一个 worktree 一两天能做完）
 
-- **挂账第 5 步：物品、特性按 id 认**（CARD-LIVE.md §六）：归档写回物品时按名字找卡上那件（`src/bridge/pending.ts` 的 `applyPending`），
-  同名的两件（两摞治疗药水）会对错；额外攻击（`from-sheet.ts` 的 `EXTRA_ATTACK`）、月亮结社（`effects.ts` 的 `mergeWildShape`）按名字认。装备条目加稳定 id、这些写进能力数据。
-- **契约位的小简化**：战斗里契约环的已用按「先用契约位、先恢复契约位」记（`src/combat/reducer.ts` 的 slotUsed）。
-  契约位还没用完时用了一个同环普通位、或者普通位退还（法术被反制退位），会记成契约位；卡上点方格改的是准的。
+- **挂账第 5 步剩下的：特性按名字认**（CARD-LIVE.md §六）：物品已经按装备 id 写回了；还剩额外攻击（`from-sheet.ts` 的 `EXTRA_ATTACK`）、
+  月亮结社（`effects.ts` 的 `mergeWildShape`、`exec.ts` 的 `MOON_SPELLS`）按特性名字认，要改成写在能力数据里。名字是 5etools 的正式译名，目前没认错过。
 - **魅惑的社交检定优势**：魅惑源对被魅惑者的社交检定有优势。检定（`/check`、掷骰按钮）不带「对谁」，引擎不知道是对谁掷的，所以没做；要做得先让检定能选对象。（恐慌不能靠近、擒抱拖人已经做了）
-- **数据里「给别人英雄激励」的能力改成自动**：人物卡和战斗里现在有英雄激励了（资源 `英雄激励`，上限 1，「用掉 1」= 没有），
-  但 AI 数据里十来条还写着「请在人物卡上手动记录」（鼓舞之曲、重整姿态、勇战英豪、激励打击…，在 `data/dyn/ai/` 里搜「英雄激励」）。
-  `restore` 节点已经有了（`{ kind: 'restore', resource: '英雄激励', to: 'target' }`，说明书里写了），剩下的是重写这些条目（数据活，交给下一波外包）。
-  在哪：`src/combat/types.ts` / `exec.ts`（新节点）、`src/factory/lint.ts`、`audit.ts`、`spec.ts`。
+- **龙息术的喷吐用错了 DC**：喷吐动作给了被施法的盟友，DC 写的是 `self.spell.dc`（喷吐者自己的），应该是施法者的。
+  其他写成「给别人用」的法术也要查一遍（AI 数据里大多没写 grants）。在哪：`data/dyn/spells.json` 的 `XPHB:spell:龙息术`。
 ## 中的
 
 界面重排的依据见 [UX-SCENARIOS.md](UX-SCENARIOS.md)（按使用场景列操作、对照现状，末尾有排好先后的改动表）。
@@ -111,7 +114,6 @@
 - **地图工具栏重新设计**：现在是想到一个加一个（移动 / 测距 / 形状 / 画笔 / 橡皮 / 迷雾 / 底图 + 适应 / 格子），要从头理一遍交互。
   已知的一条：「擦掉我画的 / 全部擦掉」在画笔的条上，应该在橡皮那边（或反过来，统一就行）。动手前先出几个方案给用户挑。
   在哪：`app/pages/combat/MapView.tsx`（`map-rail`、各工具的 `map-bar`）。
-  在哪：`app/pages/combat/Hotbar.tsx`、`Manage.tsx`、`app/lib/hotres.ts`。
 - **日志整理**：① 明骰 / 暗骰的上色不直观；② 聊天、`/` 指令和游戏事件登记的先后有时会乱，聊天插不到对的位置 —— 可以给每条加时间戳按时间排
   （和游戏无关的条目能不能拖动，待定）；③ 颜色编码：攻击 / 法术 / 特性这些动作类型分清楚，伤害按类型上色。
   在哪：`app/pages/combat/Log.tsx`、`app/lib/events.ts`（`describe` 的 `tone`）、`server/encounters.ts`（聊天怎么进记录）。
@@ -125,13 +127,13 @@
 - **凭空出现的临时武器**（幽影刃、灵体武器那种：法术变出一把新武器，要多一行攻击）：武器附魔已经有了（效应的 `weaponMods`：魔化武器、橡棍术、元素武器），
   新增攻击行还没有。现在只能用 `grantAction` 授予一个写死的攻击动作。在哪：`src/combat/effects.ts`（`moddedWeapon` 旁边加一种「加一行」）。
 - **数据重写 redo-gaps 的收尾**（[datafy/redo-gaps/README.md](datafy/redo-gaps/README.md) 末尾「结果」）：缓着的 2 条已经修好合并；
-  写的代理记下的引擎缺口在 `datafy/redo-gaps/notes/`（进入灵光的时机、以魔宠为中心的灵光、恢复指定环阶法术位、减一级力竭、射程 +N 尺、召唤敌对生物、检测「用了诗人激励骰」…），下一轮补引擎时从这里挑。
+  写的代理记下的引擎缺口在 `datafy/redo-gaps/notes/`；恢复指定环阶法术位（`restoreSlot`）、减一级力竭（`removeEffect` 的 `levels`）、射程 +N 尺（`actionMods` 的 `rangeBonus`）已经补了，
+  还剩进入灵光的时机、以魔宠为中心的灵光、召唤敌对生物、检测「用了诗人激励骰」…，下一轮补引擎时从这里挑。
 - **英雄激励重骰：战役遭遇里没实测**：日志点骰子重骰（`Session.rerollDie`、服务器 `rerollDie` 操作）本地遭遇点过；战役遭遇（玩家只能用自己角色的激励、实体骰填点数）要两个账号试一遍。
 - **物件当目标**（门、箱子，有 AC 和生命值）。在哪：`makeView`（`src/combat/view.ts`）、目标选择。
 - **困难地形还缺的**：底图本身（不是法术区域）的困难地形只能靠 DM 画一块「困难地形」区域。
-- **打断施法 / 让正在施展的法术失效**（法术反制这类，审查报告 6 条）：先确认 `modify.cancel`（带 `refundSlot`）够不够 ——
-  它现在主要用于伤害包；施法窗口只有 after、没有 before，得先加一个施法前的拦截窗口。
-  在哪：`src/combat/audit.ts`（窗口表）、`src/combat/exec.ts`（施法流程）、`src/factory/spec.ts`（补说明书）。
+- **打断施法的数据**（法术反制这类，审查报告 6 条）：引擎已经有了 —— `spellCast` 的 before 窗口里 `modify: [{ op: 'cancel', refundSlot }]` 能让法术失效（`src/combat/exec.ts` 施法流程）；
+  但数据没跟上：`data/dyn/ai/spells.json` 的法术反制还是豁免失败只写一句 note，要改成反应触发器在 before 窗口里 cancel。
 - **按手动审查报告重新数据化**：`datafy/manual-audit/` 那次审查（830 条：21 条当年就能写、50 条本来就不用自动化、760 条卡在接口上）已经过时 —— 之后引擎补了 `summon`、`zone`、`leftReach`、反应里的 `modify`、`evasion` / `halveDamage` / `cancel`、`redirect` / `absorb`、`maxDice` 等，那批里约 250 条现在能写了。
   - **这一大类已经收口**（[round2](datafy/manual-audit/round2/README.md) 53 条、[round3](datafy/manual-audit/round3/README.md) 40 条、[round4](datafy/manual-audit/round4/README.md) 26 + 9 条，共 **128 条**）：
     流程是「子代理写 → 每个自检（结构 + 审计 + 小遭遇试算）→ 另派代理独立复核（拿 5etools 原文逐条比）→ 只合并复核通过的 → 剩下的带证据修完」。
@@ -155,7 +157,7 @@
   2. ✅ **已修**：`spellCast` 窗口原来拿不到目标（`target` 落在施法者身上）。现在 `target` = 被施法的那个、`attacker` = 施法者，
      `event.targets` 是全部目标；`role: 'target'` 因此可用（「当有人对你施法时」写得出来了）。见 `tests/combat/window-scope.test.ts`。
      注意：原来靠旧语义写 `when: 'target.side != self.side'` 的数据要改成 `attacker.side`（现有数据里没人这么写，只有测试里有）。
-  3. ❌ **待确认**：`modify.maxDice` 挂在掷骰者身上 —— 治疗骰的场景里施法者与承受者不是同一个，`maximize` 取不到那包骰子（永生者赠礼这类写不出来）。
+  3. ✅ **已修**：`maxDice` 治疗骰也看被治疗的人身上的（永生者赠礼这类），见 `src/combat/damage.ts` 的 `maxDiceFor`。
   4. ℹ️ **不是 bug，是约定**：`reducedTo0` 里 `self` = 挂这条能力的人、`target` = 倒下的那个（和别的窗口一致）；
      数据写 `self.hp` 读到的是能力拥有者。已用 `tests/combat/window-scope.test.ts` 把语义钉住，写数据时照它来。
   5. ✅ **已修**：区域里的 `applyEffect` 每个触发点挂一份 —— 现在**状态（condition）刷新而不是叠**（区域每回合触发、同一道法术再施加都只有一份）；

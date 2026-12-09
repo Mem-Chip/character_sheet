@@ -7,7 +7,7 @@
  *
  * 这里只依赖战斗引擎的数据形状和装备槽常量，不算人物卡：服务器也用它（战役遭遇由服务器写挂账、归档）。
  */
-import type { ActiveEffect, Command, Duration, EncounterState, Id, LiveState } from '../combat/types';
+import type { ActiveEffect, Command, Duration, EncounterState, Id, ItemPart, LiveState } from '../combat/types';
 import { BOTH_HANDS, HANDS, inHand } from '../sheet/slots';
 import type { CharData } from '../sheet/character';
 
@@ -40,7 +40,10 @@ export interface CardPending {
   resources: Record<string, number>;
   /** 引擎资源 id → 卡上 char.resources 的键（进遭遇时人物卡算好的；老遭遇没有，按键尾猜） */
   sheetKeys: Record<string, string>;
-  attacks: Array<{ id: string; name: string; held: boolean; twoHanded: boolean }>;
+  /** item = 卡上那件武器的装备 id（老卡没有） */
+  attacks: Array<{ id: string; name: string; held: boolean; twoHanded: boolean; item?: string }>;
+  /** 物品资源池由卡上哪几件凑成（见 CombatantView.itemParts；老遭遇没有，按名字找第一件） */
+  itemParts?: Record<string, ItemPart[]>;
   hitDice?: Record<number, number>;
   effects: CarriedEffect[];
   /** 法术位上限（环 → 个数，契约位已并进同环）和契约位：写回时把同环的已用拆成普通位 / 契约位 */
@@ -157,7 +160,8 @@ export function pendingOf(state: EncounterState, id: Id, encounter: CardPending[
     hpMax: b.hpMax,
     resources: { ...b.resources },
     sheetKeys: { ...(b.sheetKeys ?? {}) },
-    attacks: b.attacks.map((a) => ({ id: a.id, name: a.name, held: a.held !== false, twoHanded: (a.props ?? []).includes('双手') })),
+    attacks: b.attacks.map((a) => ({ id: a.id, name: a.name, held: a.held !== false, twoHanded: (a.props ?? []).includes('双手'), ...(a.item ? { item: a.item } : {}) })),
+    ...(b.itemParts ? { itemParts: structuredClone(b.itemParts) } : {}),
     ...(b.hitDice ? { hitDice: { ...b.hitDice } } : {}),
     effects: carryEffects(state, id),
     slots: { ...b.slots },
@@ -187,40 +191,63 @@ export function applyPending(char: CharData, p: CardPending): void {
   const used = (id: string) => live.resourcesUsed[id] ?? 0;
   const eq: CharData[] = (char.equipment ||= []);
   const nameOf = (e: unknown) => (typeof e === 'string' ? e : (e as CharData)?.name);
-  // 物品的次数池（长休一次之类）：记在卡上那件物品下
+  /**
+   * 卡上那件：有 id 只按 id 找（找不到 = 已经用光拿掉了，不再按名字找，免得落到同名的下一摞上）；
+   * 没有 id（老卡、老遭遇）按名字找第 nth 件
+   */
+  const find = (part: Pick<ItemPart, 'item' | 'name' | 'nth'>): number => {
+    if (part.item) return eq.findIndex((e) => typeof e === 'object' && e?.id === part.item);
+    let n = -1;
+    return eq.findIndex((e) => nameOf(e) === part.name && ++n === part.nth);
+  };
+  /** 池子的组成：老遭遇没记，当成名字的第一件独占整个池 */
+  const partsOf = (id: string, name: string, max: number): ItemPart[] => p.itemParts?.[id] ?? [{ name, nth: 0, max }];
+  /** 用掉的按顺序分摊到各件（先用前面的）：返回 [第几件, 这件用了几] */
+  const spread = (id: string, name: string, max: number) => {
+    let left = Math.min(max, used(id));
+    return partsOf(id, name, max).map((part) => {
+      const u = Math.min(part.max, left);
+      left -= u;
+      return { part, i: find(part), used: u };
+    });
+  };
+  const gone = new Set<number>();
   for (const [id, max] of Object.entries(p.resources)) {
-    if (!id.startsWith(USES_RES)) continue;
-    const i = eq.findIndex((e) => nameOf(e) === id.slice(USES_RES.length).split(':')[0]);
-    if (i >= 0 && typeof eq[i] === 'object') eq[i] = { ...eq[i], uses: { ...(eq[i].uses || {}), [id]: Math.min(max, used(id)) } };
-  }
-  // 充能物品：用过几次
-  for (const [id, max] of Object.entries(p.resources)) {
-    if (!id.startsWith(CHARGE_RES)) continue;
-    const i = eq.findIndex((e) => nameOf(e) === id.slice(CHARGE_RES.length));
-    if (i >= 0 && typeof eq[i] === 'object') eq[i] = { ...eq[i], chargesUsed: Math.min(max, used(id)) };
-  }
-  // 消耗品：带进来多少 − 用掉多少
-  for (const [id, max] of Object.entries(p.resources)) {
-    if (!id.startsWith(ITEM_RES)) continue;
-    const name = id.slice(ITEM_RES.length);
-    const left = Math.max(0, max - used(id));
-    const i = eq.findIndex((e) => nameOf(e) === name);
-    if (i < 0) continue;
-    if (left <= 0) eq.splice(i, 1);
-    else eq[i] = { ...(typeof eq[i] === 'string' ? { name } : eq[i]), qty: left };
+    // 物品的次数池（长休一次之类）：记在卡上那件物品下
+    if (id.startsWith(USES_RES)) {
+      for (const { i, used: u } of spread(id, id.slice(USES_RES.length).split(':')[0], max)) {
+        if (i >= 0 && typeof eq[i] === 'object') eq[i] = { ...eq[i], uses: { ...(eq[i].uses || {}), [id]: u } };
+      }
+    } else if (id.startsWith(CHARGE_RES)) {
+      // 充能物品：用过几次
+      for (const { i, used: u } of spread(id, id.slice(CHARGE_RES.length), max)) {
+        if (i >= 0 && typeof eq[i] === 'object') eq[i] = { ...eq[i], chargesUsed: u };
+      }
+    } else if (id.startsWith(ITEM_RES)) {
+      // 消耗品：每摞 = 带进来多少 − 这摞用掉多少；用光的整条去掉（最后统一删，免得下标乱）
+      const name = id.slice(ITEM_RES.length);
+      for (const { part, i, used: u } of spread(id, name, max)) {
+        if (i < 0) continue;
+        const left = Math.max(0, part.max - u);
+        if (left <= 0) gone.add(i);
+        else eq[i] = { ...(typeof eq[i] === 'string' ? { name } : eq[i]), qty: left };
+      }
+    }
   }
   // 战斗中拔出 / 收起的武器：改卡上的装备槽（收起 = 放回背包；拔出 = 放进空着的手，双手武器要两只手都空）
   for (const [attackId, held] of Object.entries(live.wield ?? {})) {
     const row = p.attacks.find((a) => a.id === attackId);
     if (!row || row.held === held) continue;
-    const i = eq.findIndex((e) => typeof e === 'object' && e?.name === row.name && (held ? !inHand(e.slot) : inHand(e.slot)));
-    if (i < 0) continue;
+    const byId = row.item ? eq.findIndex((e) => typeof e === 'object' && e?.id === row.item) : -1;
+    const i = byId >= 0 ? byId : eq.findIndex((e) => typeof e === 'object' && e?.name === row.name && (held ? !inHand(e.slot) : inHand(e.slot)));
+    if (i < 0 || gone.has(i) || inHand(eq[i].slot) === held) continue;
     if (!held) { eq[i] = { ...eq[i], slot: null, equipped: false }; continue; }
-    const taken = new Set(eq.filter((e) => typeof e === 'object' && inHand(e?.slot)).map((e) => String(e.slot)));
+    const taken = new Set(eq.filter((e, k) => !gone.has(k) && typeof e === 'object' && inHand(e?.slot)).map((e) => String(e.slot)));
     const free = HANDS.filter((h) => !taken.has(h) && !taken.has(BOTH_HANDS));
     const slot = row.twoHanded ? (free.length === 2 ? BOTH_HANDS : null) : free[0] ?? null;
     if (slot) eq[i] = { ...eq[i], slot, equipped: true };
   }
+  if (gone.size) char.equipment = eq.filter((_, k) => !gone.has(k));
   char.hp = { ...(char.hp || {}), current: live.hp >= p.hpMax ? null : live.hp, temp: live.tempHp };
   char.deathSaves = { success: live.deathSaves.s, failure: live.deathSaves.f };
   // 法术位：契约环的已用拆成契约位（遭遇里记着几个是契约位）和普通位

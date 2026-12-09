@@ -113,3 +113,28 @@ export function materializeSlots(equipment: Json[], resolved: Json[], customSlot
     if (s[i]) { e.slot = s[i]; e.equipped = true; } else { delete e.slot; e.equipped = false; }
   });
 }
+
+/**
+ * 装备条目的稳定 id（equipment[i].id）：战斗归档写回物品（数量、充能、次数、拔出收起）时按它找那一件，
+ * 同名的两件（两摞治疗药水、两根火球魔杖）不会对错。存卡时补：没有的给一个；
+ * 拆堆、复制出来撞了 id 的，后面那件换新的。只写成字符串的老条目改成 { name }。返回有没有改动。
+ */
+export function ensureItemIds(equipment: Json[] | undefined): boolean {
+  if (!Array.isArray(equipment)) return false;
+  let changed = false;
+  const seen = new Set<string>();
+  equipment.forEach((e, i) => {
+    if (typeof e === 'string') { equipment[i] = e = { name: e, qty: 1, equipped: true }; changed = true; }
+    if (!e || typeof e !== 'object') return;
+    if (typeof e.id !== 'string' || !e.id || seen.has(e.id)) { e.id = newItemId(seen); changed = true; }
+    seen.add(e.id);
+  });
+  return changed;
+}
+
+const newItemId = (taken: Set<string>): string => {
+  for (;;) {
+    const id = 'i' + Math.random().toString(36).slice(2, 10);
+    if (!taken.has(id)) return id;
+  }
+};

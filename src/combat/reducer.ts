@@ -168,11 +168,14 @@ export function applyEvent(s: EncounterState, ev: GameEvent): void {
       const level = p.level as number, used = p.used as number;
       const before = cb.live.slotsUsed[level] ?? 0;
       cb.live.slotsUsed[level] = used;
-      // 契约环：记下其中几个是契约位（用掉先算契约位，恢复也先恢复契约位）
+      // 契约环：记下其中几个是契约位。事件写了 pact = 这次变的是契约位（true）还是普通位（false）；
+      // 没写的（老存档、卡上直接改总数）按「用掉先算契约位，恢复也先恢复契约位」猜
       const pact = cb.base.shortRest?.pact;
       if (pact && level === pact.level) {
         const cur = Math.min(before, cb.live.pactUsed ?? Math.min(before, pact.count));
-        const next = used >= before ? cur + Math.min(used - before, pact.count - cur) : Math.max(0, cur - (before - used));
+        const next = p.pact === true ? cur + (used - before)
+          : p.pact === false ? cur
+          : used >= before ? cur + Math.min(used - before, pact.count - cur) : Math.max(0, cur - (before - used));
         cb.live.pactUsed = Math.max(0, Math.min(next, used, pact.count));
       }
       break;

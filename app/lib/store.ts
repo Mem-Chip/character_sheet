@@ -3,7 +3,7 @@
  * 角色只存「玩家填的东西」（不带 `_` 开头的派生物）；派生结果每次现算。
  */
 import { useSyncExternalStore } from 'react';
-import { blankCharacter, LEGACY_FIELDS, type CharData } from '../../src/sheet';
+import { blankCharacter, ensureItemIds, LEGACY_FIELDS, type CharData } from '../../src/sheet';
 import { withPending, type CardPending } from '../../src/bridge/pending';
 
 export type Page = 'library' | 'data' | 'sheet' | 'combat' | 'campaigns' | 'notes';
@@ -73,8 +73,12 @@ function mergeEdit(card: Card, next: CharData): CharData {
   return out;
 }
 
-/** 存一张卡；挂账期间建卡半边变了就让遭遇按新卡刷新 */
+/** 存一张卡；挂账期间建卡半边变了就让遭遇按新卡刷新。装备条目顺手补上稳定 id（归档写回物品按它找） */
 function save(card: Card, merged: CharData): void {
+  if (Array.isArray(merged.equipment)) {
+    const eq = structuredClone(merged.equipment);
+    if (ensureItemIds(eq)) merged = { ...merged, equipment: eq };
+  }
   if (same(merged, stripDerived(card.char))) return;
   set({ cards: { ...state.cards, [card.id]: { ...card, char: merged, updatedAt: Date.now(), dirty: true } } });
   if (card.pending) encounterHooks.build?.(card.id);

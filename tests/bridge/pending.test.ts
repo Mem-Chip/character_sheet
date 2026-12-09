@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { RuleBook, Session, createEncounter, makeCombatant, makeView, scriptedDice, type Combatant } from '../../src/combat';
 import { ageEffects, applyPending, liveEditCommands, mergedSlotsUsed, pactUsedOf, restEffects, carryEffects, effectLeft, effectsIntoEncounter, pendingOf, samePending, withPending } from '../../src/bridge/pending';
-import { blankCharacter, type CharData } from '../../src/sheet';
+import { blankCharacter, ensureItemIds, type CharData } from '../../src/sheet';
 import { FILES, done } from '../combat/helpers';
 
 const ENC = { id: 'enc1', name: '地精洞', local: true };
@@ -203,6 +203,74 @@ describe('归档到第 N 笔', () => {
   });
 });
 
+describe('物品按装备 id 写回（同名的几件不会对错）', () => {
+  // 两摞治疗药水（2 + 3 合成一个池）、两根火球魔杖（各 7 发充能合成一个池）、两把长剑（一把在手上）
+  const parts = {
+    '物品:治疗药水': [{ item: 'p1', name: '治疗药水', nth: 0, max: 2 }, { item: 'p2', name: '治疗药水', nth: 1, max: 3 }],
+    '物品充能:火球魔杖': [{ item: 'w1', name: '火球魔杖', nth: 0, max: 7 }, { item: 'w2', name: '火球魔杖', nth: 1, max: 7 }],
+  };
+  const card = (): CharData => ({
+    ...blankCharacter(),
+    equipment: [
+      { id: 'p1', name: '治疗药水', qty: 2 }, { id: 'w1', name: '火球魔杖', equipped: true }, { id: 'p2', name: '治疗药水', qty: 3 },
+      { id: 'w2', name: '火球魔杖', equipped: true }, { id: 's1', name: '长剑', slot: '右手', equipped: true }, { id: 's2', name: '长剑' },
+    ],
+  });
+  function scene() {
+    const s = new Session(createEncounter('items'), { rules: new RuleBook(FILES), diceFor: () => scriptedDice() });
+    done(s.dispatch({ type: 'addCombatant', combatant: pc('a', {
+      resources: { '物品:治疗药水': 5, '物品充能:火球魔杖': 14 }, itemParts: parts,
+      attacks: [
+        { id: '长剑#0', name: '长剑', item: 's1', bonus: 5, damage: '1d8', damageType: '挥砍', melee: true, ranged: false, finesse: false, ability: 'str', held: true },
+        { id: '长剑#1', name: '长剑', item: 's2', bonus: 5, damage: '1d8', damageType: '挥砍', melee: true, ranged: false, finesse: false, ability: 'str', held: false },
+      ],
+    }) }));
+    return s;
+  }
+  const byId = (c: CharData, id: string) => c.equipment.find((e: { id: string }) => e.id === id);
+
+  it('用掉的按顺序分摊到各件：第一摞用光拿掉、第二摞扣剩下的；充能先记满第一根；拔出的是第二把', () => {
+    const s = scene();
+    done(s.dispatch({ type: 'setUsage', id: 'a', resource: '物品:治疗药水', used: 3 }));
+    done(s.dispatch({ type: 'setUsage', id: 'a', resource: '物品充能:火球魔杖', used: 9 }));
+    done(s.dispatch({ type: 'wield', id: 'a', attack: '长剑#1', held: true }));
+    const c = card();
+    const p = pendingOf(s.state, 'a', ENC, s.transactions.length)!;
+    applyPending(c, p);
+    const once = JSON.stringify(c);
+    applyPending(c, p);
+    expect(JSON.stringify(c)).toBe(once);
+    expect(byId(c, 'p1')).toBeUndefined();
+    expect(byId(c, 'p2').qty).toBe(2);
+    expect(byId(c, 'w1').chargesUsed).toBe(7);
+    expect(byId(c, 'w2').chargesUsed).toBe(2);
+    expect(byId(c, 's1').slot).toBe('右手');
+    expect(byId(c, 's2').slot).toBe('左手');
+  });
+
+  it('先归档到第 N 笔、再整场归档：拿掉的那摞不会落到同名的下一摞上', () => {
+    const s = scene();
+    done(s.dispatch({ type: 'setUsage', id: 'a', resource: '物品:治疗药水', used: 2 }));
+    const c = card();
+    applyPending(c, pendingOf(s.state, 'a', ENC, s.transactions.length)!);
+    expect(byId(c, 'p1')).toBeUndefined();
+    expect(byId(c, 'p2').qty).toBe(3);
+    done(s.dispatch({ type: 'setUsage', id: 'a', resource: '物品:治疗药水', used: 3 }));
+    applyPending(c, pendingOf(s.state, 'a', ENC, s.transactions.length)!);
+    expect(c.equipment.filter((e: { name: string }) => e.name === '治疗药水').map((e: { qty: number }) => e.qty)).toEqual([2]);
+  });
+
+  it('补 id：没有的补上、撞了的后面那件换新、字符串条目改成对象', () => {
+    const eq: unknown[] = ['匕首', { id: 'x', name: '治疗药水', qty: 1 }, { id: 'x', name: '治疗药水', qty: 2 }, { name: '绳子' }];
+    expect(ensureItemIds(eq as never)).toBe(true);
+    const ids = (eq as Array<{ id: string }>).map((e) => e.id);
+    expect(new Set(ids).size).toBe(4);
+    expect(ids[1]).toBe('x');
+    expect(eq[0]).toMatchObject({ name: '匕首', qty: 1, equipped: true });
+    expect(ensureItemIds(eq as never)).toBe(false);
+  });
+});
+
 describe('契约法术位单独记账', () => {
   const pact = { level: 3, count: 2 };
   it('卡 → 战斗：契约位并进同环；老卡（契约环没有普通位）那一格算契约位', () => {
@@ -232,5 +300,34 @@ describe('契约法术位单独记账', () => {
     // 撤销、重放出来的一样（pactUsed 是事件折叠出来的）
     const back = Session.restore(s.save(), s.ctx);
     expect(back.state.combatants.w.live.pactUsed).toBe(1);
+  });
+
+  it('战斗里花的、恢复的按种类记：契约位花完才花普通位，恢复法术位先恢复普通位', () => {
+    const KEY = 'TEST:施法';
+    const self = { type: 'self' as const };
+    const entry = {
+      actions: [
+        { id: 'cast', name: '施法', activation: 'free' as const, targeting: self, cost: [{ slot: { min: 3, max: 3 } }], root: [] },
+        { id: 'rec', name: '恢复', activation: 'free' as const, targeting: self, root: [{ kind: 'restoreSlot' as const, level: 3 }] },
+      ],
+    };
+    const dice = scriptedDice();
+    const s = new Session(createEncounter('pact'), { rules: new RuleBook(FILES), diceFor: () => dice });
+    done(s.dispatch({ type: 'addCombatant', combatant: pc('w', { slots: { 3: 4 }, shortRest: { pact }, sources: [KEY], entries: { [KEY]: entry } }) }));
+    const live = () => s.state.combatants.w.live;
+    for (let i = 0; i < 3; i++) done(s.dispatch({ type: 'useAction', actor: 'w', action: `${KEY}#cast`, targets: [] }));
+    expect(live().slotsUsed[3]).toBe(3);
+    expect(live().pactUsed).toBe(2);
+    // 恢复的是普通位（以前按「先恢复契约位」会记错）
+    done(s.dispatch({ type: 'useAction', actor: 'w', action: `${KEY}#rec`, targets: [] }));
+    expect(live().slotsUsed[3]).toBe(2);
+    expect(live().pactUsed).toBe(2);
+    // 再恢复一个：普通位没有用过的了，恢复契约位
+    done(s.dispatch({ type: 'useAction', actor: 'w', action: `${KEY}#rec`, targets: [] }));
+    expect(live().pactUsed).toBe(1);
+    const char: CharData = blankCharacter();
+    applyPending(char, pendingOf(s.state, 'w', ENC, s.transactions.length)!);
+    expect(char.pactUsed).toBe(1);
+    expect(char.slots).toEqual({});
   });
 });
