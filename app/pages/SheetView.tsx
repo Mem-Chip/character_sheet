@@ -124,7 +124,7 @@ export function SheetHero({ engine, id, char, sheet, tags, tools }: Omit<Props, 
               char.background ? <Term key="bg" kind="background" name={char.background}>{engine.env.store.labelOfName(char.background)}</Term> : null,
               classes || null,
             ].filter(Boolean).map((node, idx) => <span key={idx}>{idx > 0 && ' · '}{node}</span>)}
-            {!char.race && !char.background && !classes && '还没选种族、背景、职业'}
+            {!char.race && !char.background && !classes && '未选择种族、背景或职业'}
           </div>
           <div className="row hero-tags">
             {tags}
@@ -132,7 +132,7 @@ export function SheetHero({ engine, id, char, sheet, tags, tools }: Omit<Props, 
               type="button"
               className={'tag' + (char.dmControlled ? ' accent' : '')}
               style={{ cursor: 'pointer' }}
-              title="开启后，该角色在战役遭遇中默认绑定给 DM 操控，无需每次点「DM 代答」"
+              title="开启后，该角色在战役遭遇中默认由 DM 操控，无需每次点击「DM 代答」"
               onClick={() => actions.update(id, (c) => { c.dmControlled = !c.dmControlled; })}
             >
               {char.dmControlled ? '已绑定 DM 操控' : '绑定 DM'}
@@ -141,7 +141,7 @@ export function SheetHero({ engine, id, char, sheet, tags, tools }: Omit<Props, 
               type="button"
               className={'tag' + (char.inspiration ? ' accent' : '')}
               style={{ cursor: 'pointer' }}
-              title="英雄激励：有的时候，掷出任何 d20 后可以花掉它重骰（必须用新结果）。DM 给了就点亮，战斗里用掉会自动熄灭"
+              title="拥有英雄激励时，可在任意 d20 检定后消耗它重骰（须采用新结果）；战斗中消耗后将自动取消。"
               onClick={() => actions.update(id, (c) => { c.inspiration = !c.inspiration; })}
             >
               {char.inspiration ? '★ 有英雄激励' : '☆ 英雄激励'}
@@ -200,7 +200,7 @@ function Attacks({ sheet }: Props) {
             {rows.map((r, i) => (
               <tr key={i}>
                 <td className="serif"><Term kind="item" name={r.name}>{r.name}</Term>{!r.prof && <span className="warnline tiny"> 未熟练</span>}
-                  {r.held === false && <span className="faint tiny" title="在背包里：攻击时可以顺手拔出来，但借机攻击来不及拔"> 背包</span>}</td>
+                  {r.held === false && <span className="faint tiny" title="位于背包中：攻击时可顺手拔出，但无法用于借机攻击"> 背包</span>}</td>
                 <td className="r num serif">{sgn(r.atk)}</td>
                 <td className="num">{r.dmgText}{r.dmg2 && <span className="faint tiny"> / 双手 {r.dmg2}</span>}</td>
                 <td>{(sheet.masteries || []).includes(r.name) && r.mastery?.[0] ? <Tag tone="accent"><Term kind="itemMastery" name={r.mastery[0]}>{r.mastery[0]}</Term></Tag> : <span className="faint">—</span>}</td>
@@ -209,7 +209,7 @@ function Attacks({ sheet }: Props) {
             ))}
           </tbody>
         </table>
-      ) : <div className="empty">没有武器。去「物品」页加。</div>}
+      ) : <div className="empty">暂无武器，可前往「物品」页添加。</div>}
     </Panel>
   );
 }
@@ -285,7 +285,7 @@ function Spells({ engine, id, char, sheet }: Props) {
   // 删除法术书
   const handleDeleteBook = (bId: string) => {
     if (books.length <= 1) return;
-    if (!window.confirm(`确定要删除法术书「${curBook.name}」吗？`)) return;
+    if (!window.confirm(`删除法术书「${curBook.name}」？`)) return;
     actions.update(id, (c) => {
       deleteSpellbook(c, bId);
       const remaining = getSpellbooks(c);
@@ -307,14 +307,14 @@ function Spells({ engine, id, char, sheet }: Props) {
             <div key={i} className="slot">
               <span className="lv">{i + 1} 环</span>
               <Pips max={v} used={slotsUsed(i + 1)} onChange={(u) => setSlot(i + 1, u)} />
-              <span className="left">剩 {Math.max(0, v - slotsUsed(i + 1))}</span>
+              <span className="left">剩余 {Math.max(0, v - slotsUsed(i + 1))}</span>
             </div>
           ) : null)}
           {sc.pact && (
             <div className="slot">
               <span className="lv">契约 {sc.pact.level} 环</span>
               <Pips max={sc.pact.count} used={pactUsed} onChange={setPact} />
-              <span className="left">剩 {Math.max(0, sc.pact.count - pactUsed)}</span>
+              <span className="left">剩余 {Math.max(0, sc.pact.count - pactUsed)}</span>
             </div>
           )}
         </div>
@@ -324,7 +324,7 @@ function Spells({ engine, id, char, sheet }: Props) {
       {sc.casters?.length > 0 && (
         <div className="small muted" style={{ marginBottom: 6 }}>
           已准备 {prepared}{sc.preparedMax ? ` / ${sc.preparedMax}` : ''} · 戏法上限 {sc.cantripsKnown}
-          {prepared > sc.preparedMax && sc.preparedMax > 0 && <span className="warnline"> · 超出 {prepared - sc.preparedMax} 道（只提醒）</span>}
+          {prepared > sc.preparedMax && sc.preparedMax > 0 && <span className="warnline"> · 超出上限 {prepared - sc.preparedMax} 道</span>}
         </div>
       )}
 
@@ -370,7 +370,7 @@ function Spells({ engine, id, char, sheet }: Props) {
               <tr key={'g' + g.name}><td className="serif"><Term kind="spell" name={g.name} /></td><td className="small muted">额外法术 · {g.from}</td><td className="r tiny faint">常备</td></tr>
             ))}
             {order.length === 0 && !(sc.granted || []).length && (
-              <tr><td colSpan={3} className="empty" style={{ padding: '8px 0' }}>{isWizard ? '尚未准备任何法术。可从下方「法术书」中点击「准备」。' : '尚未添加任何法术。点击下方展开添加。'}</td></tr>
+              <tr><td colSpan={3} className="empty" style={{ padding: '8px 0' }}>{isWizard ? '尚未准备任何法术。可从下方「法术书」中点击「准备」。' : '暂无已添加法术，点击下方按钮添加。'}</td></tr>
             )}
           </tbody>
         </table>
@@ -410,7 +410,7 @@ function Spells({ engine, id, char, sheet }: Props) {
                 }}
                 title="重命名当前法术书"
               >
-                改名
+                重命名
               </button>
 
               <button
@@ -421,7 +421,7 @@ function Spells({ engine, id, char, sheet }: Props) {
                   setNewBookName('');
                   setCloneFromId('blank');
                 }}
-                title="新建一本法术书（如备用法术书、旅行手抄本等）"
+                title="新建法术书（如备用法术书、旅行手抄本等）"
               >
                 + 新建法术书
               </button>
@@ -468,7 +468,7 @@ function Spells({ engine, id, char, sheet }: Props) {
                 <span className="small muted">法术书名称：</span>
                 <input
                   style={{ flex: 1, padding: '3px 8px' }}
-                  placeholder="如：备用手抄本、旅行法术书、古代魔典…"
+                  placeholder="例如：备用手抄本、旅行法术书"
                   value={newBookName}
                   autoFocus
                   onChange={(e) => setNewBookName(e.target.value)}
@@ -517,7 +517,7 @@ function Spells({ engine, id, char, sheet }: Props) {
                         <Term kind="spell" name={name} />
                         {isConc && <span style={{ marginLeft: 4 }}><Tag>专注</Tag></span>}
                         {isRitual && <span style={{ marginLeft: 4 }}><Tag tone="accent">仪式可用</Tag></span>}
-                        {free && <span style={{ marginLeft: 4 }} title={`${from}：免费抄进法术书，不用擦除`}><Tag>子职免费</Tag></span>}
+                        {free && <span style={{ marginLeft: 4 }} title={`${from}免费授予，无需擦除`}><Tag>子职免费</Tag></span>}
                       </td>
                       <td className="small muted">
                         {lv ? `${lv} 环` : '戏法'} · {e ? (SCHOOL_CN[e.school] ?? '') : ''}
@@ -610,7 +610,7 @@ function Resources({ engine, id, char, sheet }: Props) {
             })}
           </tbody>
         </table>
-      ) : <div className="empty">没有资源池。</div>}
+      ) : <div className="empty">暂无资源池。</div>}
       <HitDice id={id} char={char} sheet={sheet} />
     </Panel>
   );
@@ -625,7 +625,7 @@ function Effects({ id, char }: Props) {
   if (!list.length) return null;
   const remove = (eid: string) => actions.update(id, (c) => { c.effects = (c.effects || []).filter((e: CarriedEffect) => e.id !== eid); });
   return (
-    <Panel title="身上的效应" flush>
+    <Panel title="当前状态效应" flush>
       <table className="rows">
         <tbody>
           {list.map((e) => (
@@ -636,7 +636,7 @@ function Effects({ id, char }: Props) {
                 {e.suppressed && <span className="small faint">（被压制）</span>}
               </td>
               <td className="r small faint">{effectLeft(e)}</td>
-              <td className="r"><button className="btn ghost sm" onClick={() => remove(e.id)} title="效应结束了（被驱散、时间到了）就移除">移除</button></td>
+              <td className="r"><button className="btn ghost sm" onClick={() => remove(e.id)} title="效应结束或被驱散时可手动移除">移除</button></td>
             </tr>
           ))}
         </tbody>
@@ -659,7 +659,7 @@ function HitDice({ id, char, sheet }: { id: string; char: CharData; sheet: Json 
     // 在没归档的遭遇里：由遭遇掷（骰子按遭遇的设置，结果进战斗日志）
     const p = encounterOfCard(id);
     if (p) {
-      void sendForCard(id, [{ type: 'spendHitDie', id: p.combatantId, faces: f }]).then((ok) => ok && setLast(`在遭遇「${p.encounter.name}」里花了 1 颗 d${f}（掷出多少看战斗日志）`));
+      void sendForCard(id, [{ type: 'spendHitDie', id: p.combatantId, faces: f }]).then((ok) => ok && setLast(`已在遭遇「${p.encounter.name}」中消耗 1 颗 d${f} 生命骰，结果详见战斗日志。`));
       return;
     }
     const roll = 1 + Math.floor(Math.random() * f);
@@ -681,7 +681,7 @@ function HitDice({ id, char, sheet }: { id: string; char: CharData; sheet: Json 
             <td className="serif">
               d{f} 生命骰
               <button className="btn sm" style={{ marginLeft: 8 }} disabled={spentOf(f) >= pool[f]} onClick={() => spend(f)}
-                title={`花 1 颗：掷 1d${f} + 体质调整值（${sgn(con)}）回血`}>花 1 颗</button>
+                title={`消耗 1 颗：掷 1d${f} + 体质调整值（${sgn(con)}）回复生命值`}>消耗 1 颗</button>
             </td>
             <td><Pips max={pool[f]} used={spentOf(f)} onChange={(u) => setSpent(f, u)} /></td>
             <td className="r small faint">长休恢复</td>

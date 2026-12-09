@@ -32,7 +32,7 @@ function FieldInput({ def, value, onChange }: { def: FieldDef; value: unknown; o
       <input
         value={arr.join('、')}
         onChange={(e) => onChange(e.target.value.split(/[、,，;；]/).map((x) => x.trim()).filter(Boolean))}
-        placeholder={def.hint ?? '多个用「、」隔开'}
+        placeholder={def.hint ?? '多项请用「、」分隔'}
         title={def.hint}
         list={`dl-${def.key}`}
         style={FIELD_STYLE}
@@ -48,7 +48,7 @@ function FieldInput({ def, value, onChange }: { def: FieldDef; value: unknown; o
         if (isNum) onChange(raw === '' ? undefined : Number(raw));
         else onChange(raw === '' ? undefined : raw);
       }}
-      placeholder={def.hint ?? (def.type === 'expr' ? '可写表达式，如 pb + 2' : '')}
+      placeholder={def.hint ?? (def.type === 'expr' ? '支持表达式，例如：pb + 2' : '')}
       title={def.hint ?? def.note}
       inputMode={isNum ? 'numeric' : undefined}
       style={FIELD_STYLE}
@@ -74,7 +74,7 @@ function Row({
     <div style={{ border: '1px solid var(--line)', borderRadius: 'var(--r)', padding: '6px 8px', marginBottom: 6 }}>
       <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
         <select value={String(item.kind ?? '')} onChange={(e) => onKind(e.target.value)}>
-          <option value="">{kind === 'mod' ? '加什么…' : '授予什么…'}</option>
+          <option value="">{kind === 'mod' ? '选择改动类型…' : '选择授予类型…'}</option>
           {Object.entries(forms).map(([k, f]) => <option key={k} value={k}>{f.label}</option>)}
           {item.kind && !form ? <option value={String(item.kind)}>{String(item.kind)}（自定义）</option> : null}
         </select>
@@ -87,14 +87,14 @@ function Row({
         {form && form.hint && <span className="tiny faint">{form.hint}</span>}
         <span style={{ flex: 1 }} />
         <span className="small">{summary}</span>
-        <button className="btn ghost sm danger" onClick={onRemove} title="删掉这一条">删</button>
+        <button className="btn ghost sm danger" onClick={onRemove} title="删除此项">删除</button>
       </div>
       {!form && (
         <div className="row" style={{ marginTop: 4 }}>
           <input
             value={json}
             onChange={(e) => setJson(e.target.value)}
-            placeholder='自定义：{"kind":"…",…} —— 粘一段 JSON 再按右边的按钮'
+            placeholder='输入自定义 JSON，例如：{"kind":"…"}'
             style={{ flex: 1 }}
           />
           <button
@@ -102,11 +102,11 @@ function Row({
             onClick={() => {
               try {
                 const o = JSON.parse(json || '{}') as Json;
-                if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('要是一个对象');
+                if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('必须为 JSON 对象');
                 onChange(o);
                 setJson('');
               } catch (e) {
-                window.alert('JSON 有问题：' + (e as Error).message);
+                window.alert('JSON 格式错误：' + (e as Error).message);
               }
             }}
           >应用</button>
@@ -127,7 +127,7 @@ export function ModsEditor({ mods, grants, resources, onChange }: {
   return (
     <div className="stack">
       <div>
-        <div className="small faint" style={{ marginBottom: 4 }}>加值 / 改动（mods）：会算进人物卡的 AC、生命、速度、抗性、技能加值…</div>
+        <div className="small faint" style={{ marginBottom: 4 }}>加值与属性改动（mods）：作用于人物卡的 AC、生命值、速度、抗性及技能加值等。</div>
         {mods.map((m, i) => (
           <Row
             key={i} kind="mod" forms={MOD_FORMS} item={m}
@@ -136,10 +136,10 @@ export function ModsEditor({ mods, grants, resources, onChange }: {
             onRemove={() => onChange({ mods: mods.filter((_, j) => j !== i) })}
           />
         ))}
-        <button className="btn sm" onClick={() => onChange({ mods: [...mods, { kind: '' }] })}>＋ 加一条改动</button>
+        <button className="btn sm" onClick={() => onChange({ mods: [...mods, { kind: '' }] })}>＋ 添加改动</button>
       </div>
       <div>
-        <div className="small faint" style={{ marginBottom: 4 }}>授予（grants）：法术、戏法、专长、技能熟练、语言…</div>
+        <div className="small faint" style={{ marginBottom: 4 }}>授予能力（grants）：授予法术、戏法、专长、技能熟练或语言等。</div>
         {grants.map((g, i) => (
           <Row
             key={i} kind="grant" forms={GRANT_FORMS} item={g}
@@ -148,24 +148,24 @@ export function ModsEditor({ mods, grants, resources, onChange }: {
             onRemove={() => onChange({ grants: grants.filter((_, j) => j !== i) })}
           />
         ))}
-        <button className="btn sm" onClick={() => onChange({ grants: [...grants, { kind: '' }] })}>＋ 加一条授予</button>
+        <button className="btn sm" onClick={() => onChange({ grants: [...grants, { kind: '' }] })}>＋ 添加授予</button>
       </div>
       <div>
-        <div className="small faint" style={{ marginBottom: 4 }}>次数池（resources）：人物卡「资源」里那几个可勾的点，战斗里也能用</div>
+        <div className="small faint" style={{ marginBottom: 4 }}>资源池（resources）：同步显示在人物卡「资源」栏及战斗界面中。</div>
         {res.map((r, i) => (
           <div className="row" key={i} style={{ gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
-            <input placeholder="名字（回气 / 顺劈）" value={String(r.name ?? '')} onChange={(e) => setR(i, { name: e.target.value })} style={{ width: 150 }} />
-            <input placeholder="上限：1 / pb / wis / max(1, cha)" value={String(r.formula ?? '')} onChange={(e) => setR(i, { formula: e.target.value })} style={{ width: 190 }} />
+            <input placeholder="名称（例如：回气）" value={String(r.name ?? '')} onChange={(e) => setR(i, { name: e.target.value })} style={{ width: 150 }} />
+            <input placeholder="上限公式（例如：pb、wis）" value={String(r.formula ?? '')} onChange={(e) => setR(i, { formula: e.target.value })} style={{ width: 190 }} />
             <select value={String(r.recovery ?? 'long')} onChange={(e) => setR(i, { recovery: e.target.value })}>
               <option value="long">长休恢复</option>
               <option value="short">短休恢复</option>
-              <option value="none">不自然恢复</option>
+              <option value="none">不自动恢复</option>
             </select>
             <input placeholder="备注（可选）" value={String(r.note ?? '')} onChange={(e) => setR(i, { note: e.target.value })} style={{ flex: 1, minWidth: 120 }} />
-            <button className="btn ghost sm danger" onClick={() => onChange({ resources: res.filter((_, j) => j !== i) })}>删</button>
+            <button className="btn ghost sm danger" onClick={() => onChange({ resources: res.filter((_, j) => j !== i) })}>删除</button>
           </div>
         ))}
-        <button className="btn sm" onClick={() => onChange({ resources: [...res, { name: '', formula: '1', recovery: 'long' }] })}>＋ 加一个次数池</button>
+        <button className="btn sm" onClick={() => onChange({ resources: [...res, { name: '', formula: '1', recovery: 'long' }] })}>＋ 添加资源池</button>
       </div>
     </div>
   );

@@ -83,15 +83,15 @@ export function Log({ s, name, onCollapse }: { s: Session; name: Namer; onCollap
           className={'btn sm' + (ui.replay !== null ? ' on' : '')}
           disabled={!txs.length && ui.replay === null}
           onClick={() => combat.setReplay(ui.replay === null ? txs.length : null)}
-          title="回放历史记录：点任意一笔跳到那一刻，或一步一步前后翻看"
+          title="回放历史记录：点击任意条目跳转至对应时刻，或逐笔翻阅"
         >{ui.replay !== null ? '退出回放' : '回放'}</button>
         <button
           className="btn sm"
           disabled={!txs.length || !!s.pending || ui.replay !== null}
           onClick={() => combat.redo()}
-          title={'把最后一步重新结算一遍：骰子照旧，但可选能力全部重新问 —— 连用「不问我」关掉的也问' + (dm ? '（所有人的）' : '（只问你自己的）') + '。适合幸运、银光锐语这类平时关着的能力：看到结果想用了，点这里（英雄激励直接点日志里的那颗骰子）。这次用了能力，从那里往后的骰子会重新掷。'}
+          title={'重新结算最后一步：保留原骰面并重新询问所有可选触发能力（含已关闭询问的能力，' + (dm ? '涵盖所有成员' : '仅限自己操控的角色') + '）。若触发了新能力，后续骰子将重新掷出。'}
         >重问</button>
-        {dm && <button className="btn sm" disabled={!txs.length} onClick={() => combat.undo()} title="撤销最后一笔（从起点重放其余的）">撤销</button>}
+        {dm && <button className="btn sm" disabled={!txs.length} onClick={() => combat.undo()} title="撤销最后一笔操作">撤销</button>}
         {onCollapse && <button className="btn ghost sm" onClick={onCollapse} title="收起日志">收起</button>}
       </>}
     >
@@ -107,7 +107,7 @@ export function Log({ s, name, onCollapse }: { s: Session; name: Namer; onCollap
         </div>
       )}
       <div className="log">
-        {!txs.length && !chat.length && <div className="empty">还没有发生任何事。</div>}
+        {!txs.length && !chat.length && <div className="empty">暂无战斗日志。</div>}
         {chatAt(txs.length).map((c) => <ChatLine key={c.id} c={c} mine={c.by === me} dm={dm} held={hold.chat.has(c.id)} />)}
         {txs.slice(-shown).map((t, k) => {
           const i = txs.length - shown + k;
@@ -140,13 +140,13 @@ export function Log({ s, name, onCollapse }: { s: Session; name: Namer; onCollap
               className={'tx' + (ui.replay === null && i === txs.length - 1 ? ' latest' : '') + (isReplayAt ? ' replaying' : '') + (isFuture ? ' future' : '')}
               onClick={ui.replay !== null ? () => combat.setReplay(i + 1) : undefined}
               style={ui.replay !== null ? { cursor: 'pointer' } : undefined}
-              title={ui.replay !== null ? `跳到第 #${i + 1} 笔之后` : undefined}
+              title={ui.replay !== null ? `跳转至第 #${i + 1} 笔之后` : undefined}
             >
               <div className="hd">
                 <span className="tiny faint num">#{i + 1}</span>
                 <span className="who">{txTitle(t.input.cmd as never, name)}</span>
                 {overridden && <span className="tag warn">已裁定</span>}
-                {cmd.quiet && <span className="tag" title="暗中执行：玩家的日志里看不到这一笔">暗</span>}
+                {cmd.quiet && <span className="tag" title="暗中执行：不对玩家日志公开">暗</span>}
                 {isReplayAt && <span className="tag accent">当前位置</span>}
               </div>
               {held && <div className="evline"><span className="txt faint">掷骰中…</span></div>}
@@ -202,13 +202,13 @@ function DieButton({ c, dm, hero, onReroll }: {
         className={'die-chip' + (c.from !== undefined ? ' rerolled' : '') + (c.sides === 20 && c.value === 20 ? ' nat20' : '') + (c.sides === 20 && c.value === 1 ? ' nat1' : '')}
         disabled={!can}
         onClick={() => setOpen(!open)}
-        title={can ? `d${c.sides}：${label}。点开可以重骰这一颗` : `d${c.sides}：${label}`}
+        title={can ? `d${c.sides}：${label}（点击可重骰此骰）` : `d${c.sides}：${label}`}
       ><span className="die-d">d{c.sides}</span>{label}</button>
       {open && (
         <span className="die-menu">
-          {hero && <button className="btn sm" onClick={() => { setOpen(false); onReroll({ by: 'heroic', who: hero.id, ...(v ? { value: v } : {}) }); }} title="花掉英雄激励，重骰这一颗，必须用新点数；后面的骰子不变">用英雄激励重骰（{hero.name}）</button>}
-          {dm && <button className="btn sm" onClick={() => { setOpen(false); onReroll({ by: 'dm', ...(v ? { value: v } : {}) }); }} title="DM 强制重骰这一颗：不花任何东西，从这一笔起重放">强制重骰</button>}
-          <span className="tiny faint">实体骰填点数</span>
+          {hero && <button className="btn sm" onClick={() => { setOpen(false); onReroll({ by: 'heroic', who: hero.id, ...(v ? { value: v } : {}) }); }} title="消耗英雄激励重骰此骰（必须采用新结果，后续骰子不变）">用英雄激励重骰（{hero.name}）</button>}
+          {dm && <button className="btn sm" onClick={() => { setOpen(false); onReroll({ by: 'dm', ...(v ? { value: v } : {}) }); }} title="DM 强制重骰此骰（不消耗资源，从该笔记录起重新结算）">强制重骰</button>}
+          <span className="tiny faint">实体骰点数</span>
           <NumInput value={v ?? 0} min={0} max={c.sides} onChange={(n) => setV(n || null)} />
         </span>
       )}
@@ -235,7 +235,7 @@ function LineView({ l, dm, open, onToggle, onOverride, dark, onDark, chips, hero
       <div className="evline">
         <span className="txt">{l.text}</span>
         {dark !== undefined && <DarkToggle dark={dark} onSet={(d) => onDark?.(d)} />}
-        {canRule && <button className="btn ghost sm rule-btn" onClick={onToggle} title="DM 事后改这个结果：从这一笔起重放后面所有的事">裁定</button>}
+        {canRule && <button className="btn ghost sm rule-btn" onClick={onToggle} title="DM 裁定：修改此项结果并从该笔记录起重新结算">裁定</button>}
       </div>
       {l.receipt && <div className="receipt">{l.receipt}</div>}
       {chips && chips.length > 0 && (
@@ -288,7 +288,7 @@ function DamageRule({ byType, onSet }: { byType: Record<string, number>; onSet: 
 function DarkToggle({ dark, onSet }: { dark: boolean; onSet: (dark: boolean) => void }) {
   return (
     <button className={'btn ghost sm dark-btn' + (dark ? ' on' : '')} onClick={() => onSet(!dark)}
-      title={dark ? '暗骰：玩家看不到骰面和明细。点一下转成明骰' : '明骰：大家都看得到骰面。点一下转成暗骰'}>
+      title={dark ? '当前为暗骰（隐藏骰面与明细），点击切换为明骰' : '当前为明骰（公开骰面与明细），点击切换为暗骰'}>
       {dark ? '暗骰' : '明骰'}
     </button>
   );
@@ -341,7 +341,7 @@ function TermLine({ c }: { c: ChatRoll }) {
           <b className="serif"><Term {...t}>{t.name}</Term></b>
           <span className="tiny faint">{data ? `${data.kindLabel}${data.source ? ` · ${data.source}` : ''}` : KIND_LABEL[t.kind] ?? t.kind}</span>
         </div>
-        {data === null && <div className="tiny faint">查不到这条的原文。</div>}
+        {data === null && <div className="tiny faint">未找到该条目的规则原文。</div>}
         {data && (
           <div className={'prose small term-body' + (open ? ' open' : '')}>
             {data.meta.length > 0 && <div className="meta">{data.meta.map((m, i) => <div key={i}>{m}</div>)}</div>}
@@ -369,7 +369,7 @@ function ChatLine({ c, mine, dm, held }: { c: ChatRoll; mine: boolean; dm: boole
           {visible && c.note && <span className="muted">：{c.note}</span>}
           {visible && <> → {c.results.map((r, i) => <b key={i} className="num roll-total">{r.total}</b>)}</>}
         </span>
-        {!visible && dm && !held && <button className="btn ghost sm" onClick={() => setPeek(true)}>看</button>}
+        {!visible && dm && !held && <button className="btn ghost sm" onClick={() => setPeek(true)}>查看</button>}
         {(mine || dm) && remote && <DarkToggle dark={c.private} onSet={(d) => combat.reveal({ chat: c.id }, !d)} />}
         {c.private && !mine && peek && <button className="btn ghost sm" onClick={() => setPeek(false)}>收起</button>}
       </div>
@@ -395,10 +395,10 @@ function CommandBox() {
   const [help, setHelp] = useState(false);
   const match = async (q: string) => {
     const eng = termEngine();
-    if (!q) { setErr('要写名字，比如 /match 魔法飞弹'); return; }
+    if (!q) { setErr('请输入名称，例如：/match 魔法飞弹。'); return; }
     if (!eng) return;
     const list = await searchTerms(eng, q);
-    if (!list.length) { setErr(`没找到「${q}」`); setFound(null); return; }
+    if (!list.length) { setErr(`未找到「${q}」。`); setFound(null); return; }
     // 只有一条、或者名字完全对上：直接发；否则列出来让人挑
     const low = q.toLowerCase();
     const exact = list.filter((r) => r.name === q || r.en?.toLowerCase() === low);
@@ -416,11 +416,11 @@ function CommandBox() {
       if (pc.kind === 'error') { setErr(pc.message); return; }
       if (pc.kind === 'help') { setHelp(true); done(); return; }
       // 被拒绝（比如还有决定没答）：原因留在指令框下面，指令不清掉
-      const rejected = (r: { status: string; reason?: string }) => { if (r.status !== 'rejected') return false; setErr(r.reason ?? '没做成'); return true; };
+      const rejected = (r: { status: string; reason?: string }) => { if (r.status !== 'rejected') return false; setErr(r.reason ?? '操作未执行。'); return true; };
       if (pc.kind === 'next') { if (!rejected(combat.dispatch({ type: 'nextTurn' }))) done(); return; }
       if (pc.kind === 'undo') { combat.undo(pc.n); done(); return; }
       const ids = combat.picked();
-      if (!ids.length) { setErr(pc.kind === 'mod' ? '先选中要改的人（Shift 点可以多选）' : '先选中要掷的人（Shift 点可以多选）'); return; }
+      if (!ids.length) { setErr(pc.kind === 'mod' ? '请先选择目标单位（按住 Shift 点击可多选）。' : '请先选择要掷骰的单位（按住 Shift 点击可多选）。'); return; }
       if (pc.kind === 'mod') {
         const tpl = modTemplate(pc.stat, pc.n, { ability: pc.ability, skill: pc.skill });
         for (const id of ids) if (rejected(combat.dispatch({ type: 'applyEffect', to: id, inline: tpl as never, name: tpl.name }))) return;
@@ -448,7 +448,7 @@ function CommandBox() {
     if (mm2) {
       const kind = mm2[1].toLowerCase() as 'heal' | 'damage' | 'temphp' | 'cond' | 'uncond';
       const rest = (mm2[2] ?? '').trim();
-      const need = kind === 'cond' ? '要写状态名，比如 /cond 中毒（/cond 力竭 2 = 加两级）' : kind === 'uncond' ? '要写状态名，比如 /uncond 中毒' : '要写数值，比如 /heal 10';
+      const need = kind === 'cond' ? '请输入状态名称，例如：/cond 中毒（或 /cond 力竭 2）。' : kind === 'uncond' ? '请输入状态名称，例如：/uncond 中毒。' : '请输入数值，例如：/heal 10。';
       if (!rest) { setErr(need); return; }
       if (kind === 'cond' || kind === 'uncond') {
         const [cond, ...notes] = rest.split(/\s+/);
@@ -464,12 +464,12 @@ function CommandBox() {
       // 末尾写 o（或「暗」）= DM 暗中执行：玩家的日志里不显示
       const quiet = words.length > 1 && /^(o|暗)$/i.test(words[words.length - 1]);
       if (quiet) words.pop();
-      if (quiet && ui.remote && ui.remote.role !== 'dm') { setErr('只有 DM 能暗中执行'); return; }
+      if (quiet && ui.remote && ui.remote.role !== 'dm') { setErr('仅 DM 可执行暗中操作。'); return; }
       const [numRaw, ...types] = words;
       // 数字或骰子（2d6+3 / 8d6）都行，掷骰交给 batch（会进日志）
       // 伤害类型认缩写（f / fi / fire / 火焰）
       const dt = types.length ? damageType(types.join(' ')) : '钝击';
-      if (kind === 'damage' && !dt) { setErr(`「${types.join(' ')}」不是伤害类型。输入 /h 看缩写`); return; }
+      if (kind === 'damage' && !dt) { setErr(`未知伤害类型「${types.join(' ')}」，输入 /h 查看可用缩写。`); return; }
       const err = combat.batch(kind === 'temphp' ? 'tempHp' : kind, numRaw, dt ?? '钝击', quiet);
       if (err) { setErr(err); return; }
       setErr(''); setFound(null); setText('');
@@ -487,7 +487,7 @@ function CommandBox() {
   return (
     <div className="cmdbox">
       <input
-        value={text} placeholder="说话，或者 /h 看指令" title="输入 /h 看全部指令"
+        value={text} placeholder="发送消息，或输入 /h 查看指令" title="输入 /h 查看全部指令"
         onChange={(e) => { setText(e.target.value); setErr(''); }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') send();
@@ -509,19 +509,19 @@ function CommandBox() {
           {HELP.map(([u, d]) => <div key={u}><code>{u}</code> <span className="faint">{d}</span></div>)}
           <div><b>伤害类型</b> <span className="faint">{DAMAGE_HELP}</span></div>
           <div><b>属性</b> <span className="faint">{ABIL_HELP}</span></div>
-          <div><b>技能</b> <span className="faint">英文前几个字母就行：perc 察觉 · ste 隐匿 · ath 运动 · inv 调查 · ins 洞悉…，中文名也行</span></div>
-          <div className="faint">作用在选中的人身上（Shift 点可以多选）。上下键翻之前发过的。</div>
+          <div><b>技能</b> <span className="faint">支持英文前缀（如 perc 察觉、ste 隐匿、ath 运动、inv 调查、ins 洞悉等）或中文全称</span></div>
+          <div className="faint">作用于当前选中的单位（按住 Shift 点击可多选）；使用上下方向键切换历史指令。</div>
           <button className="btn ghost sm" onClick={() => setHelp(false)}>收起</button>
         </div>
       )}
       {found && (
         <div className="match-list">
           {found.map((r) => (
-            <button key={r.kind + r.name} className="tag" onClick={() => share(r)} title="发到日志">
+            <button key={r.kind + r.name} className="tag" onClick={() => share(r)} title="发送至日志">
               <Term {...r} inButton>{r.name}</Term>{r.en && <small>{r.en}</small>}<small>{KIND_LABEL[r.kind] ?? r.kind}</small>
             </button>
           ))}
-          <button className="btn ghost sm" onClick={() => setFound(null)}>不发了</button>
+          <button className="btn ghost sm" onClick={() => setFound(null)}>取消</button>
         </div>
       )}
     </div>

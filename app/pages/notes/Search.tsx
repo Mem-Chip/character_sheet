@@ -28,7 +28,7 @@ export function SearchBox({ vault, recent, onOpen, onClose }: {
     <div className="overlay nt-search-wrap" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="panel nt-search" role="dialog" aria-label="搜索资料">
         <input
-          autoFocus value={q} placeholder="搜文件名、标题、正文（空格分开几个词）"
+          autoFocus value={q} placeholder="搜索文件名、标题或正文，支持空格分词"
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(hits.length - 1, s + 1)); }
@@ -38,7 +38,7 @@ export function SearchBox({ vault, recent, onOpen, onClose }: {
           }}
         />
         <div className="nt-search-list" ref={list}>
-          {!hits.length && <div className="empty">{q.trim() ? '没搜到' : '还没打开过文件'}</div>}
+          {!hits.length && <div className="empty">{q.trim() ? '未找到匹配结果' : '暂无最近打开的文件'}</div>}
           {!q.trim() && hits.length > 0 && <div className="nt-search-sec">最近打开</div>}
           {hits.map((h, i) => {
             const doc = vault.docs.get(h.path);
@@ -56,7 +56,7 @@ export function SearchBox({ vault, recent, onOpen, onClose }: {
             );
           })}
         </div>
-        <div className="nt-search-foot muted small">↑↓ 选　回车 打开　Ctrl+回车 新标签　Esc 关</div>
+        <div className="nt-search-foot muted small">↑↓ 选择　Enter 打开　Ctrl+Enter 新标签页打开　Esc 关闭</div>
       </div>
     </div>
   );

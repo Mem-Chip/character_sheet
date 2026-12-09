@@ -32,10 +32,10 @@ import { isCondition } from '../../../src/keys';
 type Tool = 'move' | 'measure' | 'shape' | 'pen' | 'erase' | 'fog' | 'bg';
 const TOOL_CN: Record<Tool, string> = { move: '移动', measure: '测距', shape: '形状', pen: '画笔', erase: '橡皮', fog: '迷雾', bg: '底图' };
 const TOOL_TIP: Record<Tool, string> = {
-  move: '拖棋子；拖空白处平移', measure: '量两格之间多远；拖的时候按 Q 打个折点接着量（只有你看得到）',
-  shape: '放一个方 / 圆 / 锥，量范围用（所有人看得到）', pen: '在地图上画（所有人看得到）', erase: '擦掉画的线和形状',
-  fog: '战争迷雾：用笔刷揭开 / 盖上格子，玩家只看得到揭开了的地方（只有 DM 能用）',
-  bg: '底图：上传图片铺在地图上，拖着挪、拖角缩放；只有用这个工具时才选得中图片（只有 DM 能用）',
+  move: '拖动棋子移动；拖动空白处平移视图', measure: '测量两点距离（仅自己可见）；拖动时按 Q 添加折点',
+  shape: '放置方形、圆形或锥形范围标记（所有成员可见）', pen: '自由绘制标记（所有成员可见）', erase: '擦除绘制的线条与形状',
+  fog: '战争迷雾：揭开或遮盖格子，玩家仅可见已揭开区域（仅 DM 可用）',
+  bg: '底图管理：上传、移动与缩放地图背景图片（仅 DM 可用）',
 };
 /** 底图选中框的四个角：x、y 方向（-1 = 左 / 上，1 = 右 / 下） */
 const CORNERS: Array<[number, number]> = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
@@ -122,7 +122,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       // 测距时按 Ctrl：把现在这条线分享给所有人
       if (e.key === 'Control' && !e.repeat) {
         const d = dragRef.current;
-        if (d?.kind === 'measure' && !(d.pts.length === 1 && sameCell(d.pts[0], d.to))) { combat.ping({ kind: 'measure', cells: [...d.pts, d.to] }); combat.toast('测距已经分享给所有人'); }
+        if (d?.kind === 'measure' && !(d.pts.length === 1 && sameCell(d.pts[0], d.to))) { combat.ping({ kind: 'measure', cells: [...d.pts, d.to] }); combat.toast('已将测距分享给所有成员。'); }
       }
       // 测距时按 Q：在当前格打个折点，接着量
       if (e.code === 'KeyQ') setDrag((d) => (d?.kind === 'measure' && !sameCell(d.to, d.pts[d.pts.length - 1]) ? { ...d, pts: [...d.pts, d.to] } : d));
@@ -142,7 +142,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       if (e.target instanceof Element && e.target.closest('.nt-drawer, .nt-preview, .split-right')) return;
       const bid = selBgRef.current;
       if (bid) {
-        if (confirm('删掉这张底图？')) delBg(bid);
+        if (confirm('删除该底图？')) delBg(bid);
         return;
       }
       const sh = selShapeRef.current;
@@ -153,7 +153,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
         return;
       }
       const id = selRef.current;
-      if (!id || !confirm(`把 ${name(id)} 拿下地图？（人还在遭遇里，之后可以再放上来）`)) return;
+      if (!id || !confirm(`将「${name(id)}」移出地图？该单位仍保留在遭遇中，后续可重新放置。`)) return;
       combat.patchMap((m) => { delete m.tokens[id]; });
       void combat.map({ action: 'token', id, x: null });
     };
@@ -288,7 +288,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       const m2 = footprint(s.view(oid).size);
       return cx < t.x + m2 && t.x < cx + me && cy < t.y + m2 && t.y < cy + me;
     });
-    if (taken) { combat.toast('那里已经有棋子了，换一格'); return; }
+    if (taken) { combat.toast('目标位置已有其他棋子，请选择空闲格子。'); return; }
     const ok = await combat.teleport(tp.id, cx, cy, tp.maxFt);
     if (ok) { combat.toast(`${name(tp.id)} 传送完成`, 'ok'); combat.cancelTeleport(); }
   };
@@ -301,7 +301,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       return;
     }
     if (areaAim && e.button === 0 && !space.current) {
-      if (!tplAt(p)) { combat.toast('施法者不在地图上，在先攻条 / 列表里点人选目标'); return; }
+      if (!tplAt(p)) { combat.toast('施法者未放置在地图上，请在先攻条或列表中选择目标。'); return; }
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
       aimDrag.current = true;
       setFixed(null);
@@ -400,7 +400,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     if (aimDrag.current) {
       aimDrag.current = false;
       const t = e ? tplAt(toWorld(e), e.shiftKey) : pt ? tplAt(pt) : null;
-      if (t && outOfRange(t)) combat.toast(`超出「${aim!.name}」的射程 ${aim!.range} 尺`);
+      if (t && outOfRange(t)) combat.toast(`超出「${aim!.name}」的射程（${aim!.range} 尺）。`);
       else if (t) fix(t);
       return;
     }
@@ -536,7 +536,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   const tokenDown = (e: React.PointerEvent, id: string) => {
     if (e.button !== 0 || placing || space.current) return;
     // 传送模式：点到棋子就是「落点被占」，别拖它
-    if (ui.tp) { e.stopPropagation(); combat.toast('那里已经有棋子了，换一格'); return; }
+    if (ui.tp) { e.stopPropagation(); combat.toast('目标位置已有其他棋子，请选择空闲格子。'); return; }
     // 范围法术：交给地图（放模板）
     if (ui.aim?.area) return;
     if (ui.aim) { e.stopPropagation(); combat.aimPick(id); return; }
@@ -620,7 +620,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     return d;
   }, [fog, fogOpenSet, fogDrag, fogOpen, worldW, worldH, map.grid.ox, map.grid.oy, g]);
 
-  const hint = `滚轮缩放 · 拖空白处或按住空格平移 · 放形状 / 范围法术时按住 Shift 吸附到格子中心、边、角 · 点棋子选中、方向键走一格、右键开菜单、Delete 拿下地图、Esc 取消选中 · 双击地图标点 · 测距时按 Q 打折点、按 Ctrl 分享 · 形状可以点选拖动，Delete 删 · DM 按住 Shift 拖棋子不扣移动力 · 每格 5 尺，斜走${diagonal === '5' ? '也算 5 尺' : '交替 5 / 10 尺'}，引擎按棋子位置自动判断距离`;
+  const hint = `滚轮缩放 · 拖动空白处或按住空格平移 · 放置形状/范围法术时按住 Shift 吸附网格 · 点击棋子选中，方向键移动，右键打开菜单，Delete 移出地图，Esc 取消选中 · 双击地图标点 · 测距时按 Q 添加折点、Ctrl 分享 · DM 按住 Shift 拖动棋子不消耗移动力 · 每格 5 尺（斜向${diagonal === '5' ? '计 5 尺' : '交替计 5/10 尺'}）`;
   return (
     <div className="map-root">
       <div className="hud map-rail" title={hint}>
@@ -628,14 +628,14 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
           <button key={t} className={tool === t ? 'on' : ''} onClick={() => { setTool(t); if (t !== 'bg') setSelBg(null); }} title={TOOL_TIP[t]}>{TOOL_CN[t]}</button>
         ))}
         <hr />
-        <button onClick={fit} title="缩放到整张图">适应</button>
-        {dm && <button className={setup ? 'on' : ''} onClick={() => setSetup(!setup)} title="地图大小、格子大小和对齐、底色、斜走规则">格子</button>}
+        <button onClick={fit} title="缩放以适应整个地图">适应</button>
+        {dm && <button className={setup ? 'on' : ''} onClick={() => setSetup(!setup)} title="配置地图尺寸、网格对齐、底色与斜向移动规则">网格</button>}
       </div>
       <div className="map-fly">
       {ui.tp && (
         <div className="hud map-bar" style={{ gap: 8 }}>
           <b className="serif">传送「{name(ui.tp.id)}」</b>
-          <span className="tiny">点地图上的空格放下去{ui.tp.maxFt != null ? `（最多 ${ui.tp.maxFt} 尺）` : ''}</span>
+          <span className="tiny">点击地图上的空闲格子以传送{ui.tp.maxFt != null ? `（最多 ${ui.tp.maxFt} 尺）` : ''}</span>
           <button className="btn sm ghost" onClick={() => combat.cancelTeleport()}>取消（Esc）</button>
         </div>
       )}
@@ -654,14 +654,14 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
           <span style={{ width: 4 }} />
           {WIDTHS.map((w) => <button key={w} className={'btn sm' + (w === width ? ' on' : '')} onClick={() => setWidth(w)}>{w === 3 ? '细' : w === 6 ? '中' : '粗'}</button>)}
           <span style={{ width: 4 }} />
-          <button className="btn ghost sm" onClick={() => { if (confirm('擦掉你画的所有线和形状？')) void combat.map({ action: 'clear', mine: true }); }}>擦掉我画的</button>
-          {dm && <button className="btn ghost sm danger" onClick={() => { if (confirm('擦掉所有人画的线和形状？')) void combat.map({ action: 'clear' }); }}>全部擦掉</button>}
+          <button className="btn ghost sm" onClick={() => { if (confirm('清除你绘制的所有线条与形状？')) void combat.map({ action: 'clear', mine: true }); }}>清除我的绘制</button>
+          {dm && <button className="btn ghost sm danger" onClick={() => { if (confirm('清除所有成员绘制的线条与形状？')) void combat.map({ action: 'clear' }); }}>全部清除</button>}
         </div>
       )}
       {dm && tool === 'move' && selShape && (map.shapes ?? []).some((x) => x.id === selShape) && (
         <div className="hud map-bar">
-          <span className="tiny faint">选中了一个形状</span>
-          <button className="btn sm" onClick={() => setZoneOf(selShape)} title="变成持续的区域：进入、在里面开始 / 结束回合时受伤害或状态">设为区域…</button>
+          <span className="tiny faint">已选中形状</span>
+          <button className="btn sm" onClick={() => setZoneOf(selShape)} title="将该形状转换为持续地形区域（支持进出或回合触发伤害/状态）">设为区域…</button>
         </div>
       )}
       {/* 地图上的持续区域：名字标签太小/可能被挡住，这里给一份清单，点「删除」就能清掉 */}
@@ -706,25 +706,25 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
           </label>
           <span style={{ width: 4 }} />
           <button className={'btn sm' + (fogOpen ? ' on' : '')} onClick={() => setFogOpen(true)}>揭开</button>
-          <button className={'btn sm' + (!fogOpen ? ' on' : '')} onClick={() => setFogOpen(false)}>盖上</button>
+          <button className={'btn sm' + (!fogOpen ? ' on' : '')} onClick={() => setFogOpen(false)}>遮盖</button>
           <span style={{ width: 4 }} />
           {FOG_SIZES.map((n) => <button key={n} className={'btn sm' + (n === fogSize ? ' on' : '')} onClick={() => setFogSize(n)} title={`笔刷 ${n}×${n} 格`}>{n} 格</button>)}
           <span style={{ width: 4 }} />
           <button className="btn ghost sm" onClick={() => {
-            if (!confirm('把整张地图都盖上迷雾？')) return;
+            if (!confirm('将整张地图覆盖战争迷雾？')) return;
             combat.patchMap((m) => { m.fog = { on: true, open: [] }; });
             void combat.map({ action: 'fog', on: true, all: 'hide' });
-          }}>全部盖上</button>
+          }}>全部遮盖</button>
           <button className="btn ghost sm" onClick={() => {
             const open: string[] = [];
             for (let y = 0; y < map.grid.rows; y++) for (let x = 0; x < map.grid.cols; x++) open.push(`${x},${y}`);
             combat.patchMap((m) => { m.fog = { on: m.fog?.on ?? true, open }; });
             void combat.map({ action: 'fog', all: 'open' });
           }}>全部揭开</button>
-          <span className="tiny faint">{map.fog?.on ? '按住拖动刷格子。你看到的是半透明的，玩家那边是全黑的，迷雾里的敌人棋子他们也看不到' : '还没开：勾上「开启迷雾」后，玩家那边整张图先是黑的'}</span>
+          <span className="tiny faint">{map.fog?.on ? '按住拖动刷涂格子。DM 视角为半透明，玩家视角为全黑且隐藏迷雾中的敌方棋子。' : '未启用：勾选「开启迷雾」后，玩家视角将默认遮盖整张地图。'}</span>
         </div>
       )}
-      {tool === 'erase' && <div className="hud map-bar tiny faint">按住拖过线条或形状就擦掉。{dm ? '' : '只能擦你自己画的。'}</div>}
+      {tool === 'erase' && <div className="hud map-bar tiny faint">按住拖动经过线条或形状即可擦除。{dm ? '' : '仅可擦除自己绘制的内容。'}</div>}
       {tool === 'bg' && dm && (
         <BgBar
           map={map} sel={selBgRef.current} onSel={setSelBg}
@@ -734,11 +734,11 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       {setup && dm && <MapSetup map={map} />}
       {offMap.length > 0 && (
         <div className="hud map-bar">
-          <span className="tiny faint">还没上图：</span>
+          <span className="tiny faint">未放置：</span>
           {offMap.map((id) => (
             <button key={id} className={'btn sm' + (placing === id ? ' on' : '')} onClick={() => setPlacing(placing === id ? null : id)}>{name(id)}</button>
           ))}
-          {placing && <span className="tiny">点一格放下 {name(placing)}</span>}
+          {placing && <span className="tiny">点击网格放置「{name(placing)}」</span>}
         </div>
       )}
       </div>
@@ -787,14 +787,14 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
                     style={{ pointerEvents: dm ? 'auto' : 'none' }}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => { if (dm && confirm(`删除区域「${z.name}」？`)) combat.dispatch({ type: 'removeZone', id: z.id }); }}>
-                    {z.name}{z.difficult ? '（困难地形）' : ''}{dm && <title>点一下删除</title>}
+                    {z.name}{z.difficult ? '（困难地形）' : ''}{dm && <title>点击删除</title>}
                   </text>
                 </g>
               );
             })}
             {threats.map((t) => (
               <rect key={'th' + t.id} className="map-threat" x={map.grid.ox + t.x * g} y={map.grid.oy + t.y * g} width={t.w * g} height={t.w * g}
-                strokeWidth={2 / view.k} strokeDasharray={`${6 / view.k} ${4 / view.k}`}><title>{name(t.id)} 的触及范围：走出去会被借机攻击</title></rect>
+                strokeWidth={2 / view.k} strokeDasharray={`${6 / view.k} ${4 / view.k}`}><title>{name(t.id)} 的触及范围（离开将引发借机攻击）</title></rect>
             ))}
             {(map.shapes ?? []).map((x) => {
               const tpl = tplOf(x);
@@ -810,7 +810,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
                   <text className="map-dist" fontSize={12 / view.k} x={lb.x} y={lb.y}>{lb.text}</text>
                   {selShape === x.id && mine && tool === 'move' && 'dir' in tpl && (
                     <circle className="rot-handle" cx={tpl.x + tpl.len * Math.cos(tpl.dir)} cy={tpl.y + tpl.len * Math.sin(tpl.dir)} r={7 / view.k}
-                      strokeWidth={2 / view.k} onPointerDown={(e) => rotDown(e, x.id, tpl.dir)}><title>拖着转</title></circle>
+                      strokeWidth={2 / view.k} onPointerDown={(e) => rotDown(e, x.id, tpl.dir)}><title>拖动旋转</title></circle>
                   )}
                 </g>
               );
@@ -1031,7 +1031,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
                     x={selBgRect.x + (sx > 0 ? selBgRect.w : 0) - 6 / view.k} y={selBgRect.y + (sy > 0 ? selBgRect.h : 0) - 6 / view.k}
                     width={12 / view.k} height={12 / view.k} strokeWidth={2 / view.k}
                     onPointerDown={(e) => bgDown(e, selBgRef.current!, i)}
-                  ><title>拖着缩放（按住 Shift 不保持比例）</title></rect>
+                  ><title>拖动缩放（按住 Shift 自由调整比例）</title></rect>
                 ))}
               </g>
             )}
@@ -1073,7 +1073,7 @@ async function readImage(file: File): Promise<{ dataUrl: string; w: number; h: n
   cv.getContext('2d')!.drawImage(img, 0, 0, w, h);
   let dataUrl = cv.toDataURL('image/webp', 0.85);
   if (!dataUrl.startsWith('data:image/webp')) dataUrl = cv.toDataURL('image/jpeg', 0.85);
-  if (dataUrl.length > 7.5 * 1024 * 1024) throw new Error('图太大了，换一张小一点的');
+  if (dataUrl.length > 7.5 * 1024 * 1024) throw new Error('图片体积过大，请更换较小的图片。');
   return { dataUrl, w, h };
 }
 
@@ -1097,7 +1097,7 @@ function BgBar({ map, sel, onSel, center }: { map: MapState; sel: string | null;
         const ok = await combat.map({ action: 'bgAdd', dataUrl, x: Math.round(c.x - dw / 2 + off), y: Math.round(c.y - dh / 2 + off), w: dw, h: dh });
         if (!ok) break;
       } catch (e) {
-        combat.toast(`读不了「${file.name}」：${(e as Error).message}`);
+        combat.toast(`无法读取「${file.name}」：${(e as Error).message}`);
       }
     }
     setBusy(0);
@@ -1110,7 +1110,7 @@ function BgBar({ map, sel, onSel, center }: { map: MapState; sel: string | null;
   };
   return (
     <div className="hud map-bar wrap">
-      <label className="btn sm" title="可以一次选好几张；新图放在屏幕正中">
+      <label className="btn sm" title="支持多选图片，新底图将置于当前视图中心">
         {busy ? `上传中…（还剩 ${busy} 张）` : '上传底图'}
         <input type="file" accept="image/*" multiple hidden disabled={!!busy} onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) void upload(fs); }} />
       </label>
@@ -1121,20 +1121,20 @@ function BgBar({ map, sel, onSel, center }: { map: MapState; sel: string | null;
             高<NumInput min={4} max={40000} value={im.h} onChange={(n) => setBg(im.id, { h: n })} />
             <span className="faint">≈ {(im.w / gr.size).toFixed(1)} × {(im.h / gr.size).toFixed(1)} 格</span>
           </label>
-          <button className="btn sm" onClick={() => setBg(im.id, fitIn(im))} title="保持比例缩放到正好放进地图，居中">放进地图</button>
+          <button className="btn sm" onClick={() => setBg(im.id, fitIn(im))} title="按比例缩放并居中适应地图尺寸">放进地图</button>
           <button
-            className="btn sm" title="地图的格子数改成正好盖住这张图（图的左上角对齐格子原点）"
+            className="btn sm" title="自动调整地图网格数量以匹配该底图尺寸"
             onClick={() => {
               setBg(im.id, { x: gr.ox, y: gr.oy });
               void combat.map({ action: 'grid', ...gr, cols: Math.min(200, Math.max(1, Math.ceil(im.w / gr.size))), rows: Math.min(200, Math.max(1, Math.ceil(im.h / gr.size))) });
             }}
-          >地图跟着图</button>
-          <button className="btn ghost sm" onClick={() => setBg(im.id, { layer: 'up' })} title="往上挪一层（盖住别的底图）">上移一层</button>
-          <button className="btn ghost sm" onClick={() => setBg(im.id, { layer: 'down' })} title="往下挪一层">下移一层</button>
-          <button className="btn ghost sm danger" onClick={() => { if (confirm('删掉这张底图？')) { delBg(im.id); onSel(null); } }}>删除</button>
+          >网格匹配底图</button>
+          <button className="btn ghost sm" onClick={() => setBg(im.id, { layer: 'up' })} title="上移一层">上移一层</button>
+          <button className="btn ghost sm" onClick={() => setBg(im.id, { layer: 'down' })} title="下移一层">下移一层</button>
+          <button className="btn ghost sm danger" onClick={() => { if (confirm('删除该底图？')) { delBg(im.id); onSel(null); } }}>删除</button>
         </>
       ) : (
-        <span className="tiny faint">{bgs.length ? `地图上有 ${bgs.length} 张底图。点一张选中：拖着挪（Shift 吸附格线），拖四个角缩放（Shift 不保持比例），Delete 删` : '还没有底图：上传的图片铺在地图上、格线下面，可以放好几张'}</span>
+        <span className="tiny faint">{bgs.length ? `当前共 ${bgs.length} 张底图。点击选中后可拖动移动（Shift 吸附格线）、拖拽四角缩放（Shift 自由比例）或按 Delete 删除。` : '暂无底图，上传的图片将显示在网格下方。'}</span>
       )}
     </div>
   );
@@ -1151,17 +1151,17 @@ function MapSetup({ map }: { map: MapState }) {
       <label className="row tiny" style={{ gap: 4 }}>偏移<NumInput min={-400} max={400} value={gr.ox} onChange={(n) => put({ ox: n })} /><NumInput min={-400} max={400} value={gr.oy} onChange={(n) => put({ oy: n })} /></label>
       <HexInput label="底色" value={gr.paper} onChange={(v) => put({ paper: v })} />
       <HexInput label="格线" value={gr.line} onChange={(v) => put({ line: v })} />
-      <label className="row tiny" style={{ gap: 4 }} title="形状、范围法术盖住哪些格子（选人也按这个）">
+      <label className="row tiny" style={{ gap: 4 }} title="设置形状与范围法术覆盖格子的判定方式">
         范围判定
         <select value={gr.cover ?? 'center'} onChange={(e) => put({ cover: e.target.value as 'center' | 'corners' })}>
           <option value="center">格子中心</option>
-          <option value="corners">中心或小方格的角</option>
+          <option value="corners">中心或内框四角</option>
         </select>
         {gr.cover === 'corners' && <><NumInput min={10} max={100} value={Math.round((gr.coverK ?? 0.75) * 100)} onChange={(n) => put({ coverK: n / 100 })} />%</>}
       </label>
       <label className="row tiny" style={{ gap: 4 }}><input type="checkbox" checked={gr.show} onChange={(e) => put({ show: e.target.checked })} />显示格子</label>
       <label className="row tiny" style={{ gap: 4 }}>
-        斜走
+        斜向移动
         <select value={gr.diagonal ?? '5'} onChange={(e) => put({ diagonal: e.target.value as '5' | '5-10-5' })}>
           <option value="5">每格 5 尺（2024 规则）</option>
           <option value="5-10-5">交替 5 / 10 尺</option>
@@ -1184,7 +1184,7 @@ function ColorPick({ color, onChange }: { color: string; onChange: (c: string) =
   return (
     <>
       {COLORS.map((c) => <button key={c} className={'swatch' + (c === color ? ' on' : '')} style={{ background: c }} onClick={() => onChange(c)} aria-label={`颜色 ${c}`} />)}
-      <label className={'swatch custom' + (custom ? ' on' : '')} title="调色盘：自己挑一个颜色">
+      <label className={'swatch custom' + (custom ? ' on' : '')} title="自定义颜色">
         <i style={{ background: custom ? color : mine }} />
         <input type="color" value={custom ? color : mine} aria-label="自选颜色" onClick={() => { if (!custom) onChange(mine); }} onChange={(e) => pick(e.target.value)} />
       </label>

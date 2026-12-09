@@ -148,7 +148,7 @@ export function StartingEquipmentDialog({ engine, id, char, onClose, onApplied }
             );
           })}
           {pkg.gold > 0 && <Tag tone="accent">+{pkg.gold} GP</Tag>}
-          {!pkg.items.length && pkg.gold > 0 && <span className="small faint">（全金币方案，不带装备）</span>}
+          {!pkg.items.length && pkg.gold > 0 && <span className="small faint">（仅金币方案，无额外装备）</span>}
         </div>
       </div>
     );
@@ -156,15 +156,15 @@ export function StartingEquipmentDialog({ engine, id, char, onClose, onApplied }
 
   return (
     <Dialog
-      title="一键填写起始装备 (2024 XPHB)"
+      title="导入起始装备（2024 版）"
       onClose={onClose}
       footer={<>
         <span className="small" style={{ marginRight: 'auto' }}>
-          合计：<b>{totalItemsCount}</b> 样物品，<b>+{totalGold}</b> 金币 (GP)
+          合计：<b>{totalItemsCount}</b> 件物品，<b>+{totalGold}</b> 金币（GP）
         </span>
         <button className="btn" onClick={onClose}>取消</button>
         <button className="btn primary" disabled={loading || (!curClassPkg && !curBgPkg)} onClick={apply}>
-          确认填入
+          确认导入
         </button>
       </>}
     >
@@ -189,7 +189,7 @@ export function StartingEquipmentDialog({ engine, id, char, onClose, onApplied }
                         className={'btn sm' + (classOpt === p.opt ? ' on' : '')}
                         onClick={() => handleClassOptChange(p.opt)}
                       >
-                        {p.label} {p.gold > 0 && `(+${p.gold}GP)`}
+                        {p.label} {p.gold > 0 && `(+${p.gold} GP)`}
                       </button>
                     ))}
                   </div>
@@ -217,7 +217,7 @@ export function StartingEquipmentDialog({ engine, id, char, onClose, onApplied }
                         className={'btn sm' + (bgOpt === p.opt ? ' on' : '')}
                         onClick={() => handleBgOptChange(p.opt)}
                       >
-                        {p.label} {p.gold > 0 && `(+${p.gold}GP)`}
+                        {p.label} {p.gold > 0 && `(+${p.gold} GP)`}
                       </button>
                     ))}
                   </div>
@@ -230,7 +230,7 @@ export function StartingEquipmentDialog({ engine, id, char, onClose, onApplied }
 
             {/* 填入模式 */}
             <section style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-              <div className="small faint" style={{ marginBottom: 4 }}>填入模式</div>
+              <div className="small faint" style={{ marginBottom: 4 }}>导入方式</div>
               <div className="row" style={{ gap: 14 }}>
                 <label className="small" style={{ cursor: 'pointer' }}>
                   <input
@@ -239,7 +239,7 @@ export function StartingEquipmentDialog({ engine, id, char, onClose, onApplied }
                     value="append"
                     checked={mode === 'append'}
                     onChange={() => setMode('append')}
-                  /> 追加到当前背包（保留已有物品，同名自动累加）
+                  /> 追加至当前背包（保留已有物品并合并同名项）
                 </label>
                 <label className="small" style={{ cursor: 'pointer' }}>
                   <input
@@ -248,7 +248,7 @@ export function StartingEquipmentDialog({ engine, id, char, onClose, onApplied }
                     value="replace"
                     checked={mode === 'replace'}
                     onChange={() => setMode('replace')}
-                  /> 清空并重设背包（覆盖已有物品）
+                  /> 清空并替换背包（覆盖已有物品）
                 </label>
               </div>
             </section>

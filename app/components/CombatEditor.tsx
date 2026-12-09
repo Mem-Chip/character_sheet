@@ -17,7 +17,7 @@ const WINDOWS = [
   'spellCast', 'd20Rolled', 'attackHit', 'attackMissed', 'saveForced',
   'damageIncoming', 'damageTaken', 'reducedTo0', 'leftReach', 'restCompleted',
 ] as const;
-const ROLES = [['any', '任何人'], ['actor', '发起者'], ['target', '被打的'], ['ally', '自己人']] as const;
+const ROLES = [['any', '任何人'], ['actor', '发起者'], ['target', '受击方'], ['ally', '友方']] as const;
 const ABILS = [['str', '力量'], ['dex', '敏捷'], ['con', '体质'], ['int', '智力'], ['wis', '感知'], ['cha', '魅力']] as const;
 const TOS = [['target', '目标'], ['attacker', '伤害来源 / 攻击者'], ['self', '自己'], ['each', '每个目标']] as const;
 const DAMAGE_TYPES = ['酸蚀', '钝击', '冷冻', '火焰', '力场', '闪电', '黯蚀', '穿刺', '毒素', '心灵', '光耀', '挥砍', '雷鸣'];
@@ -28,25 +28,25 @@ const NODE_FORMS: Record<string, { label: string; fields: NodeField[]; branches?
   damage: { label: '伤害', fields: [
     { key: 'dice', label: '骰子', type: 'expr', hint: '2d6 / slot.level d8' },
     { key: 'type', label: '类型', type: 'select', options: DAMAGE_TYPES },
-    { key: 'to', label: '给谁', type: 'select', options: TOS.map(([v, l]) => `${v}:${l}`) },
+    { key: 'to', label: '目标', type: 'select', options: TOS.map(([v, l]) => `${v}:${l}`) },
     { key: 'scale', label: '倍率', type: 'number', hint: '0.5 = 减半' },
   ] },
   save: { label: '豁免', fields: [
     { key: 'ability', label: '属性', type: 'select', options: ABILS.map(([v, l]) => `${v}:${l}`) },
     { key: 'dc', label: 'DC', type: 'expr', hint: 'self.spell.dc' },
-    { key: 'to', label: '谁豁免', type: 'select', options: TOS.map(([v, l]) => `${v}:${l}`) },
+    { key: 'to', label: '豁免方', type: 'select', options: TOS.map(([v, l]) => `${v}:${l}`) },
   ], branches: ['onFail', 'onSuccess'] },
-  heal: { label: '治疗', fields: [{ key: 'amount', label: '数值', type: 'expr', hint: '1d8 + 3' }, { key: 'to', label: '给谁', type: 'select', options: TOS.map(([v, l]) => `${v}:${l}`) }] },
-  tempHp: { label: '临时生命值', fields: [{ key: 'amount', label: '数值', type: 'expr' }, { key: 'to', label: '给谁', type: 'select', options: TOS.map(([v, l]) => `${v}:${l}`) }] },
+  heal: { label: '治疗', fields: [{ key: 'amount', label: '数值', type: 'expr', hint: '1d8 + 3' }, { key: 'to', label: '目标', type: 'select', options: TOS.map(([v, l]) => `${v}:${l}`) }] },
+  tempHp: { label: '临时生命值', fields: [{ key: 'amount', label: '数值', type: 'expr' }, { key: 'to', label: '目标', type: 'select', options: TOS.map(([v, l]) => `${v}:${l}`) }] },
   applyEffect: { label: '挂效应', fields: [
-    { key: 'template', label: '模板', type: 'text', hint: '本条目的 effects 名，或绝对键' },
-    { key: 'to', label: '给谁', type: 'select', options: TOS.map(([v, l]) => `${v}:${l}`) },
+    { key: 'template', label: '模板', type: 'text', hint: '本条目的 effects 名称，或完整规则键' },
+    { key: 'to', label: '目标', type: 'select', options: TOS.map(([v, l]) => `${v}:${l}`) },
   ] },
   attack: { label: '攻击', fields: [{ key: 'bonus', label: '命中加值', type: 'expr', hint: 'self.spell.atk' }], branches: ['onHit', 'onMiss'] },
   if: { label: '条件', fields: [{ key: 'when', label: '条件', type: 'expr', hint: 'self.hp <= 10' }], branches: ['then', 'else'] },
-  note: { label: '说明', fields: [{ key: 'text', label: '文字', type: 'text' }] },
+  note: { label: '说明', fields: [{ key: 'text', label: '内容', type: 'text' }] },
 };
-const BRANCH_LABEL: Record<string, string> = { onHit: '命中时', onMiss: '没命中', onFail: '失败时', onSuccess: '成功时', then: '成立', else: '不成立', root: '做这些', do: '做这些' };
+const BRANCH_LABEL: Record<string, string> = { onHit: '命中时', onMiss: '未命中时', onFail: '失败时', onSuccess: '成功时', then: '条件成立', else: '条件不成立', root: '执行节点', do: '执行节点' };
 
 function Sel({ value, onChange, options, placeholder }: { value: unknown; onChange: (v: string) => void; options: readonly string[]; placeholder: string }) {
   const opts = options.map((o) => (o.includes(':') ? { v: o.split(':')[0], l: o.split(':')[1] } : { v: o, l: o }));
@@ -85,7 +85,7 @@ function NodeRow({ node, depth, onChange, onRemove }: { node: Json; depth: numbe
     <div style={{ marginLeft: depth * 14, borderLeft: depth ? '2px solid var(--line)' : undefined, paddingLeft: depth ? 8 : 0, marginBottom: 4 }}>
       <div className="row" style={{ gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
         <select value={String(node.kind ?? '')} onChange={(e) => onChange({ kind: e.target.value })}>
-          <option value="">+ 节点…</option>
+          <option value="">选择节点…</option>
           {Object.entries(NODE_FORMS).map(([k, f]) => <option key={k} value={k}>{f.label}</option>)}
           {node.kind && !form ? <option value={String(node.kind)}>{String(node.kind)}（JSON）</option> : null}
         </select>
@@ -99,12 +99,12 @@ function NodeRow({ node, depth, onChange, onRemove }: { node: Json; depth: numbe
           <button className="btn ghost sm" onClick={() => { setRaw(JSON.stringify(node)); setShowRaw(!showRaw); }}>{showRaw ? '收起' : '编辑 JSON'}</button>
         )}
         <span style={{ flex: 1 }} />
-        <button className="btn ghost sm danger" onClick={onRemove} title="删掉这个节点">×</button>
+        <button className="btn ghost sm danger" onClick={onRemove} title="删除此节点">×</button>
       </div>
       {!form && showRaw && (
         <div className="row" style={{ marginTop: 3 }}>
           <input className="mono" value={raw} onChange={(e) => setRaw(e.target.value)} placeholder='{"kind":"zone",…}' style={{ flex: 1 }} />
-          <button className="btn sm" onClick={() => { try { onChange(JSON.parse(raw) as Json); } catch { window.alert('JSON 有问题'); } }}>应用</button>
+          <button className="btn sm" onClick={() => { try { onChange(JSON.parse(raw) as Json); } catch { window.alert('JSON 格式错误。'); } }}>应用</button>
         </div>
       )}
       {form?.branches?.map((b) => (
@@ -146,7 +146,7 @@ function Cost({ costs, onChange }: { costs: Json[]; onChange: (c: Json[]) => voi
       <span className="tiny faint">代价</span>
       <Sel value={eco} onChange={(v) => onChange([...(v && v !== 'action' ? [{ economy: v }] : v === 'action' ? [{ economy: 'action' }] : []), ...(slot ? [{ slot: { min: slot } }] : [])])} options={ACTIVATION.map(([v, l]) => `${v}:${l}`)} placeholder="无" />
       <span className="tiny faint">法术位</span>
-      <input type="number" min={0} value={slot ?? ''} onChange={(e) => onChange([...(eco ? [{ economy: eco }] : []), ...(e.target.value ? [{ slot: { min: Number(e.target.value) } }] : [])])} style={{ width: 56 }} title="最低环阶（空 = 不用法术位）" />
+      <input type="number" min={0} value={slot ?? ''} onChange={(e) => onChange([...(eco ? [{ economy: eco }] : []), ...(e.target.value ? [{ slot: { min: Number(e.target.value) } }] : [])])} style={{ width: 56 }} title="最低环阶（留空表示不消耗法术位）" />
     </span>
   );
 }
@@ -159,21 +159,21 @@ export function CombatEditor({ entry, onChange }: { entry: Json; onChange: (e: J
   return (
     <div className="stack">
       <div>
-        <div className="small bold" style={{ marginBottom: 4 }}>动作（玩家点一下就能用的）</div>
+        <div className="small bold" style={{ marginBottom: 4 }}>主动动作（可在战斗快捷栏中主动施放）</div>
         {actions.map((a, i) => (
           <div key={i} style={{ border: '1px solid var(--line)', borderRadius: 'var(--r)', padding: '6px 8px', marginBottom: 6 }}>
             <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-              <input value={String(a.name ?? '')} onChange={(e) => setA(i, { name: e.target.value })} placeholder="动作名" style={{ width: 130 }} />
+              <input value={String(a.name ?? '')} onChange={(e) => setA(i, { name: e.target.value })} placeholder="动作名称" style={{ width: 130 }} />
               <Sel value={a.activation} onChange={(v) => setA(i, { activation: v || undefined })} options={ACTIVATION.map(([v, l]) => `${v}:${l}`)} placeholder="激活方式" />
-              <span className="tiny faint">动作 id</span>
-              <input value={String(a.id ?? '')} onChange={(e) => setA(i, { id: e.target.value })} placeholder="cast" style={{ width: 70 }} title="同一个条目里不能重名；触发器里靠它找动作" />
+              <span className="tiny faint">动作 ID</span>
+              <input value={String(a.id ?? '')} onChange={(e) => setA(i, { id: e.target.value })} placeholder="cast" style={{ width: 70 }} title="同一条目内不可重复，用于触发器引用" />
               <Cost costs={(a.cost as Json[]) ?? []} onChange={(c) => setA(i, { cost: c.length ? c : undefined })} />
               <span style={{ flex: 1 }} />
-              <button className="btn ghost sm danger" onClick={() => onChange({ ...entry, actions: actions.filter((_, j) => j !== i) })}>删动作</button>
+              <button className="btn ghost sm danger" onClick={() => onChange({ ...entry, actions: actions.filter((_, j) => j !== i) })}>删除动作</button>
             </div>
             <div className="row" style={{ gap: 6, marginTop: 4, alignItems: 'center', flexWrap: 'wrap' }}>
               <span className="tiny faint">目标</span>
-              <Sel value={a.targeting?.type} onChange={(v) => setA(i, { targeting: v ? { ...(a.targeting ?? {}), type: v } : undefined })} options={['creature:一个生物', 'self:自己', 'point:一点', 'area:范围']} placeholder="选目标" />
+              <Sel value={a.targeting?.type} onChange={(v) => setA(i, { targeting: v ? { ...(a.targeting ?? {}), type: v } : undefined })} options={['creature:单个生物', 'self:自身', 'point:指定点', 'area:区域']} placeholder="选择目标" />
               {a.targeting?.type && a.targeting.type !== 'self' && (
                 <>
                   <span className="tiny faint">射程</span>
@@ -186,32 +186,32 @@ export function CombatEditor({ entry, onChange }: { entry: Json; onChange: (e: J
             </div>
           </div>
         ))}
-        <button className="btn sm" onClick={() => onChange({ ...entry, actions: [...actions, { id: 'use', name: '新动作', activation: 'action', root: [] }] })}>＋ 加一个动作</button>
+        <button className="btn sm" onClick={() => onChange({ ...entry, actions: [...actions, { id: 'use', name: '新动作', activation: 'action', root: [] }] })}>＋ 添加动作</button>
       </div>
 
       <div>
-        <div className="small bold" style={{ marginBottom: 4 }}>触发器（什么时候自动发生）</div>
+        <div className="small bold" style={{ marginBottom: 4 }}>触发器（满足时机条件时自动执行）</div>
         {triggers.map((t, i) => (
           <div key={i} style={{ border: '1px solid var(--line)', borderRadius: 'var(--r)', padding: '6px 8px', marginBottom: 6 }}>
             <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-              <input value={String(t.label ?? '')} onChange={(e) => setT(i, { label: e.target.value })} placeholder="显示名" style={{ width: 130 }} />
-              <Sel value={t.on} onChange={(v) => setT(i, { on: v || undefined })} options={WINDOWS.map((w) => `${w}:${w}`)} placeholder="什么时机" />
-              <Sel value={t.role} onChange={(v) => setT(i, { role: v || undefined })} options={ROLES.map(([v, l]) => `${v}:${l}`)} placeholder="谁的能力" />
-              <Sel value={t.window} onChange={(v) => setT(i, { window: v || undefined })} options={['before:结算前', 'after:结算后']} placeholder="前/后" />
+              <input value={String(t.label ?? '')} onChange={(e) => setT(i, { label: e.target.value })} placeholder="触发器名称" style={{ width: 130 }} />
+              <Sel value={t.on} onChange={(v) => setT(i, { on: v || undefined })} options={WINDOWS.map((w) => `${w}:${w}`)} placeholder="触发时机" />
+              <Sel value={t.role} onChange={(v) => setT(i, { role: v || undefined })} options={ROLES.map(([v, l]) => `${v}:${l}`)} placeholder="触发对象" />
+              <Sel value={t.window} onChange={(v) => setT(i, { window: v || undefined })} options={['before:结算前', 'after:结算后']} placeholder="结算时机" />
               <span style={{ flex: 1 }} />
-              <button className="btn ghost sm danger" onClick={() => onChange({ ...entry, triggers: triggers.filter((_, j) => j !== i) })}>删触发器</button>
+              <button className="btn ghost sm danger" onClick={() => onChange({ ...entry, triggers: triggers.filter((_, j) => j !== i) })}>删除触发器</button>
             </div>
             <div className="row" style={{ gap: 6, marginTop: 4, alignItems: 'center' }}>
               <span className="tiny faint">条件</span>
               <input value={String(t.when ?? '')} onChange={(e) => setT(i, { when: e.target.value || undefined })} placeholder="attacker != null && within(self, target, 30)" style={{ flex: 1 }} />
             </div>
             <div style={{ marginTop: 4 }}>
-              <div className="tiny faint">触发时做什么</div>
+              <div className="tiny faint">执行动作</div>
               <NodeList nodes={(t.do as Json[]) ?? []} depth={0} onChange={(list) => setT(i, { do: list })} />
             </div>
           </div>
         ))}
-        <button className="btn sm" onClick={() => onChange({ ...entry, triggers: [...triggers, { id: `t${triggers.length + 1}`, label: '新触发器', on: 'damageTaken', role: 'any', do: [] }] })}>＋ 加一个触发器</button>
+        <button className="btn sm" onClick={() => onChange({ ...entry, triggers: [...triggers, { id: `t${triggers.length + 1}`, label: '新触发器', on: 'damageTaken', role: 'any', do: [] }] })}>＋ 添加触发器</button>
       </div>
     </div>
   );

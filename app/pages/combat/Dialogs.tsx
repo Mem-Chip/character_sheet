@@ -14,7 +14,7 @@ import { CREATURE_TYPES, DAMAGE_TYPES, type Namer } from './shared';
 
 /* ------------------------------ 决定 ------------------------------ */
 
-const KIND_CN: Record<string, string> = { optionalTrigger: '可以做出反应', ask: '需要确认', choose: '请选择', physicalDice: '掷骰', slotLevel: '选择法术位', targets: '选择目标', number: '选择数值' };
+const KIND_CN: Record<string, string> = { optionalTrigger: '可选触发', ask: '需要确认', choose: '请选择', physicalDice: '掷骰', slotLevel: '选择法术位', targets: '选择目标', number: '选择数值' };
 
 /** onClose：DM 代玩家回答时可以关掉，回去等玩家自己答 */
 export function DecisionDialog({ s, name, onClose, docked }: { s: Session; name: Namer; onClose?: () => void; docked?: boolean }) {
@@ -25,7 +25,7 @@ export function DecisionDialog({ s, name, onClose, docked }: { s: Session; name:
   // 掷骰：小窗口，一行写清楚在掷什么，下面是按钮（实体骰模式直接带着填骰面的框）
   if (d.kind === 'physicalDice') return <DiceAsk d={d} who={who} proxy={!!onClose} onClose={onClose} />;
   return (
-    <Dialog title={<>{KIND_CN[d.kind] ?? '需要决定'} <span className="faint small">· 交给 {who}{onClose ? '（DM 代答）' : ''}</span></>} onClose={onClose} docked={docked}>
+    <Dialog title={<>{KIND_CN[d.kind] ?? '需要决定'} <span className="faint small">· 决策者：{who}{onClose ? '（DM 代答）' : ''}</span></>} onClose={onClose} docked={docked}>
       {preview.length > 0 && (
         <div className="preview">
           {preview.map((l) => (
@@ -40,9 +40,9 @@ export function DecisionDialog({ s, name, onClose, docked }: { s: Session; name:
       {d.kind === 'optionalTrigger' || d.kind === 'choose' || d.kind === 'slotLevel' ? <PickOptions d={d} />
         : d.kind === 'number' ? <NumberPick d={d} />
         : d.kind === 'ask' ? <AskQuestions d={d} />
-            : <div className="dangerline">界面还不支持这种决定（{d.kind}）。可以放弃这次操作。</div>}
+            : <div className="dangerline">暂不支持该交互类型（{d.kind}），请放弃本次操作。</div>}
       <div className="row" style={{ justifyContent: 'flex-end' }}>
-        <button className="btn ghost sm danger" onClick={() => combat.cancelPending()} title="当作这笔操作没有发生过">放弃这次操作</button>
+        <button className="btn ghost sm danger" onClick={() => combat.cancelPending()} title="取消本次操作，恢复至操作前状态">取消操作</button>
       </div>
     </Dialog>
   );
@@ -77,11 +77,11 @@ function PickOptions({ d }: { d: Decision }) {
           );
         })}
       </div>
-      {anyExclusive && <div className="tiny faint">圆圈的几项要花同一个人的同一种动作（比如反应），只能挑一个。</div>}
+      {anyExclusive && <div className="tiny faint">单选组中的选项共享同一动作资源（如反应），仅可选择一项。</div>}
       <div className="row" style={{ justifyContent: 'flex-end' }}>
-        {d.kind === 'optionalTrigger' && <button className="btn" onClick={() => combat.decide([])}>都不用</button>}
+        {d.kind === 'optionalTrigger' && <button className="btn" onClick={() => combat.decide([])}>均不使用</button>}
         <button className="btn primary" disabled={d.kind !== 'optionalTrigger' && !sel.length} onClick={() => combat.decide(sel)}>
-          {d.kind === 'optionalTrigger' ? (sel.length ? `使用选中的 ${sel.length} 项` : '不用，继续') : '确定'}
+          {d.kind === 'optionalTrigger' ? (sel.length ? `使用选中的 ${sel.length} 项` : '不使用并继续') : '确定'}
         </button>
       </div>
     </>
@@ -151,7 +151,7 @@ function DiceAsk({ d, who, proxy, onClose }: { d: Decision; who: string; proxy: 
   const submit = () => { if (valid) combat.decide(faces.map((row) => row.map(Number))); };
   return (
     <div className="panel dice-ask">
-      <div className="q">{what}{proxy && <span className="tiny faint">（DM 代 {who} 掷）</span>}</div>
+      <div className="q">{what}{proxy && <span className="tiny faint">（由 DM 代 {who} 掷骰）</span>}</div>
       {manual && (
         <div className="dice-fields">
           {reqs.map((r, i) => faces[i].map((f, j) => (
@@ -167,13 +167,13 @@ function DiceAsk({ d, who, proxy, onClose }: { d: Decision; who: string; proxy: 
       <div className="row">
         {manual
           ? <button className="btn primary" disabled={!valid} onClick={submit}>确定</button>
-          : <button className="btn primary" autoFocus onClick={() => combat.decide(dark ? 'roll-dark' : 'roll')}>掷</button>}
+          : <button className="btn primary" autoFocus onClick={() => combat.decide(dark ? 'roll-dark' : 'roll')}>掷骰</button>}
         {manual
-          ? <button className="btn" onClick={() => combat.decide(dark ? 'roll-dark' : 'roll')}>让网页掷</button>
+          ? <button className="btn" onClick={() => combat.decide(dark ? 'roll-dark' : 'roll')}>自动掷骰</button>
           : <button className="btn" onClick={() => setManual(true)}>手动输入</button>}
-        {dmHere && <label className="tiny" title="玩家那边的 3D 骰子不显示点数"><input type="checkbox" checked={dark} onChange={(e) => setDark(e.target.checked)} /> 暗骰</label>}
+        {dmHere && <label className="tiny" title="向玩家隐藏 3D 骰子点数"><input type="checkbox" checked={dark} onChange={(e) => setDark(e.target.checked)} /> 暗骰</label>}
         <span style={{ flex: 1 }} />
-        <button className="btn ghost danger" onClick={() => (onClose ? onClose() : combat.cancelPending())} title={onClose ? '不代答了' : '当作这笔操作没有发生过'}>取消</button>
+        <button className="btn ghost danger" onClick={() => (onClose ? onClose() : combat.cancelPending())} title={onClose ? '退出代答' : '取消本次操作，恢复至操作前状态'}>取消</button>
       </div>
     </div>
   );
@@ -187,8 +187,8 @@ export function AddPcDialog({ engine, ui, onClose }: { engine: Engine; ui: Comba
   const cards = app.order.map((id) => app.cards[id]).filter(Boolean);
   const [busy, setBusy] = useState<string | null>(null);
   return (
-    <Dialog title="从卡片库加角色" onClose={onClose}>
-      {!cards.length && <div className="empty">卡片库是空的。</div>}
+    <Dialog title="从人物卡添加角色" onClose={onClose}>
+      {!cards.length && <div className="empty">暂无可用人物卡。</div>}
       <div className="stack" style={{ gap: 6 }}>
         {cards.map((c) => {
           const cls = (c.char.classes || []).filter((k: { name?: string }) => k.name).map((k: { name: string; level: number }) => `${k.name} ${k.level}`).join(' / ');
@@ -255,14 +255,14 @@ export function AddMonsterDialog({ onClose, canHide, loadMonsters }: { onClose: 
   const tabs = (
     <div className="row" style={{ gap: 4, marginBottom: 8 }}>
       {loadMonsters && <button className={'btn sm' + (tab === 'book' ? ' on' : '')} onClick={() => setTab('book')}>图鉴</button>}
-      <button className={'btn sm' + (tab === 'text' ? ' on' : '')} onClick={() => setTab('text')} title="贴一段数据块文本：自制怪物、别的书里的怪物">贴文本</button>
-      <button className={'btn sm' + (tab === 'custom' ? ' on' : '')} onClick={() => setTab('custom')}>快速填</button>
+      <button className={'btn sm' + (tab === 'text' ? ' on' : '')} onClick={() => setTab('text')} title="通过粘贴数据块文本导入怪物">粘贴文本</button>
+      <button className={'btn sm' + (tab === 'custom' ? ' on' : '')} onClick={() => setTab('custom')}>快速创建</button>
     </div>
   );
   const added = (view: ViewInit, n: number, side: string, hid: boolean) => { combat.addMonster(view, n, side, hid); onClose(); };
   if (tab === 'text') {
     return (
-      <Dialog title="加怪物" onClose={onClose}>
+      <Dialog title="添加怪物" onClose={onClose}>
         {tabs}
         <TextMonster canHide={canHide} onAdd={added} />
       </Dialog>
@@ -270,15 +270,15 @@ export function AddMonsterDialog({ onClose, canHide, loadMonsters }: { onClose: 
   }
   if (tab === 'book' && loadMonsters) {
     return (
-      <Dialog title="加怪物" onClose={onClose}>
+      <Dialog title="添加怪物" onClose={onClose}>
         {tabs}
         {!monsters ? <div className="empty">正在加载图鉴…</div> : <BestiaryPicker monsters={monsters} canHide={canHide} onAdd={(view, n, side, hid) => { combat.addMonster(view, n, side, hid); onClose(); }} />}
       </Dialog>
     );
   }
   return (
-    <Dialog title="加怪物" onClose={onClose} footer={<>
-      {canHide && <label className="small" style={{ marginRight: 'auto' }}><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> 先藏起来（玩家看不到，之后在参与者列表里亮出）</label>}
+    <Dialog title="添加怪物" onClose={onClose} footer={<>
+      {canHide && <label className="small" style={{ marginRight: 'auto' }}><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> 初始对玩家隐藏（后续可在参与者列表中显示）</label>}
       <button className="btn" onClick={onClose}>取消</button><button className="btn primary" onClick={add}>加入 {f.count > 1 ? `${f.count} 个` : ''}</button></>}>
       {tabs}
       <div className="row">
@@ -286,7 +286,7 @@ export function AddMonsterDialog({ onClose, canHide, loadMonsters }: { onClose: 
         {PRESETS.map(([label, p]) => <button key={label} className="chip" onClick={() => set({ ...p, ranged: !!p.ranged, type: p.type ?? '类人生物' })}>{label}</button>)}
       </div>
       <div className="formgrid">
-        <Field label="名字"><input value={f.name} onChange={(e) => set({ name: e.target.value })} /></Field>
+        <Field label="名称"><input value={f.name} onChange={(e) => set({ name: e.target.value })} /></Field>
         <Field label="数量"><NumInput min={1} max={20} value={f.count} onChange={(n) => set({ count: n })} /></Field>
         <Field label="阵营">
           <select value={f.side} onChange={(e) => set({ side: e.target.value })}>
@@ -302,14 +302,14 @@ export function AddMonsterDialog({ onClose, canHide, loadMonsters }: { onClose: 
         <Field label="速度"><NumInput value={f.speed} onChange={(n) => set({ speed: n })} /></Field>
       </div>
       <div className="formgrid">
-        <Field label="攻击（留空 = 没有）"><input value={f.atkName} onChange={(e) => set({ atkName: e.target.value })} /></Field>
+        <Field label="攻击（可选）"><input value={f.atkName} onChange={(e) => set({ atkName: e.target.value })} /></Field>
         <Field label="命中加值"><NumInput value={f.atkBonus} onChange={(n) => set({ atkBonus: n })} /></Field>
         <Field label="伤害"><input value={f.atkDamage} onChange={(e) => set({ atkDamage: e.target.value })} style={{ width: 90 }} /></Field>
         <Field label="伤害类型"><select value={f.atkType} onChange={(e) => set({ atkType: e.target.value })}>{DAMAGE_TYPES.map((t) => <option key={t}>{t}</option>)}</select></Field>
         <Field label="每个攻击动作"><NumInput min={1} value={f.perAction} onChange={(n) => set({ perAction: n })} /></Field>
         <Field label="远程"><input type="checkbox" checked={f.ranged} onChange={(e) => set({ ranged: e.target.checked })} style={{ height: 28 }} /></Field>
       </div>
-      <div className="tiny faint">图鉴里没有的怪物在这里手填，数值都可以在战斗中手动调整。</div>
+      <div className="tiny faint">可在此手动录入图鉴未收录的怪物，所有数值均可在战斗中随时调整。</div>
     </Dialog>
   );
 }
@@ -330,9 +330,9 @@ export function SettingsDialog({ s, ui, onClose }: { s: Session; ui: CombatUi; o
         value={dice[user] ?? ''}
         onChange={(e) => combat.setDice(user, e.target.value as DiceMode)}
       >
-        <option value="">{inherit ? '跟随默认' : '按身份（玩家：伤害骰自动、其余确认；DM：全自动）'}</option>
-        <option value="confirmNoDamage">伤害骰自动，其余点一下确认</option>
-        <option value="confirm">每颗骰子都点一下确认</option>
+        <option value="">{inherit ? '跟随默认' : '按身份默认（玩家：伤害自动、其余确认；DM：全自动）'}</option>
+        <option value="confirmNoDamage">伤害骰自动，其余确认</option>
+        <option value="confirm">所有骰子均需确认</option>
         <option value="engine">全自动</option>
         <option value="physical">实体骰（手动输入）</option>
       </select>
@@ -345,23 +345,23 @@ export function SettingsDialog({ s, ui, onClose }: { s: Session; ui: CombatUi; o
         <Field label="怪物降到 0 生命值">
           <select value={st.monsterAt0} onChange={(e) => put({ monsterAt0: e.target.value as Settings['monsterAt0'] })}>
             <option value="dead">直接死亡</option>
-            <option value="unconscious">昏迷（DM 决定生死）</option>
+            <option value="unconscious">昏迷（由 DM 裁定生死）</option>
           </select>
         </Field>
         <Field label="反应时机">
           <select value={st.reactionTiming} onChange={(e) => put({ reactionTiming: e.target.value as Settings['reactionTiming'] })}>
-            <option value="afterResult">看到结果再决定</option>
+            <option value="afterResult">见结果后决定</option>
             <option value="raw">按规则原文（命中前决定）</option>
           </select>
         </Field>
-        <Field label="规则有推测时">
+        <Field label="规则存在推测项时">
           <select value={st.useGuesses ? 'y' : 'n'} onChange={(e) => put({ useGuesses: e.target.value === 'y' })}>
-            <option value="y">直接按推测走（回执上标出来）</option>
-            <option value="n">一律问我</option>
+            <option value="y">按推测自动执行（在日志中标注）</option>
+            <option value="n">全部弹窗询问</option>
           </select>
         </Field>
       </div>
-      <div className="tiny faint">上面三项会作为一笔操作记进日志，可以撤销。</div>
+      <div className="tiny faint">以上三项设置将记录至日志，并支持撤销。</div>
       <hr className="rule" />
       </>}
       <div className="formgrid">
@@ -369,10 +369,10 @@ export function SettingsDialog({ s, ui, onClose }: { s: Session; ui: CombatUi; o
         {dm && diceSel('dm', 'DM / 怪物', true)}
         {pcs.map((c) => diceSel(c.controller, c.name, true))}
       </div>
-      {!pcs.length && !dm && <div className="muted small">你在这场遭遇里还没有角色。</div>}
+      {!pcs.length && !dm && <div className="muted small">你在本场遭遇中暂无角色。</div>}
       <div className="tiny faint">
-        骰子来源按人设置，只影响之后新掷的骰子；撤销、重放、事后裁定都复用已经掷出的骰面。
-        {remote && '选「实体骰」后，轮到你掷骰时会弹出框让你填骰面。'}
+        掷骰方式按角色独立配置，仅对后续新掷骰生效；撤销、重放与裁定均复用已记录的骰面。
+        {remote && '选择「实体骰」后，轮到你掷骰时将弹出输入框以录入实际点数。'}
       </div>
       <hr className="rule" />
       <h3 className="serif" style={{ margin: '4px 0 6px' }}>3D 掷骰动画</h3>
@@ -583,7 +583,7 @@ export function WildShapeDialog({ s, pick, loadMonsters, onClose }: { s: Session
       {/* 角色卡上勾选的「已知形态」：和卡面（建卡页的荒野形态面板）对上，优先列出来 */}
       {(v.knownForms ?? []).length > 0 && (
         <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginBottom: 8 }}>
-          <span className="tiny faint">已知形态（卡上选的）：</span>
+          <span className="tiny faint">已知形态：</span>
           {(v.knownForms ?? []).map((nm) => {
             // 名字匹配放宽：中文名 / 英文原名 / 去空白都算（以前要求完全相等，图鉴里带英文的会 match 不到）
             const norm = (x: unknown) => String(x ?? '').replace(/\s/g, '').toLowerCase();
@@ -593,7 +593,7 @@ export function WildShapeDialog({ s, pick, loadMonsters, onClose }: { s: Session
               <button
                 key={nm}
                 className={'chip' + (on ? ' on' : '')}
-                title={hit ? '卡上勾选的已知形态' : '图鉴里没找到这个名字（可能在别的书里）'}
+                title={hit ? '人物卡中已选的已知形态' : '未在当前图鉴中匹配到该名称'}
                 onClick={() => { if (hit) setSelectedMonster(hit); }}
               >{nm}{!hit && <span className="faint"> ?</span>}</button>
             );
@@ -619,7 +619,7 @@ export function WildShapeDialog({ s, pick, loadMonsters, onClose }: { s: Session
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="在图鉴中搜索野兽（中文或英文）" style={{ flex: 1, minWidth: 0 }} />
           </div>
           <div className="bestiary-rows">
-            {!monsters && <div className="tiny faint">正在加载怪物图鉴…（可直接点上方常用形态）</div>}
+            {!monsters && <div className="tiny faint">正在加载怪物图鉴…（可直接选择上方常用形态）</div>}
             {monsters && bookBeasts.slice(0, 150).map((m) => (
               <button
                 key={`${m.source}:${m.name}`}
@@ -630,12 +630,12 @@ export function WildShapeDialog({ s, pick, loadMonsters, onClose }: { s: Session
                 <span className="tiny faint">CR {crFmt(crNum(m.cr))}{m.speed?.fly ? ' · 飞行' : ''}</span>
               </button>
             ))}
-            {monsters && !bookBeasts.length && <div className="tiny faint">图鉴中没有符合条件的野兽。</div>}
+            {monsters && !bookBeasts.length && <div className="tiny faint">图鉴中暂无符合条件的野兽。</div>}
           </div>
         </div>
         <div className="bestiary-preview">
           {!currentView ? (
-            <div className="empty">在左边或上方挑一个野兽形态。</div>
+            <div className="empty">请从左侧或上方选择一个野兽形态。</div>
           ) : (
             <>
               <div className="serif" style={{ fontSize: 18 }}>{currentView.name}</div>
@@ -710,8 +710,8 @@ export function SummonDialog({ s, summonerId, loadMonsters, onClose }: { s: Sess
   const tabs = (
     <div className="row" style={{ gap: 4, marginBottom: 8 }}>
       {loadMonsters && <button className={'btn sm' + (tab === 'book' ? ' on' : '')} onClick={() => setTab('book')}>图鉴</button>}
-      <button className={'btn sm' + (tab === 'text' ? ' on' : '')} onClick={() => setTab('text')}>贴文本</button>
-      <button className={'btn sm' + (tab === 'custom' ? ' on' : '')} onClick={() => setTab('custom')}>快速填</button>
+      <button className={'btn sm' + (tab === 'text' ? ' on' : '')} onClick={() => setTab('text')}>粘贴文本</button>
+      <button className={'btn sm' + (tab === 'custom' ? ' on' : '')} onClick={() => setTab('custom')}>快速创建</button>
       <span className="tiny faint" style={{ marginLeft: 'auto' }}>归属：{summoner?.name ?? summonerId}（同阵营、紧随其后行动）</span>
     </div>
   );

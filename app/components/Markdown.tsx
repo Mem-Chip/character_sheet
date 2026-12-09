@@ -135,20 +135,20 @@ function span(t: Token, c: MdCtx): ReactNode {
       const target = resolveHref(c.vault, l.href, c.doc.path);
       if (target) return <NoteLink t={target} c={c}>{inline(l.tokens, c)}</NoteLink>;
       if (/^https?:/i.test(l.href)) return <a href={l.href} target="_blank" rel="noopener noreferrer">{inline(l.tokens, c)}</a>;
-      return <span className="nt-link missing" title={`找不到：${l.href}`}>{inline(l.tokens, c)}</span>;
+      return <span className="nt-link missing" title={`未找到目标：${l.href}`}>{inline(l.tokens, c)}</span>;
     }
     case 'image': {
       const im = t as Tokens.Image;
       const target = resolveHref(c.vault, im.href, c.doc.path);
       const src = target ? c.url(target.path) : /^https?:/i.test(im.href) ? im.href : null;
-      return src ? <img className="nt-img" src={src} alt={im.text} title={im.title ?? undefined} /> : <span className="nt-link missing">［图：{im.text || im.href}］</span>;
+      return src ? <img className="nt-img" src={src} alt={im.text} title={im.title ?? undefined} /> : <span className="nt-link missing">［图片：{im.text || im.href}］</span>;
     }
     case 'wikilink': {
       const w = t as unknown as WikiToken;
       const target = resolveLink(c.vault, w.target, w.heading, c.doc.path);
       const label = w.label ?? (w.heading ? (w.target ? `${w.target} › ${w.heading}` : w.heading) : w.target);
       if (w.embed && target && isImage(target.path)) { const u = c.url(target.path); if (u) return <img className="nt-img" src={u} alt={label} />; }
-      if (!target) return <span className="nt-link missing" title="资料夹里没有这个文件">{label}</span>;
+      if (!target) return <span className="nt-link missing" title="资料库中未找到该文件">{label}</span>;
       return <NoteLink t={target} c={c}>{label}</NoteLink>;
     }
     case 'html': return (t as Tokens.HTML).text.match(/^<br\s*\/?>$/i) ? <br /> : (t as Tokens.HTML).text;
@@ -192,7 +192,7 @@ function NoteLink({ t, c, auto, children }: { t: Target; c: MdCtx; auto?: boolea
   return (
     <a
       href="#" className={'nt-link' + (auto ? ' auto' : '') + (t.missingHeading ? ' partial' : '')}
-      title={t.missingHeading ? `「${t.missingHeading}」这一节没找到，会打开整个文件` : undefined}
+      title={t.missingHeading ? `未找到「${t.missingHeading}」章节，将打开完整文件` : undefined}
       onClick={click} onAuxClick={(e) => { if (e.button === 1) click(e); }}
       onMouseEnter={(e) => c.hover(t, e.currentTarget)} onMouseLeave={() => c.hover(null, null)}
     >{children}</a>

@@ -38,7 +38,7 @@ const abil = (a: unknown) => (a ? ABIL_CN[a as Ability] ?? String(a) : '');
 export type Secret = (id: unknown) => boolean;
 
 const ZONE_WHY: Record<string, string> = {
-  enter: '进入', turnStart: '在里面开始回合', turnEnd: '在里面结束回合', create: '在区域出现的地方', leave: '离开', move: '在里面移动',
+  enter: '进入', turnStart: '在区域内开始回合', turnEnd: '在区域内结束回合', create: '处在区域生成的位置', leave: '离开', move: '在区域内移动',
 };
 
 /** dark：这次掷骰在当前视角下是暗骰（不给骰面和明细）；不给 = 掷骰的人是要保密的就算暗骰 */
@@ -84,7 +84,7 @@ export function describe(ev: GameEvent, name: (id: unknown) => string, secret: S
     }
     case 'healed': return secret(p.target) ? L(`${name(p.target)} 恢复了生命值`, 'heal') : L(`${name(p.target)} 恢复 ${p.amount} 点生命值（${p.label}）　${p.hpBefore} → ${p.hpAfter}`, 'heal');
     case 'tempHpGained': return L(`${name(p.target)} 获得 ${p.amount} 点临时生命值${p.kept !== p.amount ? `（保留较高的 ${p.kept}）` : ''}`, 'heal');
-    case 'effectApplied': return L(p.carried ? `${name(p.bearer)} 身上还有「${p.name}」（人物卡上带来的）` : `${name(p.bearer)} 获得「${p.name}」${p.source && p.source !== p.bearer ? `（来自 ${name(p.source)}）` : ''}`);
+    case 'effectApplied': return L(p.carried ? `${name(p.bearer)} 携带人物卡效应「${p.name}」` : `${name(p.bearer)} 获得「${p.name}」${p.source && p.source !== p.bearer ? `（来自 ${name(p.source)}）` : ''}`);
     case 'effectEnded': return L(`${name(p.bearer)} 的「${p.name}」结束${p.reason ? `（${p.reason}）` : ''}`);
     case 'effectBlocked': return L(p.reason, 'warn');
     case 'effectLevel': return L(`${name(p.bearer)} 的「${p.name}」到 ${p.level} 级`, 'warn');
@@ -94,19 +94,19 @@ export function describe(ev: GameEvent, name: (id: unknown) => string, secret: S
     case 'triggerFired': return L(`${name(p.owner)}：${p.label}`, 'warn');
     case 'note': return L(String(p.text));
     case 'moved': return p.forced ? L(`${name(p.id)} 被移动到新位置`) : null;
-    case 'leftReach': return L(`${name(p.id)} 离开了 ${name(p.from)} 的触及范围${p.provokes === false ? '（撤离了，不引发借机攻击）' : ''}`, 'warn');
+    case 'leftReach': return L(`${name(p.id)} 离开了 ${name(p.from)} 的触及范围${p.provokes === false ? '（已撤离，不引发借机攻击）' : ''}`, 'warn');
     case 'enteredReach': return L(`${name(p.id)} 进入了 ${name(p.of)} 的触及范围`);
     case 'summoned': return L(`${name(p.by)} 召唤出 ${p.name}`);
     case 'zoneCreated': return L(`地图上出现区域「${p.zone.name}」`);
     case 'zoneRemoved': return L(`区域「${p.name}」消失${p.reason ? `（${p.reason}）` : ''}`);
-    case 'zoneMoved': return L(`区域「${p.name}」挪到了新位置`);
+    case 'zoneMoved': return L(`区域「${p.name}」移动至新位置`);
     case 'zoneHit': return L(`${name(p.id)} ${ZONE_WHY[p.why] ?? '碰到'}：区域「${p.name}」`, 'warn');
     case 'died': return L(`${name(p.id)} 死亡（${p.reason}）`, 'danger');
     case 'deathSaveResult': return L(`${name(p.id)}：${p.result}`, 'heal');
     case 'deathSaveFailed': return L(`${name(p.id)} 死亡豁免失败 ×${p.failures}（${p.by}）`, 'danger');
     case 'stableChanged': return p.stable ? L(`${name(p.id)} 伤势稳定`) : null;
     case 'manualOverride': return p.what === 'hp' && secret(p.id) ? L(`DM 调整了 ${name(p.id)} 的生命值`, 'dm') : L(`DM：${overrideText(p, name)}`, 'dm');
-    case 'ruleError': return L(`规则出错：${p.where}：${p.message}`, 'danger');
+    case 'ruleError': return L(`规则结算异常：${p.where} — ${p.message}`, 'danger');
     case 'restStarted': return L(`${p.kind === 'long' ? '长休' : '短休'}开始`, 'head');
     case 'restCompleted': return L(`${p.kind === 'long' ? '长休' : '短休'}结束`);
     case 'timeAdvanced': return L(`时间流逝 ${p.minutes} 分钟`);
@@ -133,7 +133,7 @@ function overrideText(p: P, name: (id: unknown) => string): string {
     case 'effectLevel': return `把 ${name(p.bearer)} 的「${p.name}」调到 ${p.level} 级`;
     case 'groupRoll': {
       const dmg = p.damage as { dice: string; type: string } | undefined;
-      return `${(p.ids as string[]).map(name).join('、')} 做${p.label}${dmg ? `，没过的受 ${dmg.dice} ${dmg.type}伤害，${p.half ? '过了的减半' : '过了的不受伤害'}` : ''}`;
+      return `${(p.ids as string[]).map(name).join('、')} 进行${p.label}${dmg ? `，失败受到 ${dmg.dice} ${dmg.type}伤害，${p.half ? '成功减半' : '成功不受伤害'}` : ''}`;
     }
     case 'economy': return `${name(p.id)} 的${Object.entries(p.patch as Record<string, number>).map(([k, v]) => `${({ action: '动作', bonus: '附赠动作', reaction: '反应', move: '移动' } as Record<string, string>)[k] ?? k}${k === 'move' ? ` ${v} 尺` : v ? '可用' : '已用'}`).join('、')}`;
     case 'usage': return `${name(p.id)} 的${p.slot != null ? ` ${p.slot} 环${p.pact ? '契约' : ''}法术位` : p.hitDie != null ? ` d${p.hitDie} 生命骰` : `「${p.resource}」`}已用次数改为 ${p.used}`;
@@ -195,13 +195,13 @@ export function txTitle(cmd: { type: string } & P, name: (id: unknown) => string
     case 'tempHp': return '临时生命值';
     case 'manualCast': return `${name(cmd.actor)} 施放「${cmd.spell}」`;
     case 'setUsage': return '调整次数';
-    case 'spendHitDie': return `${name(cmd.id)} 花生命骰`;
+    case 'spendHitDie': return `${name(cmd.id)} 消耗生命骰`;
     case 'setEconomy': return `${name(cmd.id)} 调整动作`;
     case 'endConcentration': return `${name(cmd.id)} 终止专注`;
     case 'move': return `${name(cmd.id)} 移动`;
-    case 'createZone': return `DM 放下区域「${cmd.zone.name}」`;
+    case 'createZone': return `DM 创建区域「${cmd.zone.name}」`;
     case 'removeZone': return '删除区域';
-    case 'moveZone': return '挪动区域';
+    case 'moveZone': return '移动区域';
     case 'advanceTime': return `时间流逝 ${cmd.minutes} 分钟`;
     case 'rest': return `${cmd.ids?.length === 1 ? `${name(cmd.ids[0])} ` : ''}${cmd.kind === 'long' ? '长休' : '短休'}`;
     case 'setSettings': return '设置';

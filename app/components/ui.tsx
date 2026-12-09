@@ -39,7 +39,7 @@ export function Pips(p: { max: number; used: number; onChange?: (used: number) =
           key={i}
           type="button"
           className={'pip' + (i < p.used ? ' used' : '')}
-          aria-label={i < p.used ? `恢复到 ${i} 次已用` : `用掉到第 ${i + 1} 次`}
+          aria-label={i < p.used ? `恢复至已用 ${i} 次` : `标记已用 ${i + 1} 次`}
           onClick={() => p.onChange?.(i < p.used ? i : i + 1)}
         />
       ))}

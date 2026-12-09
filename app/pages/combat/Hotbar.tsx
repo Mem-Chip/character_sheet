@@ -57,16 +57,16 @@ export function AimBar({ ui, name }: { ui: CombatUi; name: Namer }) {
         <span className="num">{a.picks.length}{a.max != null ? ` / ${a.max}` : ''}</span>
         <span className="tiny faint">
           {a.area
-            ? `在地图上点一下放范围${a.area.self ? (a.area.area.shape === 'emanation' || a.area.area.shape === 'sphere' || a.area.area.shape === 'cylinder' ? '（以你为中心）' : '（从你身上出发，跟着鼠标转向）') : ''}，圈里的人自动选中；先攻条里点人可以加减`
-            : `${a.repeat ? '同一个可以选好几次 · ' : ''}点棋子或先攻条里的人加进来，右键去掉${a.max != null && a.max > 1 ? '；可以少选' : ''}`}
+            ? `点击地图放置范围${a.area.self ? (a.area.area.shape === 'emanation' || a.area.area.shape === 'sphere' || a.area.area.shape === 'cylinder' ? '（以自身为中心）' : '（从自身出发，随指针转向）') : ''}，范围内的单位将自动选中；也可在先攻条手动增减`
+            : `${a.repeat ? '允许重复选择同一目标 · ' : ''}点击棋子或先攻条添加目标，右键移除${a.max != null && a.max > 1 ? '（可少选）' : ''}`}
           {a.range != null && !a.area?.self ? ` · 射程 ${a.range} 尺` : ''}
         </span>
       </div>
       <div className="aim-picks">
         {[...counts].map(([id, n]) => (
-          <button key={id} className="tag" onClick={() => combat.aimUnpick(id)} title="去掉一个">{combat.isHidden(id) ? '看不见的东西' : name(id)}{n > 1 ? ` ×${n}` : ''} ✕</button>
+          <button key={id} className="tag" onClick={() => combat.aimUnpick(id)} title="移除一个">{combat.isHidden(id) ? '未知目标' : name(id)}{n > 1 ? ` ×${n}` : ''} ✕</button>
         ))}
-        {!a.picks.length && <span className="faint small">还没选。</span>}
+        {!a.picks.length && <span className="faint small">尚未选择目标。</span>}
         <span style={{ flex: 1 }} />
         <button className="btn sm" onClick={combat.aimCancel}>取消</button>
         <button className="btn primary" disabled={!a.picks.length && !a.placed} onClick={combat.aimConfirm}>确认{a.cmd.type === 'useAction' && a.cmd.slotLevel ? `（${a.cmd.slotLevel} 环）` : ''}</button>
@@ -84,7 +84,7 @@ export function CharCard({ s, ui, engine, name, open, onOpen }: {
   const [castAt, setCastAt] = useCastAt();
   const hiddenRes = useHiddenRes(id ?? '');
 
-  if (!id) return <div className="char-empty muted small">点地图上的棋子或者先攻条里的人，选中谁就在这里看谁。</div>;
+  if (!id) return <div className="char-empty muted small">点击地图棋子或先攻条中的单位以查看详情。</div>;
 
   // 展开：完整的角色详情，贴左边整个高度
   if (open) {
@@ -93,7 +93,7 @@ export function CharCard({ s, ui, engine, name, open, onOpen }: {
         <div className="char-bar">
           <b className="serif">角色详情</b>
           <span style={{ flex: 1 }} />
-          <button className="btn ghost sm" onClick={() => onOpen(false)} title="收回左下角的小框，工具条回来">收起详情</button>
+          <button className="btn ghost sm" onClick={() => onOpen(false)} title="收起详情面板">收起详情</button>
         </div>
         <div className="char-body detail"><Actor s={s} ui={ui} engine={engine} name={name} /></div>
       </>
@@ -131,7 +131,7 @@ export function CharCard({ s, ui, engine, name, open, onOpen }: {
         const lb = effectLabel(e.name);
         // DM 手动挂的（/mod、/cond）：点 ✕ 拿掉
         const x = (!r || r.role === 'dm') && (e.origin?.kind === 'manual' || e.origin?.kind === 'condition')
-          ? <button className="tag-x" title="去掉这个效应" onClick={() => combat.dispatch({ type: 'removeEffect', id: e.id })}>✕</button> : null;
+          ? <button className="tag-x" title="移除此效应" onClick={() => combat.dispatch({ type: 'removeEffect', id: e.id })}>✕</button> : null;
         if (lb.cond) return <span key={e.id} className="tag"><Term kind="condition" name={lb.cond}>{lb.text}</Term>{lb.from && <small className="faint"> · {t ? <Term {...t}>{lb.from}</Term> : lb.from}</small>}{x}</span>;
         return <span key={e.id} className="tag">{t ? <Term {...t}>{e.name}</Term> : e.name}{x}</span>;
       })}
@@ -144,9 +144,9 @@ export function CharCard({ s, ui, engine, name, open, onOpen }: {
     return (
       <div className="char-body">
         <div className="hot-name serif">{c.name}<small>{v.size} {v.type}</small></div>
-        <div className="hot-wound">{c.live.dead ? '已经死亡' : woundOf(c.live.hp, v.hpMax)}</div>
+        <div className="hot-wound">{c.live.dead ? '已死亡' : woundOf(c.live.hp, v.hpMax)}</div>
         {effTags}
-        <span className="faint small">具体数值只有 DM 看得到。</span>
+        <span className="faint small">详细数值仅 DM 可见。</span>
       </div>
     );
   }
@@ -175,7 +175,7 @@ export function CharCard({ s, ui, engine, name, open, onOpen }: {
             {/* 点一下在「可用 / 已用」之间切换（裁定、规则没覆盖到的额外动作），记进日志 */}
             {(['action', 'bonus', 'reaction'] as const).map((k) => (
               <button key={k} className={econ[k] ? 'on' : ''} disabled={!mine}
-                title={`${ECON_CN[k]}：${econ[k] ? `可用${econ[k] > 1 ? ` ×${econ[k]}` : ''}` : '已用'}。点一下手动改成${econ[k] ? '已用' : '可用'}`}
+                title={`${ECON_CN[k]}：${econ[k] ? `可用${econ[k] > 1 ? ` ×${econ[k]}` : ''}` : '已用'}（点击切换状态）`}
                 onClick={() => combat.dispatch({ type: 'setEconomy', id, patch: { [k]: econ[k] ? 0 : 1 } })}>
                 <CostIcon kind={k} />{ECON_CN[k]}{econ[k] > 1 ? `×${econ[k]}` : ''}
               </button>
@@ -191,7 +191,7 @@ export function CharCard({ s, ui, engine, name, open, onOpen }: {
               return (
                 <button
                   key={L} className={'slot-pick' + (on ? ' on' : '')} disabled={!left || !mine}
-                  title={on ? '取消：回到默认（最低环）' : `${L} 环法术位：剩 ${left} / ${n}。点一下，下一个法术按 ${L} 环放`}
+                  title={on ? '取消指定环阶（恢复默认最低环）' : `${L} 环法术位（剩余 ${left} / ${n}），点击以指定下次施法环阶`}
                   onClick={() => setCastAt(on ? null : { id, L: Number(L) })}
                 >
                   <i>{L}</i>{Array.from({ length: n }, (_, k) => <b key={k} className={k < left ? 'on' : ''} />)}
@@ -212,10 +212,10 @@ export function CharCard({ s, ui, engine, name, open, onOpen }: {
                   {tr ? <Term {...tr} inButton><Clip text={label} /></Term> : <Clip text={label} />}
                   <b className="num">{n - used}<small>/{n}</small></b>
                   {mine && <>
-                    <button className="tag-x" disabled={used >= n} onClick={() => set(used + 1)} title="用掉 1">−</button>
+                    <button className="tag-x" disabled={used >= n} onClick={() => set(used + 1)} title="消耗 1">−</button>
                     <button className="tag-x" disabled={used <= 0} onClick={() => set(used - 1)} title="恢复 1">+</button>
                   </>}
-                  <button className="tag-x" onClick={() => setResHidden(id, k, true)} title="从人物框拿掉（「详情」的资源表里可以加回来）">✕</button>
+                  <button className="tag-x" onClick={() => setResHidden(id, k, true)} title="从人物框隐藏（可在「详情」资源列表中恢复显示）">✕</button>
                 </span>
               );
             })}
@@ -224,7 +224,7 @@ export function CharCard({ s, ui, engine, name, open, onOpen }: {
         {c.live.hp === 0 && !c.live.dead && c.kind === 'pc' && <div className="dangerline">死亡豁免 {c.live.deathSaves.s}✓ {c.live.deathSaves.f}✗</div>}
         {effTags}
       </div>
-      <button className="char-open" onClick={() => onOpen(true)} title="效应、手动调整、资源明细、检定：贴左边整个高度展开，工具条先收起来">展开详情 ▸</button>
+      <button className="char-open" onClick={() => onOpen(true)} title="展开完整角色详情面板（含效应、手动调整与资源明细）">展开详情 ▸</button>
     </>
   );
 }
@@ -274,7 +274,7 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
   const [rollTab, setRollTab] = useState<'abil' | 'skill'>('abil');
   const [rollDc, setRollDc] = useState('');
 
-  const fold = <button className="btn ghost sm hot-fold" onClick={onToggle} title={collapsed ? '展开全部动作' : '收起全部动作，只留快捷栏'}>{collapsed ? '全部动作 ▴' : '收起 ▾'}</button>;
+  const fold = <button className="btn ghost sm hot-fold" onClick={onToggle} title={collapsed ? '展开全部动作' : '收起全部动作，仅保留快捷栏'}>{collapsed ? '全部动作 ▴' : '收起 ▾'}</button>;
   const c = id ? s.state.combatants[id] : null;
   const mine = !!id && combat.canControl(id);
   const isPc = c?.kind === 'pc';
@@ -283,7 +283,7 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
       {turnButton}
       <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
         <button className={'btn sm' + (quickRoll ? ' on' : '')} style={{ flex: 1 }} disabled={!mine || combat.isSecret(id)} onClick={() => setQuickRoll(!quickRoll)} title={isPc ? '快速选择六围检定、豁免或技能检定' : '快速选择六围检定或豁免'}>掷骰</button>
-        <button className={'btn sm' + (manage ? ' on' : '')} style={{ flex: 1 }} disabled={!id || combat.isSecret(id)} onClick={() => setManage(!manage)} title="生命骰、法术位、次数；时机能力要不要问">资源</button>
+        <button className={'btn sm' + (manage ? ' on' : '')} style={{ flex: 1 }} disabled={!id || combat.isSecret(id)} onClick={() => setManage(!manage)} title="管理生命骰、法术位、资源次数及触发询问">资源</button>
       </div>
       {fold}
       {/* 图标的许可（CC BY 3.0）要求写出处 */}
@@ -291,8 +291,8 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
     </div>
   );
 
-  if (!id || !c) return <div className={'hotbar' + (collapsed ? ' folded' : '')}><div className="hot-empty muted small">选中一个人，这里列出他能做的事。</div>{end}</div>;
-  if (combat.isSecret(id)) return <div className={'hotbar' + (collapsed ? ' folded' : '')}><div className="hot-empty muted small">别人的怪物：具体能做什么只有 DM 看得到。</div>{end}</div>;
+  if (!id || !c) return <div className={'hotbar' + (collapsed ? ' folded' : '')}><div className="hot-empty muted small">选择一个单位以查看可用动作。</div>{end}</div>;
+  if (combat.isSecret(id)) return <div className={'hotbar' + (collapsed ? ' folded' : '')}><div className="hot-empty muted small">敌方或中立单位的动作列表仅 DM 可见。</div>{end}</div>;
 
   const v = s.view(id);
   const inCombat = s.state.round !== null;
@@ -344,14 +344,14 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
     const kc = costKind(it, e.r);
     const lead = [
       // 名字在悬停卡片的标题上，这里不重复
-      e.r ? '借机攻击：用反应打' : '',
+      e.r ? '借机攻击（消耗反应）' : '',
       [COST_CN[kc], it.sub].filter(Boolean).join(' · '),
-      it.slot ? (lvl != null ? `按 ${lvl} 环放` : '没有能用的法术位') : '',
-      again ? `再打一次 · 还剩 ${econ.attacksLeft} 次攻击` : '',
-      it.held === false ? '不在手上：攻击时顺手拔出（借机攻击用不了）' : '',
-      left != null ? `还剩 ${left} 个` : '',
+      it.slot ? (lvl != null ? `以 ${lvl} 环施放` : '无可用法术位') : '',
+      again ? `额外攻击（剩余 ${econ.attacksLeft} 次）` : '',
+      it.held === false ? '未持握（攻击时自动拔出，不可用于借机攻击）' : '',
+      left != null ? `剩余 ${left}` : '',
       !okOf(e) && it.why ? '✗ ' + it.why : '',
-      it.passive ? '时机到了会问，不能主动点' : n == null ? `右键：${pinned ? '从快捷栏拿掉' : '钉到快捷栏'}` : `数字键 ${n + 1} · 右键：从快捷栏拿掉`,
+      it.passive ? '满足触发条件时自动询问，无法主动施放' : n == null ? `右键：${pinned ? '从快捷栏移除' : '固定到快捷栏'}` : `快捷键 ${n + 1} · 右键：从快捷栏移除`,
     ].filter(Boolean);
     return (
       <span key={e.key} className="hot-act-wrap">
@@ -416,19 +416,19 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
         <span className="hot-targets">
           {targets.length
             ? <>目标 {targets.map((t) => (
-              <button key={t} className="tag" onClick={() => combat.toggleTarget(t)} title="不再以它为目标">
-                {combat.isHidden(t) ? '看不见的东西' : name(t)} ✕
+              <button key={t} className="tag" onClick={() => combat.toggleTarget(t)} title="取消目标">
+                {combat.isHidden(t) ? '未知目标' : name(t)} ✕
               </button>
             ))}</>
-            : <span className="faint">没选目标：点攻击、法术时再在地图上点</span>}
+            : <span className="faint">未选择目标（使用攻击或法术时可在地图上选取）</span>}
         </span>
         <span style={{ flex: 1 }} />
-        {at != null && <span className="tiny cast-at">按 {at} 环放 <button className="tag-x" onClick={() => setCastAt(null)} title="回到默认（最低环）">✕</button></span>}
+        {at != null && <span className="tiny cast-at">以 {at} 环施放 <button className="tag-x" onClick={() => setCastAt(null)} title="恢复默认最低环阶">✕</button></span>}
       </div>
       <div className="hot-quick">
         {quick.length
           ? quick.slice(0, 9).map((e, n) => actBtn(e, n))
-          : <span className="faint small">在全部动作里任何一个按钮上点右键，就钉到这里；数字键 1～9 直接用。</span>}
+          : <span className="faint small">右键点击动作列表中的任意项目可固定至此，按数字键 1–9 快速触发。</span>}
       </div>
     </>
   );
@@ -438,7 +438,7 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
   else if (manage) {
     body = <>
       <div className="hot-tabs">
-        <button className="on">资源 / 时机能力</button>
+        <button className="on">资源与触发</button>
         <span style={{ flex: 1 }} />
         <button className="btn ghost sm" onClick={() => setManage(false)} style={{ marginBottom: 2 }}>返回动作</button>
       </div>
@@ -519,7 +519,7 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
           <h4><CostIcon kind="action" />动作<span>{econState('action')}</span></h4>
           <div className="hot-col-list">
             {mainActs.map((e) => actBtn(e))}
-            {!mainActs.length && <span className="faint small">没有要花动作的攻击、法术或特性。</span>}
+            {!mainActs.length && <span className="faint small">暂无消耗动作的攻击、法术或特性。</span>}
           </div>
           {general.length > 0 && (
             <details className="hot-more">
@@ -533,19 +533,19 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
           <h4><CostIcon kind="bonus" />附赠<span>{econState('bonus')}</span></h4>
           <div className="hot-col-list">
             {bonusCol.map((e) => actBtn(e))}
-            {!bonusCol.length && <span className="faint small">没有附赠动作。</span>}
+            {!bonusCol.length && <span className="faint small">暂无附赠动作。</span>}
           </div>
         </div>
         <div className="hot-split" onPointerDown={(e) => startSplit(1, e)} title="拖动调整两列的宽度" />
         <div className="hot-col">
-          <h4><CostIcon kind="reaction" />反应 · 其他<span title="反应、免费动作、要花好几轮的">{inCombat ? `反应${econ.reaction > 0 ? '可用' : '已用'}` : ''}</span></h4>
+          <h4><CostIcon kind="reaction" />反应 · 其他<span title="包含反应、免费动作及长耗时动作">{inCombat ? `反应${econ.reaction > 0 ? '可用' : '已用'}` : ''}</span></h4>
           <div className="hot-col-list">
             {otherActs.map((e) => actBtn(e))}
-            {!otherActs.length && <span className="faint small">没有。</span>}
+            {!otherActs.length && <span className="faint small">暂无。</span>}
           </div>
           {timed.length > 0 && (
             <details className="hot-more">
-              <summary>时机到了会问（{timed.length}）</summary>
+              <summary>时机触发（{timed.length}）</summary>
               <div className="hot-col-list">{timed.map((e) => actBtn(e))}</div>
             </details>
           )}

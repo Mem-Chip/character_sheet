@@ -8,7 +8,7 @@ export function AccountButton() {
   // 打开时是哪个对话框就一直是哪个：登录成功后还要在同一个对话框里问「本机的卡要不要传」
   const [open, setOpen] = useState<null | 'login' | 'account'>(null);
   if (sync.checking) return null;
-  const dot = sync.status === 'error' ? '同步出错' : sync.status === 'syncing' ? '同步中…' : '';
+  const dot = sync.status === 'error' ? '同步失败' : sync.status === 'syncing' ? '同步中…' : '';
   return (
     <>
       <button className={'btn sm' + (sync.user ? '' : ' primary')} onClick={() => setOpen(sync.user ? 'account' : 'login')} title={sync.message || undefined}>
@@ -31,7 +31,7 @@ function LoginDialog({ onClose }: { onClose: () => void }) {
   const [ask, setAsk] = useState<string[] | null>(null);
 
   const submit = async () => {
-    if (mode === 'register' && pw !== pw2) { setErr('两次密码不一样'); return; }
+    if (mode === 'register' && pw !== pw2) { setErr('两次输入的密码不一致'); return; }
     setBusy(true); setErr('');
     try {
       await login(name.trim(), pw, mode === 'register');
@@ -45,12 +45,12 @@ function LoginDialog({ onClose }: { onClose: () => void }) {
 
   if (ask) {
     return (
-      <Dialog title="本机的卡" onClose={() => { uploadLocal(ask, false); onClose(); }} footer={<>
-        <button className="btn" onClick={() => { uploadLocal(ask, false); onClose(); }}>先不传</button>
-        <button className="btn primary" onClick={() => { uploadLocal(ask, true); onClose(); }}>传到我的账户</button>
+      <Dialog title="上传本地角色" onClose={() => { uploadLocal(ask, false); onClose(); }} footer={<>
+        <button className="btn" onClick={() => { uploadLocal(ask, false); onClose(); }}>暂不上传</button>
+        <button className="btn primary" onClick={() => { uploadLocal(ask, true); onClose(); }}>上传到账户</button>
       </>}>
-        <p style={{ marginTop: 0 }}>这台设备上有 {ask.length} 张卡还没传到账户里。传上去之后，换设备登录也能看到，也能带进战役。</p>
-        <p className="small muted" style={{ marginBottom: 0 }}>选「先不传」的卡会留在本机，之后在卡片库里还可以一张张传。</p>
+        <p style={{ marginTop: 0 }}>当前设备上有 {ask.length} 张本地角色卡尚未同步至账户。上传后可跨设备访问并加入战役。</p>
+        <p className="small muted" style={{ marginBottom: 0 }}>选择「暂不上传」的角色将保留在本地，后续仍可在卡片库中单独上传。</p>
       </Dialog>
     );
   }
@@ -64,10 +64,10 @@ function LoginDialog({ onClose }: { onClose: () => void }) {
       <button className="btn primary" disabled={busy || !name.trim() || !pw} onClick={() => void submit()}>{mode === 'login' ? '登录' : '注册并登录'}</button>
     </>}>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        <Field label="名字"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} autoComplete="username" /></Field>
+        <Field label="用户名"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} autoComplete="username" /></Field>
         <Field label="密码"><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></Field>
-        {mode === 'register' && <Field label="再输一次"><input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" /></Field>}
-        {mode === 'register' && <div className="small muted">不用邮箱，名字就是账户。忘了密码找管理员重置。</div>}
+        {mode === 'register' && <Field label="确认密码"><input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" /></Field>}
+        {mode === 'register' && <div className="small muted">无需邮箱，用户名即为登录账号。如需重置密码请联系管理员。</div>}
         {err && <div className="dangerline small">{err}</div>}
         <button type="submit" hidden />
       </form>
@@ -83,23 +83,23 @@ function AccountDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title={sync.user!.name} onClose={onClose} footer={<>
       <button className="btn danger" onClick={() => {
-        if (confirm('退出登录？\n服务器上的卡会从这台设备上拿掉（下次登录回来）；只在本机的卡留着。')) void logout().then(onClose);
+        if (confirm('确认退出登录？云端角色将从本机移除，仅本地创建的未同步角色会保留。')) void logout().then(onClose);
       }}>退出登录</button>
     </>}>
       <div className="stack">
         <div className="small">
-          同步：{sync.status === 'syncing' ? '正在同步…' : sync.status === 'error' ? <span className="dangerline">出错了（{sync.message}），稍后自动重试</span> : '已同步'}
+          同步状态：{sync.status === 'syncing' ? '同步中…' : sync.status === 'error' ? <span className="dangerline">同步失败（{sync.message}），稍后将自动重试</span> : '已同步'}
         </div>
         {sync.message && sync.status !== 'error' && <div className="small muted">{sync.message}</div>}
         <details>
-          <summary className="small">改密码</summary>
+          <summary className="small">修改密码</summary>
           <div className="stack" style={{ marginTop: 8 }}>
-            <Field label="旧密码"><input type="password" value={old} onChange={(e) => setOld(e.target.value)} autoComplete="current-password" /></Field>
+            <Field label="当前密码"><input type="password" value={old} onChange={(e) => setOld(e.target.value)} autoComplete="current-password" /></Field>
             <Field label="新密码"><input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></Field>
             <div className="row">
               <button className="btn sm" disabled={!old || pw.length < 4} onClick={() => {
-                changePassword(old, pw).then(() => { setMsg('改好了'); setOld(''); setPw(''); }, (e: Error) => setMsg(e.message));
-              }}>改密码</button>
+                changePassword(old, pw).then(() => { setMsg('密码已更新'); setOld(''); setPw(''); }, (e: Error) => setMsg(e.message));
+              }}>修改密码</button>
               {msg && <span className="small muted">{msg}</span>}
             </div>
           </div>

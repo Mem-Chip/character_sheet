@@ -23,7 +23,7 @@ export function Library() {
     for (const f of Array.from(files)) {
       try { actions.importJson(await f.text()); got.push(f.name); } catch (e) { setMsg(`${f.name}：${(e as Error).message}`); return; }
     }
-    setMsg(`导入了 ${got.length} 张卡`);
+    setMsg(`已导入 ${got.length} 个角色。`);
     actions.go('library');
   };
 
@@ -47,11 +47,11 @@ export function Library() {
               <div key={c.id} className="panel card-item" onClick={() => actions.open(c.id)}>
                 <div className="spread"><span className="nm">{ch.name || '未命名'}</span><span className="tiny faint">{new Date(c.updatedAt).toLocaleDateString('zh-CN')}</span></div>
                 <div className="small muted">{[ch.race, ch.background].filter(Boolean).join(' · ') || '—'}</div>
-                <div className="small">{cls || '还没选职业'}</div>
+                <div className="small">{cls || '未选择职业'}</div>
                 {sync.user && (
                   <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
                     {c.owner && c.owner.id !== sync.user.id && <Tag tone="accent">来自 {c.owner.name}</Tag>}
-                    {!c.rev && !c.dirty && <Tag tone="warn">只在本机</Tag>}
+                    {!c.rev && !c.dirty && <Tag tone="warn">仅本地</Tag>}
                     {c.dirty && !c.localOnly && <Tag>未同步</Tag>}
                     {c.campaignId && <Tag>在战役中</Tag>}
                   </div>
@@ -60,9 +60,9 @@ export function Library() {
                   <button className="btn sm" onClick={() => actions.open(c.id)}>打开</button>
                   <button className="btn sm" onClick={() => actions.duplicate(c.id)}>复制</button>
                   <button className="btn sm" onClick={() => download(`${ch.name || '人物卡'}.json`, actions.exportJson(c.id))}>导出</button>
-                  {sync.user && !c.rev && !c.dirty && <button className="btn sm" onClick={() => uploadOne(c.id)}>传到账户</button>}
+                  {sync.user && !c.rev && !c.dirty && <button className="btn sm" onClick={() => uploadOne(c.id)}>上传到账户</button>}
                   {(!c.owner || c.owner.id === sync.user?.id) && (
-                    <button className="btn ghost sm danger" onClick={() => { if (confirm(`删除「${ch.name || '未命名'}」？${c.rev ? '账户里的这张也会删掉。' : ''}这一步不能撤销。`)) actions.remove(c.id); }}>删除</button>
+                    <button className="btn ghost sm danger" onClick={() => { if (confirm(`删除角色「${ch.name || '未命名'}」？${c.rev ? '账户中的这张卡也将一并删除，' : ''}此操作不可撤销。`)) actions.remove(c.id); }}>删除</button>
                   )}
                 </div>
               </div>
@@ -71,11 +71,11 @@ export function Library() {
         </div>
       ) : (
         <Panel title="从这里开始">
-          <p className="muted" style={{ marginTop: 0 }}>新建一张卡，导入原项目或本项目导出的 JSON，或者先加几张示例角色看看。</p>
+          <p className="muted" style={{ marginTop: 0 }}>暂无角色，可新建角色、导入 JSON 文件，或加载示例角色体验。</p>
           <button className="btn" onClick={() => {
             for (const s of (samples as Array<{ id: string; char: Json }>).filter((x) => SAMPLE_IDS.includes(x.id)).reverse()) actions.create(structuredClone(s.char));
             actions.go('library');
-          }}>加入示例角色</button>
+          }}>加载示例角色</button>
         </Panel>
       )}
     </div>

@@ -46,5 +46,5 @@ export function withEffectNumbers(engine: Engine, char: CharData, sheet: Json): 
 /** 悬停提示：「卡上 12，效应后 15（法师护甲）」 */
 export function fxTitle(fx: EffectNumbers | undefined, k: 'ac' | 'speed' | 'hpMax' | 'dc'): string | undefined {
   const p = fx?.[k];
-  return p ? `不算效应是 ${p[0]}，现在 ${p[1]}（身上的效应：${fx!.names.join('、')}）` : undefined;
+  return p ? `基础值 ${p[0]}，当前 ${p[1]}（生效效应：${fx!.names.join('、')}）` : undefined;
 }

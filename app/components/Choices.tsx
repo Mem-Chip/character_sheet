@@ -86,7 +86,7 @@ function FeatSlotChoice(p: { engine: Engine; id: string; char: CharData; sheet: 
           const on = name === x.feat.name;
           const had = !on && owned.includes(x.feat.name) && !x.feat.repeatable;
           const disabled = (!on && !x.ok) || had;
-          const reason = !x.ok ? x.reasons.join('；') : had ? `${x.feat.name}：别处已经有了` : undefined;
+          const reason = !x.ok ? x.reasons.join('；') : had ? `${x.feat.name}：已在其他来源获得` : undefined;
           return (
             <button
               key={x.feat.name}
@@ -216,7 +216,7 @@ function Choice(p: { engine: Engine; id: string; char: CharData; sheet: Json; ch
                 key={o.value}
                 className={'chip' + (on ? ' on' : '')}
                 disabled={(full && need > 1) || had}
-                title={had ? `${o.label}：别处已经有了` : undefined}
+                title={had ? `${o.label}：已在其他来源获得` : undefined}
                 onClick={() => {
                   if (need === 1) write(on ? null : (isSub || ch.pick ? o.value : [o.value]));
                   else write(on ? vals.filter((x) => x !== o.value) : [...vals, o.value]);
@@ -269,11 +269,11 @@ export function Choices(p: { engine: Engine; id: string; char: CharData; sheet: 
         </Panel>
       )}
       {totalDone > 0 && (
-        <Panel title="已决定" aside={<span className="tiny faint">{totalOpen > 0 ? `已决定 ${totalDone} 项` : '都选完了'}</span>} flush>
+        <Panel title="已决定" aside={<span className="tiny faint">{totalOpen > 0 ? `已决定 ${totalDone} 项` : '已全部完成'}</span>} flush>
           {/* 全选完时默认折起来，只留一行；点开可以改 */}
           <details open={false}>
             <summary className="small" style={{ cursor: 'pointer', padding: '6px 10px' }}>
-              已决定 {totalDone} 项 —— 点开可以重选
+              已决定 {totalDone} 项（点击展开可修改）
             </summary>
             <div className="stack" style={{ paddingTop: 6 }}>
               {doneSlots.map(({ slot, name }) => <FeatSlotChoice key={`featSlot:${slot.id}`} {...p} slot={slot} name={name} />)}
@@ -283,7 +283,7 @@ export function Choices(p: { engine: Engine; id: string; char: CharData; sheet: 
         </Panel>
       )}
       {totalOpen === 0 && totalDone === 0 && (
-        <Panel title={title} flush><div className="empty">没有需要决定的事。</div></Panel>
+        <Panel title={title} flush><div className="empty">暂无待决定事项。</div></Panel>
       )}
     </div>
   );

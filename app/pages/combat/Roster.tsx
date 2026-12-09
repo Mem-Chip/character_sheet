@@ -38,7 +38,7 @@ export function Roster({ s, ui, onAddPc, onAddMonster }: { s: Session; ui: Comba
         <button className="btn sm" onClick={onAddMonster}>+ 怪物</button>
       </>}
     >
-      {ids.length === 0 && <div className="empty">还没有人。从卡片库加角色，或者加几个怪物。</div>}
+      {ids.length === 0 && <div className="empty">暂无参与者，可从人物卡添加角色或添加怪物。</div>}
       {ids.map((id) => {
         const c = st.combatants[id];
         const v = s.view(id);
@@ -64,7 +64,7 @@ export function Roster({ s, ui, onAddPc, onAddMonster }: { s: Session; ui: Comba
             onDragOver={(e) => { if (dragId && !out) { e.preventDefault(); if (overId !== id) setOverId(id); } }}
             onDragLeave={() => { if (overId === id) setOverId(null); }}
             onDrop={(e) => { e.preventDefault(); drop(id); }}
-            title={out ? '不在先攻里：右键「掷先攻加入」，或者拖进队列' : canDrag(id) ? '拖动改先攻顺序' : undefined}
+            title={out ? '未进入先攻：右键选择「掷先攻加入」或拖入队列' : canDrag(id) ? '拖动调整顺序' : undefined}
           >
             <span className="init">{out ? '外' : c.initiative ?? '—'}</span>
             <span className="nm">
@@ -82,7 +82,7 @@ export function Roster({ s, ui, onAddPc, onAddMonster }: { s: Session; ui: Comba
               )}
             <div className="side">
               {!secret && <div className={'hpbar' + (pct <= 35 ? ' low' : '')} style={{ flexBasis: '100%' }}><i style={{ width: `${pct}%` }} /></div>}
-              {hiddenNow && <Tag tone="warn">玩家看不到</Tag>}
+              {hiddenNow && <Tag tone="warn">对玩家隐藏</Tag>}
               {c.live.dead && <Tag tone="danger">死亡</Tag>}
               {down && <Tag tone="danger">{c.live.stable ? '稳定' : `濒死 ${c.live.deathSaves.s}✓ ${c.live.deathSaves.f}✗`}</Tag>}
               {effects.map((e) => {
@@ -101,24 +101,24 @@ export function Roster({ s, ui, onAddPc, onAddMonster }: { s: Session; ui: Comba
               })}
               <span style={{ flex: 1 }} />
               {dmRemote && (
-                <button className="btn ghost sm" onClick={(ev) => { ev.stopPropagation(); combat.setHidden(id, !hiddenNow); }} title={hiddenNow ? '让玩家看到它' : '对玩家藏起来（列表、地图、日志里都不显示）'}>
-                  {hiddenNow ? '亮出' : '藏起'}
+                <button className="btn ghost sm" onClick={(ev) => { ev.stopPropagation(); combat.setHidden(id, !hiddenNow); }} title={hiddenNow ? '向玩家显示该单位' : '对玩家隐藏（在列表、地图及日志中均不可见）'}>
+                  {hiddenNow ? '显示' : '隐藏'}
                 </button>
               )}
               <button
                 className={'btn sm tgtbtn' + (isTarget ? ' on' : '')}
                 onClick={(ev) => { ev.stopPropagation(); combat.toggleTarget(id); }}
-                title="把它设为 / 取消为当前动作的目标"
+                title="设为或取消当前动作的目标"
               >{isTarget ? '已选为目标' : '目标'}</button>
               {dmRemote && (
                 <button
                   className="btn ghost sm"
                   onClick={(ev) => {
                     ev.stopPropagation();
-                    if (!confirm(`把「${s.state.combatants[id]?.name ?? id}」从这场遭遇里删掉？（先攻、状态、地图上的棋子一起去掉）`)) return;
+                    if (!confirm(`移除「${s.state.combatants[id]?.name ?? id}」？将同步清除其先攻、状态及地图上的棋子。`)) return;
                     combat.dispatch({ type: 'removeCombatant', id });
                   }}
-                  title="从遭遇里移除（不是「拿下地图」：那个只是从地图上拿开）"
+                  title="从本场遭遇中彻底移除（若仅需移出地图，请使用「移出地图」）"
                 >移除</button>
               )}
             </div>

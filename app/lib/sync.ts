@@ -118,14 +118,14 @@ function conflict(local: Card, server: ServerCard): void {
   const copyId = newId();
   const copy: Card = {
     id: copyId, updatedAt: Date.now(), dirty: true,
-    char: { ...local.char, name: `${local.char.name || '未命名'}（本机冲突副本）` },
+    char: { ...local.char, name: `${local.char.name || '未命名'}（本地副本）` },
   };
   setCards({
     ...now.cards,
     [local.id]: fromServer(server, now.cards[local.id]),
     [copyId]: copy,
   }, [copyId, ...now.order]);
-  set({ message: `「${local.char.name || '未命名'}」在别处改过了：服务器的版本留在原卡上，本机的改动另存成了「冲突副本」` });
+  set({ message: `「${local.char.name || '未命名'}」在云端已有更新，已保留云端版本，并将本机修改另存为「本地副本」。` });
 }
 
 function drop(id: string): void {

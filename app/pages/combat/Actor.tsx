@@ -18,8 +18,8 @@ import { AimBar } from './Hotbar';
 import { DAMAGE_TYPES, type Namer } from './shared';
 import { isActionKey, isConditionKey, nameOfKey } from '../../../src/keys';
 
-export type Group = '武器攻击' | '法术' | '法术（未自动化）' | '特性' | '物品' | '通用动作' | '时机到了会问';
-export const GROUPS: Group[] = ['武器攻击', '法术', '法术（未自动化）', '特性', '通用动作', '时机到了会问'];
+export type Group = '武器攻击' | '法术' | '法术（未自动化）' | '特性' | '物品' | '通用动作' | '时机触发';
+export const GROUPS: Group[] = ['武器攻击', '法术', '法术（未自动化）', '特性', '通用动作', '时机触发'];
 
 /** 触发时机的说法（「时机到了会问」那一组用） */
 const EVENT_CN: Record<string, string> = {
@@ -86,7 +86,7 @@ export function actionsFor(s: Session, rules: RuleBook, spells: Json[], id: stri
       ref: `weapon:${row.id}`, group: '武器攻击', name: row.name, term: { kind: 'item', name: row.name }, held: row.held !== false, weaponId: row.id,
       sub: `${sgn(row.bonus)} · ${row.damage} ${row.damageType}${row.mastery ? ` · ${row.mastery}` : ''}`,
       action: weaponAction(row), slot: null, needsTargets: true, ok: can,
-      why: can ? '' : c.live.dead ? '已经死亡' : '本回合的动作和攻击次数都用完了',
+      why: can ? '' : c.live.dead ? '已死亡' : '本回合动作与攻击次数已耗尽',
     });
   }
   // 准备了、但规则书里还没有动态数据的法术：可以手动施放（付代价，效果由人处理）
@@ -104,7 +104,7 @@ export function actionsFor(s: Session, rules: RuleBook, spells: Json[], id: stri
       sub: [level ? `${level} 环` : '戏法', timeText, concentration ? '专注' : ''].filter(Boolean).join(' · '),
       action: { id: 'manual', name: nm, activation, root: [] },
       slot: level > 0 ? { min: level } : null, needsTargets: false,
-      ok: !c.live.dead, why: c.live.dead ? '已经死亡' : '',
+      ok: !c.live.dead, why: c.live.dead ? '已死亡' : '',
       manual: { activation, concentration },
     });
   }
@@ -146,7 +146,7 @@ export function actionsFor(s: Session, rules: RuleBook, spells: Json[], id: stri
         sub: [act, ...(a.cost ?? []).map((k) => describeCost(k, names)), a.concentration ? '专注' : ''].filter(Boolean).join(' · '),
         action: a, slot: slotCost?.slot ?? null,
         needsTargets: !!t && (t.type === 'creature' || t.type === 'area'),
-        ok, why: ok ? '' : offTurn(a) ? '不是这个角色的回合（别人的回合里只能用反应）' : `付不起：${costs.map((k) => describeCost(k, names)).join('、')}`,
+        ok, why: ok ? '' : offTurn(a) ? '非当前角色的回合（回合外仅可使用反应）' : `资源不足：${costs.map((k) => describeCost(k, names)).join('、')}`,
       });
     }
   }
@@ -162,10 +162,10 @@ export function actionsFor(s: Session, rules: RuleBook, spells: Json[], id: stri
       const on = [t.on].flat().map((x) => EVENT_CN[x] ?? x).join(' / ');
       const ok = s.peek((tx) => canPay(tx, id, t.cost));
       out.push({
-        ref: `${key}~${t.id}`, group: '时机到了会问', name: t.name,
+        ref: `${key}~${t.id}`, group: '时机触发', name: t.name,
         sub: [on, ...t.cost.map((k) => describeCost(k, names))].filter(Boolean).join(' · '),
         action: t.action ?? { id: t.id, name: t.name, activation: 'none', root: [] },
-        slot: null, needsTargets: false, ok, why: ok ? '' : '现在付不起代价', passive: true,
+        slot: null, needsTargets: false, ok, why: ok ? '' : '当前资源不足', passive: true,
       });
     }
   }
@@ -201,7 +201,7 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
   const [roll, setRoll] = useState<{ kind: 'check' | 'save'; ability: Ability; skill: string; dc: string }>({ kind: 'save', ability: 'dex', skill: '', dc: '' });
   const hiddenRes = useHiddenRes(id ?? '');
 
-  if (!id) return <Panel title="行动"><div className="empty">在左边选一个参与者。</div></Panel>;
+  if (!id) return <Panel title="行动"><div className="empty">请从左侧列表选择一位参与者。</div></Panel>;
 
   const c = s.state.combatants[id];
   const v = s.view(id);
@@ -214,7 +214,7 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
     return (
       <Panel title={<>{c.name} <span className="faint small">{v.size} {v.type}</span></>} aside={isTurn ? <Tag tone="accent">当前回合</Tag> : undefined}>
         <div className="stack">
-          <div className="muted small">{c.live.dead ? '已经死亡' : c.live.hp <= 0 ? '倒地' : c.live.hp >= v.hpMax ? '看起来毫发无伤' : c.live.hp * 2 <= v.hpMax ? '浴血（伤得不轻）' : '受了伤'}</div>
+          <div className="muted small">{c.live.dead ? '已死亡' : c.live.hp <= 0 ? '倒地' : c.live.hp >= v.hpMax ? '完好' : c.live.hp * 2 <= v.hpMax ? '浴血' : '受伤'}</div>
           {effects.length > 0 && (
             <div className="row">
               {effects.map((e) => {
@@ -224,7 +224,7 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
               })}
             </div>
           )}
-          <div className="tiny faint">具体数值只有 DM 看得到。</div>
+          <div className="tiny faint">详细数值仅 DM 可见。</div>
         </div>
       </Panel>
     );
@@ -248,13 +248,13 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
             <button className="btn sm" onClick={() => combat.dispatch({ type: 'removeEffect', id: formEff.id })} title="提前解除荒野形态">解除变形</button>
           )}
           {!c.summoner && combat.canControl(id) && (
-            <button className="btn sm" onClick={() => combat.openSummon(id)} title="为这个角色添加召唤物、魔宠或伙伴（同阵营、紧随其后行动）">+ 召唤物</button>
+            <button className="btn sm" onClick={() => combat.openSummon(id)} title="为该角色添加召唤物、魔宠或伙伴（同阵营，紧随其后行动）">+ 召唤物</button>
           )}
           {/* 战斗 → 卡是自动的（生命值、法术位、资源、死亡豁免）；卡 → 战斗要点这个（升级、换装备之后） */}
           {ui.links[id] && getApp().cards[ui.links[id]] && combat.canControl(id) && (
-            <button className="btn sm" onClick={() => void combat.refreshFromCard(engine, id)} title="人物卡改过（升级、换装备）之后，按卡上现在的样子更新数值；当前生命值和已用次数不变。会记进日志，可以撤销">从人物卡刷新</button>
+            <button className="btn sm" onClick={() => void combat.refreshFromCard(engine, id)} title="根据最新人物卡同步属性与能力（保留当前生命值与已用次数，记录至日志且可撤销）">从人物卡刷新</button>
           )}
-          <button className="btn ghost sm danger" onClick={() => { if (confirm(`把 ${c.name} 移出遭遇？`)) combat.dispatch({ type: 'removeCombatant', id }); }}>移出</button>
+          <button className="btn ghost sm danger" onClick={() => { if (confirm(`从本场遭遇中移除「${c.name}」？`)) combat.dispatch({ type: 'removeCombatant', id }); }}>移出</button>
         </>}
         flush
       >
@@ -273,7 +273,7 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
             <span className={'eco' + (econ.action ? ' on' : '')}>动作</span>
             <span className={'eco' + (econ.bonus ? ' on' : '')}>附赠</span>
             <span className={'eco' + (econ.reaction ? ' on' : '')}>反应</span>
-            {econ.attacksLeft > 0 && <span className="eco on">还能攻击 {econ.attacksLeft} 次</span>}
+            {econ.attacksLeft > 0 && <span className="eco on">剩余攻击 {econ.attacksLeft} 次</span>}
             {econ.slotSpellCast && <span className="eco">本回合已用法术位施法</span>}
           </div>
         )}
@@ -297,7 +297,7 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
                 {g}
                 {g === '武器攻击' && (
                   <label className="tiny faint" style={{ marginLeft: 'auto' }}>
-                    <input type="checkbox" checked={asReaction} onChange={(e) => setAsReaction(e.target.checked)} /> 用反应攻击（借机攻击）
+                    <input type="checkbox" checked={asReaction} onChange={(e) => setAsReaction(e.target.checked)} /> 作为反应攻击（借机攻击）
                   </label>
                 )}
               </div>
@@ -317,11 +317,11 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
                             {avail.map((L) => <option key={L} value={L}>{L} 环</option>)}
                           </select>
                         )
-                        : <span className="tiny faint">没有可用法术位</span>
+                        : <span className="tiny faint">无可用法术位</span>
                     )}
                     {!it.ok && <span className="tiny faint">{it.why}</span>}
                     {it.weaponId && combat.canControl(id) && (
-                      <button className="btn ghost sm" style={{ marginLeft: 'auto' }} title={it.held ? '放回背包（借机攻击就用不了它了）' : '拿到手上（攻击时也会自动拔出）'}
+                      <button className="btn ghost sm" style={{ marginLeft: 'auto' }} title={it.held ? '收起武器（收起后无法用于借机攻击）' : '持握武器（攻击时也会自动拔出）'}
                         onClick={() => combat.dispatch({ type: 'wield', id, attack: it.weaponId!, held: !it.held })}>{it.held ? '收起' : '拔出'}</button>
                     )}
                   </div>
@@ -330,11 +330,11 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
             </div>
           );
         })}
-        {!items.length && <div className="empty">没有可用的动作。</div>}
+        {!items.length && <div className="empty">暂无可用动作。</div>}
       </Panel>
 
       <Panel title="效应与状态" flush>
-        {effects.length === 0 && <div className="empty" style={{ padding: '8px 12px' }}>没有效应。</div>}
+        {effects.length === 0 && <div className="empty" style={{ padding: '8px 12px' }}>暂无效应或状态。</div>}
         {effects.map((e) => {
           const t = termOfEffect(e);
           const label = e.key === 'concentration' ? `专注：${e.name}` : e.form ? `${e.name}（${e.form.name}）` : e.name;
@@ -349,8 +349,8 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
                   {/* 按等级叠的（力竭）：直接加一级 / 减一级，减到 0 就没了 */}
                   {typeof e.state?.level === 'number' && <>
                     <b className="small">{e.state.level} 级</b>
-                    <button className="btn sm" onClick={() => combat.dispatch({ type: 'setEffectLevel', id: e.id, level: Number(e.state.level) - 1 })} title="减一级（减到 0 就去掉）">−</button>
-                    <button className="btn sm" onClick={() => combat.dispatch({ type: 'setEffectLevel', id: e.id, level: Number(e.state.level) + 1 })} title="加一级">＋</button>
+                    <button className="btn sm" onClick={() => combat.dispatch({ type: 'setEffectLevel', id: e.id, level: Number(e.state.level) - 1 })} title="降低 1 级（降至 0 时移除）">−</button>
+                    <button className="btn sm" onClick={() => combat.dispatch({ type: 'setEffectLevel', id: e.id, level: Number(e.state.level) + 1 })} title="增加 1 级">＋</button>
                   </>}
                   <button className="btn ghost sm" onClick={() => combat.dispatch({ type: 'removeEffect', id: e.id })} title="移除效应">移除</button>
                 </>}
@@ -368,21 +368,21 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
           <button className="btn sm" disabled={!mark.trim()} onClick={() => {
             combat.dispatch({ type: 'applyEffect', to: id, name: mark.trim(), inline: { name: mark.trim(), tags: ['manual'] }, duration: { manual: true } });
             setMark('');
-          }}>加上</button>
+          }}>添加</button>
           {conc && <span className="tiny faint">正在专注：{conc.name}</span>}
         </div>
       </Panel>
 
-      <Panel title="手动调整" aside={<span className="tiny">都会记进日志，可以撤销</span>}>
+      <Panel title="手动调整" aside={<span className="tiny">操作将记录至日志并支持撤销</span>}>
         <div className="row">
           <NumInput min={0} value={amt} onChange={setAmt} aria-label="数值" />
           <select value={dtype} onChange={(e) => setDtype(e.target.value)} aria-label="伤害类型">
             {DAMAGE_TYPES.map((t) => <option key={t}>{t}</option>)}
           </select>
-          <button className="btn sm" onClick={() => combat.dispatch({ type: 'damage', id, amount: amt, damageType: dtype })} title="走完整伤害流程：抗性、临时生命值、专注、倒地">伤害</button>
+          <button className="btn sm" onClick={() => combat.dispatch({ type: 'damage', id, amount: amt, damageType: dtype })} title="按完整规则结算：抗性、临时生命值、专注检定与倒地">伤害</button>
           <button className="btn sm" onClick={() => combat.dispatch({ type: 'heal', id, amount: amt })}>治疗</button>
           <button className="btn sm" onClick={() => combat.dispatch({ type: 'tempHp', id, amount: amt })}>临时生命值</button>
-          <button className="btn ghost sm" onClick={() => combat.dispatch({ type: 'adjustHp', id, set: amt })} title="直接改成这个数，不触发任何规则">设为</button>
+          <button className="btn ghost sm" onClick={() => combat.dispatch({ type: 'adjustHp', id, set: amt })} title="直接修改生命值，不触发规则结算">设为</button>
         </div>
         <hr className="rule" />
         <div className="row">
@@ -403,7 +403,7 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
               }}
               aria-label="技能"
             >
-              <option value="">（不用技能）</option>
+              <option value="">（不使用技能）</option>
               {SKILLS.map(([, cn, ab]) => <option key={cn} value={cn}>{cn} {sgn(skillBonus(v, cn, ab))}</option>)}
             </select>
           )}
@@ -416,7 +416,7 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
       </Panel>
 
       {(v.notes?.length ?? 0) > 0 && (
-        <Panel title="要手动处理的能力" aside={<span className="tiny">引擎不自动结算，按原文处理</span>}>
+        <Panel title="需手动处理的能力" aside={<span className="tiny">以下能力不自动结算，请参照原文执行</span>}>
           {v.notes!.map((n, i) => (
             <details key={i} className="note-ab">
               <summary><span className="faint tiny">{n.group}</span> {n.name}</summary>
@@ -431,11 +431,11 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
           aside={<>
             {combat.canControl(id) && (
               <>
-                <button className="btn sm" onClick={() => combat.dispatch({ type: 'rest', kind: 'short', ids: [id] })} title="恢复短休资源与契约法术位；可在下方花生命骰回血">短休</button>
-                <button className="btn sm" onClick={() => combat.dispatch({ type: 'rest', kind: 'long', ids: [id] })} title="回满生命值、法术位、资源与生命骰，力竭减 1">长休</button>
+                <button className="btn sm" onClick={() => combat.dispatch({ type: 'rest', kind: 'short', ids: [id] })} title="恢复短休资源与契约法术位，可在下方消耗生命骰恢复生命值">短休</button>
+                <button className="btn sm" onClick={() => combat.dispatch({ type: 'rest', kind: 'long', ids: [id] })} title="恢复全部生命值、法术位、资源与生命骰，并降低 1 级力竭">长休</button>
               </>
             )}
-            <span className="tiny">点方格手动改（记进日志）</span>
+            <span className="tiny">点击方格手动调整（记录至日志）</span>
           </>}
           flush
         >
@@ -454,8 +454,8 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
                           className="btn sm" style={{ marginLeft: 8 }}
                           disabled={left <= 0 || c.live.dead}
                           onClick={() => combat.dispatch({ type: 'spendHitDie', id, faces: f })}
-                          title={`花 1 颗 d${f} 生命骰，掷 1d${f} + 体质调整值（${sgn(v.mod.con)}）回血`}
-                        >花 1 颗回血</button>
+                          title={`消耗 1 颗 d${f} 生命骰，掷 1d${f} + 体质调整值（${sgn(v.mod.con)}）恢复生命值`}
+                        >消耗 1 颗</button>
                       )}
                     </td>
                     <td className="r"><Usage max={n} used={used} onChange={(u) => combat.dispatch({ type: 'setUsage', id, hitDie: f, used: u })} /></td>
@@ -475,7 +475,7 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
                   <tr key={'r' + k}>
                     <td>
                       {tr ? <Term {...tr} inButton><Clip text={label} /></Term> : <Clip text={label} />}
-                      {hiddenRes.includes(k) && <button className="btn ghost sm" onClick={() => setResHidden(id, k, false)} title="放回底部动作栏">放回动作栏</button>}
+                      {hiddenRes.includes(k) && <button className="btn ghost sm" onClick={() => setResHidden(id, k, false)} title="恢复显示至人物框">恢复显示</button>}
                     </td>
                     <td className="r"><Usage max={n} used={c.live.resourcesUsed[k] ?? 0} onChange={(used) => combat.dispatch({ type: 'setUsage', id, resource: k, used })} /></td>
                   </tr>
@@ -535,14 +535,14 @@ const rangeOf = (r: number | 'touch' | 'self' | 'reach' | undefined): number | n
 export function runAction(s: Session, ui: CombatUi, id: string, it: ActItem, slotPick?: number, asReaction = false): void {
   // 付不起代价的动作也能点：DM 可以强制执行（不检查代价和次数）
   const force = !it.ok;
-  if (force && !confirm(`${it.why}。\n仍然执行？（DM 强制：不检查代价）`)) return;
+  if (force && !confirm(`${it.why}。\n是否仍由 DM 强制执行？（将跳过资源与条件检查）`)) return;
   let slotLevel: number | undefined;
   if (it.slot) {
     const avail = freeSlots(s, id, it.slot.min, it.slot.max);
     slotLevel = slotPick && avail.includes(slotPick) ? slotPick : avail[0];
   }
   if (it.manual) {
-    if (it.slot && slotLevel === undefined && !force) { combat.toast(`没有可用的 ${it.slot.min} 环或更高的法术位`); return; }
+    if (it.slot && slotLevel === undefined && !force) { combat.toast(`暂无可用的 ${it.slot.min} 环或更高环阶法术位。`); return; }
     combat.dispatch({
       type: 'manualCast', actor: id, spell: it.name, slotLevel,
       activation: it.manual.activation, concentration: it.manual.concentration, targets: ui.targets, force: force || undefined,

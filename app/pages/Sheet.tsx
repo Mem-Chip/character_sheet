@@ -35,7 +35,7 @@ export function SheetPage({ engine }: { engine: Engine }) {
   const [tab, setTab] = useState<'view' | 'items' | 'profile' | 'levelup' | 'build' | 'data'>(card && !card.char.race && !card.char.classes?.[0]?.name ? 'build' : 'view');
 
   if (!card || !id) {
-    return <div className="page"><div className="empty">还没有打开角色。去 <button className="btn sm" onClick={() => actions.go('library')}>卡片库</button> 选一张，或者新建。</div></div>;
+    return <div className="page"><div className="empty">当前未打开角色。可前往 <button className="btn sm" onClick={() => actions.go('library')}>卡片库</button> 选择或新建角色。</div></div>;
   }
   if (!computed) return <div className="page"><div className="empty">正在计算…</div></div>;
 
@@ -100,15 +100,15 @@ function PendingBanner({ card }: { card: Card }) {
   return (
     <div className="pending-banner">
       <div>
-        <b>在遭遇「{p.encounter.name}」里，还没归档。</b>
-        生命值、资源、法术位、身上的效应以遭遇为准，卡上显示的是遭遇里现在的样子；在这里改会直接发给那场遭遇，归档后才写进卡。升级、换装备照常改，遭遇里跟着更新。
+        <b>当前处于未归档遭遇「{p.encounter.name}」中。</b>
+        生命值、资源、法术位与状态效应以遭遇进度为准；此处修改将同步至该遭遇，归档后写回人物卡。升级与装备变更仍可正常操作并同步更新。
         {msg && <div className="pending-blocked">{msg}</div>}
       </div>
       <div className="row">
-        {!stale && <button className="btn sm" onClick={() => actions.go('combat')}>去战斗页</button>}
+        {!stale && <button className="btn sm" onClick={() => actions.go('combat')}>前往战斗页</button>}
         {stale && (
-          <button className="btn sm danger" onClick={() => { if (confirm('这场本地遭遇已经不在了。丢掉它留在卡上的变化，卡回到进遭遇前的样子？')) actions.setPending(card.id, null); }}>
-            丢掉这些变化
+          <button className="btn sm danger" onClick={() => { if (confirm('该本地遭遇已不存在。确定清除暂存的遭遇变更，将人物卡恢复至进入遭遇前的状态？')) actions.setPending(card.id, null); }}>
+            清除暂存变更
           </button>
         )}
       </div>

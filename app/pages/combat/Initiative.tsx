@@ -49,14 +49,14 @@ export function Initiative({ s, ui, name }: { s: Session; ui: CombatUi; name: Na
 
   let status: string;
   const verb = pending?.decision.kind === 'physicalDice' ? '掷骰' : '决定';
-  if (pending) status = combat.isMyDecision() && (r?.role !== 'dm' || r.actingAs === pending.decision.to) ? `该你${verb}` : `等${name(pending.decision.to)}${verb}`;
-  else if (!inCombat) status = ids.length ? '战斗未开始' : '还没有参与者';
+  if (pending) status = combat.isMyDecision() && (r?.role !== 'dm' || r.actingAs === pending.decision.to) ? `该你${verb}` : `等待 ${name(pending.decision.to)} ${verb}`;
+  else if (!inCombat) status = ids.length ? '战斗未开始' : '暂无参与者';
   else {
     // 谁在操作：归我的 → 轮到你了；没归属的（怪物、NPC）→ DM；归别的玩家 → 等那个人
     const owner = current && r ? r.owners[st.combatants[current]?.controller ?? ''] : undefined;
     if (!r || owner === r.me || (owner === undefined && r.role === 'dm')) status = '轮到你了';
     else if (owner === undefined) status = 'DM 操作中';
-    else status = `等${name(current)}行动`;
+    else status = `等待 ${name(current)} 行动`;
   }
 
   return (
@@ -80,7 +80,7 @@ export function Initiative({ s, ui, name }: { s: Session; ui: CombatUi; name: Na
           return (
             <button
               key={id} className={cls}
-              title={`${c.name} · ${hp}${c.initiative != null ? ` · 先攻 ${c.initiative}` : ''}${out ? ' · 不在先攻里（右键加入，或拖进队列）' : ''}${canDrag(id) ? ' · 拖动改顺序' : ''}`}
+              title={`${c.name} · ${hp}${c.initiative != null ? ` · 先攻 ${c.initiative}` : ''}${out ? ' · 未进入先攻（右键加入或拖入队列）' : ''}${canDrag(id) ? ' · 拖动调整顺序' : ''}`}
               onClick={() => combat.clickCombatant(id)}
               onContextMenu={(e) => tokenMenu(e, id, ui)}
               draggable={canDrag(id)}

@@ -50,28 +50,28 @@ export function EncounterHub({ engine, onLocal }: { engine: Engine; onLocal: () 
     <div className="page hub">
       <div className="combat-bar">
         <h2 className="serif">遭遇</h2>
-        <span className="muted small">战役遭遇在服务器上跑：团里每个人打开同一场，看到的是同一个战斗。</span>
+        <span className="muted small">战役遭遇由服务器实时同步，所有成员均可加入并查看同一场战斗。</span>
         <span style={{ flex: 1 }} />
         {sync.user && <button className="btn ghost sm" onClick={() => void load()}>刷新</button>}
       </div>
 
       {!sync.user ? (
         <div className="panel hub-empty">
-          <p>登录之后，这里会列出你所在战役的遭遇（右上角登录）。</p>
-          <p className="muted small">还没有战役？登录后去「战役」页建团，或者用邀请码加入。</p>
+          <p>请先在右上角登录，登录后将显示你所在战役的遭遇列表。</p>
+          <p className="muted small">登录后可前往「战役」页面创建新战役或通过邀请码加入。</p>
         </div>
-      ) : camps === null ? <div className="empty">正在读取…</div>
+      ) : camps === null ? <div className="empty">正在读取数据…</div>
         : !camps.length ? (
           <div className="panel hub-empty">
-            <p>你还不在任何战役里。</p>
-            <button className="btn primary" onClick={() => actions.go('campaigns')}>去「战役」页建团或加入</button>
+            <p>暂未加入任何战役。</p>
+            <button className="btn primary" onClick={() => actions.go('campaigns')}>前往「战役」页面</button>
           </div>
         ) : (
           <div className="stack">
             {last && (
               <div className="panel hub-last">
                 <div>
-                  <div className="tiny faint">上次的遭遇</div>
+                  <div className="tiny faint">最近遭遇</div>
                   <b className="serif">{last.e.name}</b> <span className="muted small">· {last.c.name} · {when(last.e.updated)}</span>
                 </div>
                 <button className="btn primary" disabled={busy} onClick={() => void enter(last.e.id)}>继续</button>
@@ -86,7 +86,7 @@ export function EncounterHub({ engine, onLocal }: { engine: Engine; onLocal: () 
       {err && <div className="dangerline small">{err}</div>}
 
       <div className="hub-local small muted">
-        只想自己试试规则？<button className="btn ghost sm" onClick={onLocal}>打开本地遭遇</button>（不联网，只存在这台电脑上）
+        仅需单机测试规则？<button className="btn ghost sm" onClick={onLocal}>打开本地遭遇</button>（数据仅保存在当前浏览器本地）
       </div>
     </div>
   );
@@ -108,8 +108,8 @@ function CampaignCard(p: { c: Campaign; list: EncRow[]; busy: boolean; onEnter: 
     } catch (e) { p.onErr((e as Error).message); }
   };
   const remove = (e: EncRow) => {
-    const lost = e.closed ? '' : '\n\n这场还没归档：带卡的人在这场里的变化（生命值、资源、法术位、身上的效应）不会写进人物卡，卡回到进遭遇前的样子。要留下这些变化，先进去点「归档」。';
-    if (!confirm(`删除遭遇「${e.name}」？日志和地图会一起删掉。${lost}`)) return;
+    const lost = e.closed ? '' : '\n\n该遭遇尚未归档，关联人物卡在本场中的生命值、资源、法术位及效应变化将不会写入原卡。如需保留进度，请先进入遭遇并点击「归档」。';
+    if (!confirm(`删除遭遇「${e.name}」？此操作将同时删除战斗日志与地图数据。${lost}`)) return;
     api('DELETE', `encounters/${e.id}`).then(p.onChanged, (x: Error) => p.onErr(x.message));
   };
 
@@ -125,22 +125,22 @@ function CampaignCard(p: { c: Campaign; list: EncRow[]; busy: boolean; onEnter: 
           <div key={e.id} className="hub-row">
             <span className="nm">{e.name}{!!e.closed && <> <Tag>已归档</Tag></>}</span>
             <span className="tiny faint">{when(e.updated)}</span>
-            <button className={'btn sm' + (e.closed ? '' : ' primary')} disabled={p.busy} onClick={() => void p.onEnter(e.id)}>{e.closed ? '看回放' : '进入'}</button>
-            {dm && <button className="btn ghost sm danger" onClick={() => remove(e)} title="删除这场遭遇">删除</button>}
+            <button className={'btn sm' + (e.closed ? '' : ' primary')} disabled={p.busy} onClick={() => void p.onEnter(e.id)}>{e.closed ? '查看回放' : '进入'}</button>
+            {dm && <button className="btn ghost sm danger" onClick={() => remove(e)} title="删除该遭遇">删除</button>}
           </div>
         ))}
-        {!list.length && <div className="small faint">{dm ? '还没有遭遇，在下面开一场。' : '还没有遭遇，等 DM 开一场。'}</div>}
+        {!list.length && <div className="small faint">{dm ? '暂无遭遇，可在下方新建。' : '暂无遭遇，等待 DM 创建。'}</div>}
       </div>
       {dm && (
         <form className="hub-new" onSubmit={(ev) => { ev.preventDefault(); void create(); }}>
-          <input placeholder="新遭遇的名字" value={name} onChange={(ev) => setName(ev.target.value)} />
+          <input placeholder="输入新遭遇名称" value={name} onChange={(ev) => setName(ev.target.value)} />
           {list.length > 0 && (
-            <select value={mapFrom} onChange={(ev) => setMapFrom(ev.target.value)} title="新遭遇的地图从哪来">
+            <select value={mapFrom} onChange={(ev) => setMapFrom(ev.target.value)} title="选择新遭遇的初始地图">
               <option value="">空白地图</option>
               {list.map((e) => <option key={e.id} value={e.id}>沿用「{e.name}」的地图</option>)}
             </select>
           )}
-          <button className="btn sm" disabled={p.busy}>开一场新遭遇</button>
+          <button className="btn sm" disabled={p.busy}>新建遭遇</button>
         </form>
       )}
     </section>

@@ -6,7 +6,7 @@ import type { ChatMsg, TraceRound } from '../../src/factory/ai';
 import { Tag } from './ui';
 
 const ROLE_LABEL: Record<ChatMsg['role'], string> = {
-  system: '说明书（system）',
+  system: '系统提示（system）',
   user: '用户消息（user）',
   assistant: '助手消息（assistant）',
   tool: '查询结果（tool）',
@@ -34,12 +34,12 @@ export function AiTrace(p: { initial: ChatMsg[]; rounds: TraceRound[] }) {
   return (
     <div className="stack trace" style={{ gap: 8 }}>
       <div className="tiny faint">
-        请求和返回都在这个浏览器里（密钥也在本机）。字数按字符算，中文大约 1 字 1 个 token。
+        所有请求均由当前浏览器直接发起，API 密钥仅保存在本地。字数按字符统计，中文约 1 字对应 1 个 token。
       </div>
 
       <div className="trace-round">
         <div className="row small" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <b>开跑前要发出去的</b>
+          <b>初始上下文</b>
           <span className="muted">{p.initial.length} 条 / {chars(p.initial)} 字</span>
           <span style={{ flex: 1 }} />
           <button className="btn ghost sm" onClick={() => copy(p.initial.map((m) => `### ${ROLE_LABEL[m.role]}\n${m.content}`).join('\n\n'))}>复制</button>
@@ -52,7 +52,7 @@ export function AiTrace(p: { initial: ChatMsg[]; rounds: TraceRound[] }) {
           <div className="row small" style={{ gap: 6, flexWrap: 'wrap' }}>
             <b>第 {r.n} 轮</b>
             <Tag tone={r.via === 'tools' ? 'accent' : undefined}>{r.via === 'tools' ? '函数调用' : '文字协议'}</Tag>
-            <span className="muted">发出去 {r.sent.length} 条 / {chars(r.sent)} 字</span>
+            <span className="muted">发送 {r.sent.length} 条 / {chars(r.sent)} 字</span>
             <span style={{ flex: 1 }} />
             <button className="btn ghost sm" onClick={() => copy(JSON.stringify({
               round: r.n, via: r.via, sent: r.sent, reply: r.reply, appended: r.appended,
@@ -63,13 +63,13 @@ export function AiTrace(p: { initial: ChatMsg[]; rounds: TraceRound[] }) {
             <Msg m={{ role: 'assistant', content: r.reply.content, toolCalls: r.reply.toolCalls }} />
           </div>
           {r.appended.length > 0 && <>
-            <div className="tiny faint">我们加进对话的（下一轮会带上）</div>
+            <div className="tiny faint">追加至对话（下一轮携带）</div>
             <div className="stack" style={{ gap: 2 }}>{r.appended.map((m, i) => <Msg key={i} m={m} />)}</div>
           </>}
         </div>
       ))}
 
-      {!p.rounds.length && <div className="small muted">还没跑。这是最开始会发出去的内容，第一轮之后这里会多出每轮的回复和查询结果。</div>}
+      {!p.rounds.length && <div className="small muted">尚未运行，此处展示初始发送内容；运行后将实时显示每轮模型回复与查询结果。</div>}
     </div>
   );
 }

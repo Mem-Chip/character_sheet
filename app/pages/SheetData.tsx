@@ -121,7 +121,7 @@ export function SheetData(p: Props) {
   return (
     <div className="stack">
       <Panel
-        title="这张卡的能力"
+        title="角色能力数据"
         aside={<>
           <span>{sources.length} 项</span>
 
@@ -147,16 +147,16 @@ export function SheetData(p: Props) {
               return (
                 <FragmentRow key={key}>
                   <tr className={rowOpen ? 'on' : ''} onClick={() => setOpen(rowOpen ? null : key)} style={{ cursor: 'pointer' }}>
-                    <td className="serif">{isHr ? <>{hr?.name || s.displayName || s.name}{campIds.has(s.name) && <Tag>本团</Tag>}</> : (() => { const t = termOfKey(key); return t ? <Term {...t} inButton>{s.name}</Term> : s.name; })()}{cov && <Tag title={`资料库的「${s0.displayName || s0.name}」写了这条的数据`}>{campIds.has(s0.name) ? '本团资料' : '我的资料'}</Tag>}{s.level ? <span className="faint small"> {s.level} 级</span> : null}</td>
+                    <td className="serif">{isHr ? <>{hr?.name || s.displayName || s.name}{campIds.has(s.name) && <Tag>本团</Tag>}</> : (() => { const t = termOfKey(key); return t ? <Term {...t} inButton>{s.name}</Term> : s.name; })()}{cov && <Tag title={`由资料库条目「${s0.displayName || s0.name}」提供数据`}>{campIds.has(s0.name) ? '本团资料' : '我的资料'}</Tag>}{s.level ? <span className="faint small"> {s.level} 级</span> : null}</td>
                     <td className="small muted">{KIND_CN[s.kind] ?? s.kind}{s.cls ? ` · ${s.cls}` : ''}</td>
                     <td>
                       {hr && !isHr ? <Tag tone="warn">家规覆盖</Tag>
-                        : hasCardData(card) ? <Tag tone={isAiCard(card) ? undefined : 'accent'}>{isAiCard(card) ? 'AI 补的' : '有'}</Tag>
-                          : <span className="faint small">没有</span>}
+                        : hasCardData(card) ? <Tag tone={isAiCard(card) ? undefined : 'accent'}>{isAiCard(card) ? 'AI 生成' : '已有'}</Tag>
+                          : <span className="faint small">无</span>}
                     </td>
                     <td>
-                      {combat ? <Tag tone={aiTag ? undefined : 'accent'}>{hubC ? (hubC.from === 'mine' ? '我的库 · ' : '本团 · ') : ''}{aiTag ? (hubC?.item.reviewed ? 'AI · 已看过' : 'AI 未审') : '手写'}{combat.automation && combat.automation !== 'full' ? ` · ${combat.automation === 'manual' ? '手动' : '部分'}` : ''}</Tag>
-                          : <span className="faint small">没有</span>}
+                      {combat ? <Tag tone={aiTag ? undefined : 'accent'}>{hubC ? (hubC.from === 'mine' ? '我的库 · ' : '本团 · ') : ''}{aiTag ? (hubC?.item.reviewed ? 'AI · 已复核' : 'AI · 待复核') : '手动配置'}{combat.automation && combat.automation !== 'full' ? ` · ${combat.automation === 'manual' ? '手动' : '部分'}` : ''}</Tag>
+                          : <span className="faint small">无</span>}
                     </td>
                     <td className="tiny faint">{rowOpen ? '收起' : '展开'}</td>
                   </tr>
@@ -170,27 +170,27 @@ export function SheetData(p: Props) {
                         <section>
                           <h4>卡面数据 <span className="faint tiny">{key}</span></h4>
                           {hasCardData(card) ? <pre className="json">{JSON.stringify(clean({ mods: card.mods, grants: card.grants, choices: card.choices, resources: card.resources }), null, 1)}</pre>
-                            : <div className="small muted">没有：人物卡不会因为这项能力自动加任何东西。</div>}
+                            : <div className="small muted">无：该能力暂未配置人物卡自动加值或授予项。</div>}
                         </section>
                         <section>
                           <h4>战斗数据</h4>
                           {combat ? <pre className="json">{JSON.stringify(combat, null, 1)}</pre>
-                            : <div className="small muted">没有：战斗里只能手动处理。</div>}
+                            : <div className="small muted">无：战斗中需手动结算效果。</div>}
                         </section>
                       </div>
                       <div className="row" style={{ marginTop: 8 }}>
                         {isHr && hr && <>
                           <button className="btn sm" onClick={() => setEditing(hr)}>编辑</button>
-                          <button className="btn ghost sm danger" onClick={() => { if (confirm(`从这张卡上拿掉「${hr.name}」？`)) removeHr(hr.id); }}>拿掉</button>
+                          <button className="btn ghost sm danger" onClick={() => { if (confirm(`移除「${hr.name}」？`)) removeHr(hr.id); }}>移除</button>
                         </>}
                         {!isHr && (hr
                           ? <>
                             <button className="btn sm" onClick={() => setEditing(hr)}>编辑家规</button>
-                            <button className="btn ghost sm danger" onClick={() => { if (confirm('删掉这条家规，恢复官方数据？')) removeHr(hr.id); }}>恢复官方数据</button>
+                            <button className="btn ghost sm danger" onClick={() => { if (confirm('删除此条家规并恢复官方规则数据？')) removeHr(hr.id); }}>恢复官方数据</button>
                           </>
                           : null)}
                         {!isHr && sync.user && (!combat || combat.automation === 'manual' || hubC) && (
-                          <button className="btn sm" onClick={() => setAi({ s, key, card, existing: hubC?.from === 'mine' ? hubC.item : undefined })}>{hubC ? 'AI 再写一遍（卡面 + 战斗）…' : 'AI 写数据（卡面 + 战斗，存进我的资料库）…'}</button>
+                          <button className="btn sm" onClick={() => setAi({ s, key, card, existing: hubC?.from === 'mine' ? hubC.item : undefined })}>{hubC ? '使用 AI 重新生成…' : '使用 AI 生成规则数据…'}</button>
                         )}
                       </div>
                     </td></tr>
@@ -205,7 +205,7 @@ export function SheetData(p: Props) {
       {msg && <div className="small ok">{msg}</div>}
 
       {pickables.length > 0 && (
-        <Panel title="可选内容" aside={<span className="small muted">勾上才对这张卡生效</span>}>
+        <Panel title="可选内容" aside={<span className="small muted">勾选后对当前角色生效</span>}>
           <div className="stack" style={{ gap: 4 }}>
             {pickables.map(({ part, item }) => (
               <label key={part.id} className="row small" style={{ gap: 6, alignItems: 'flex-start' }}>
@@ -221,23 +221,23 @@ export function SheetData(p: Props) {
 
       {ai && (
         <AiDatafy
-          title={`AI 写「${ai.s.name}」的数据（卡面 + 战斗）`}
+          title={`使用 AI 生成「${ai.s.name}」规则数据`}
           initial={ai.existing ? {
             parts: ai.existing.parts.map((p) => ({
               key: p.key, name: p.name, text: p.text, sheet: p.sheet, combat: p.combat?.entry ?? p.combat,
             })),
           } : undefined}
-          saveLabel="存进我的资料库"
+          saveLabel="保存至我的资料库"
           mode="both"
           prepare={() => partsJobForKey(engine, cid, { key: ai.key, name: ai.s.name, text: '', smokeChar: stripDerived(p.char) })}
           onSave={async (a, by) => {
             const parts = partsFromAnswer(a, { key: ai.key, existing: ai.existing });
-            if (!parts.length) return ['AI 没给出内容（parts 是空的）'];
+            if (!parts.length) return ['AI 未返回有效规则数据。'];
             const item: LibraryItem = {
               id: ai.existing?.id ?? newItemId(),
               kind: ai.existing?.kind ?? kindOfKey(ai.key),
               name: ai.existing?.name ?? ai.s.name,
-              text: ai.existing?.text ?? `给「${ai.s.name}」写的数据（卡面 + 战斗）`,
+              text: ai.existing?.text ?? `为「${ai.s.name}」生成的规则数据`,
               parts, by, reviewed: false,
             };
             const problems = await saveLibraryItem(item);
@@ -245,10 +245,10 @@ export function SheetData(p: Props) {
             if (cid) {
               const state = await shareItem(cid, item.id);
               setMsg(state === 'pending'
-                ? `「${item.name}」存进你的资料库了。它覆盖官方规则，已挂到这个战役，等 DM 点头。`
-                : `「${item.name}」存进你的资料库了，这个战役里的人立刻能用。`);
+                ? `「${item.name}」已保存至你的资料库。该条目覆盖官方规则，已提交至当前战役，待 DM 启用。`
+                : `「${item.name}」已保存至你的资料库，当前战役成员可直接使用。`);
             } else {
-              setMsg(`「${item.name}」存进你的资料库了，你自己的卡都能用。`);
+              setMsg(`「${item.name}」已保存至你的资料库，可在个人角色中选用。`);
             }
             return [];
           }}
@@ -298,11 +298,11 @@ function HrEditor({ engine, entry, onSave, onCancel }: { engine: Engine; entry: 
 
   const save = () => {
     let parsed: Json;
-    try { parsed = JSON.parse(adv || '{}'); } catch (x) { setErr('高级数据不是合法的 JSON：' + (x as Error).message); return; }
+    try { parsed = JSON.parse(adv || '{}'); } catch (x) { setErr('JSON 格式无效：' + (x as Error).message); return; }
     for (const r of res) {
-      if (!r.name?.trim()) { setErr('次数池要有名字'); return; }
+      if (!r.name?.trim()) { setErr('请填写资源池名称'); return; }
       const v = engine.env.resources.resolveFormula(r.formula, { level: 20, pb: 6, 'mod:str': 3, 'mod:dex': 3, 'mod:con': 3, 'mod:int': 3, 'mod:wis': 3, 'mod:cha': 3 }, null);
-      if (v == null) { setErr(`次数池「${r.name}」的上限「${r.formula}」算不出数（可以写数字、pb、wis、max(1, cha) 这类）`); return; }
+      if (v == null) { setErr(`资源池「${r.name}」的上限公式「${r.formula}」无法解析（支持数字、pb、wis、max(1, cha) 等表达式）。`); return; }
     }
     onSave({
       ...e, name: e.name?.trim() || '未命名',
@@ -314,33 +314,33 @@ function HrEditor({ engine, entry, onSave, onCancel }: { engine: Engine; entry: 
   return (
     <div className="overlay" onMouseDown={(ev) => { if (ev.target === ev.currentTarget) onCancel(); }}>
       <section className="panel dialog wide" role="dialog" aria-modal="true">
-        <header><h3>{e.covers ? `家规：覆盖 ${e.covers}` : '家规 / 导入的能力'}</h3></header>
+        <header><h3>{e.covers ? `家规覆盖：${e.covers}` : '家规 / 导入能力'}</h3></header>
         <div className="body">
-          <Field label="名字"><input value={e.name || ''} onChange={(x) => setE({ ...e, name: x.target.value })} /></Field>
-          <Field label="说明（会显示在卡上）"><textarea rows={2} value={e.text || ''} onChange={(x) => setE({ ...e, text: x.target.value })} /></Field>
+          <Field label="名称"><input value={e.name || ''} onChange={(x) => setE({ ...e, name: x.target.value })} /></Field>
+          <Field label="说明（显示于人物卡）"><textarea rows={2} value={e.text || ''} onChange={(x) => setE({ ...e, text: x.target.value })} /></Field>
           <div>
-            <div className="small faint" style={{ marginBottom: 4 }}>次数池（进人物卡的资源，战斗里也能用）</div>
+            <div className="small faint" style={{ marginBottom: 4 }}>资源池（同步至人物卡与战斗栏）</div>
             {res.map((r, i) => (
               <div className="row" key={i} style={{ marginBottom: 4 }}>
-                <input placeholder="名字" value={r.name || ''} onChange={(x) => setRes(i, { name: x.target.value })} style={{ width: 140 }} />
-                <input placeholder="上限：1 / pb / max(1, wis)" value={String(r.formula ?? '')} onChange={(x) => setRes(i, { formula: x.target.value })} style={{ width: 170 }} />
+                <input placeholder="名称" value={r.name || ''} onChange={(x) => setRes(i, { name: x.target.value })} style={{ width: 140 }} />
+                <input placeholder="上限公式：如 1、pb、max(1, wis)" value={String(r.formula ?? '')} onChange={(x) => setRes(i, { formula: x.target.value })} style={{ width: 170 }} />
                 <select value={r.recovery || 'long'} onChange={(x) => setRes(i, { recovery: x.target.value })}>
                   {RECOVERY.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
-                <button className="btn ghost sm danger" onClick={() => setE({ ...e, resources: res.filter((_, j) => j !== i) })}>删</button>
+                <button className="btn ghost sm danger" onClick={() => setE({ ...e, resources: res.filter((_, j) => j !== i) })}>移除</button>
               </div>
             ))}
-            <button className="btn sm" onClick={() => setE({ ...e, resources: [...res, { name: e.name || '', formula: '1', recovery: 'long' }] })}>加一个次数池</button>
+            <button className="btn sm" onClick={() => setE({ ...e, resources: [...res, { name: e.name || '', formula: '1', recovery: 'long' }] })}>添加资源池</button>
           </div>
           <div className="row" style={{ margin: "8px 0 4px", gap: 8, alignItems: "center" }}>
-            <span className="small bold">这张能力给人物卡加什么</span>
+            <span className="small bold">能力效果配置</span>
             <span style={{ flex: 1 }} />
             <button className={jsonMode ? "btn sm" : "btn sm primary"} onClick={() => setJsonMode(false)}>表单</button>
             <button className={jsonMode ? "btn sm primary" : "btn sm"} onClick={() => { setAdv(JSON.stringify({ mods: e.mods || [], grants: e.grants || [], choices: e.choices || [] }, null, 1)); setJsonMode(true); }}>JSON</button>
           </div>
           {jsonMode ? (
             <>
-              <div className="tiny faint">mods / grants / choices 的原始 JSON（保存时以这里为准）</div>
+              <div className="tiny faint">原始 JSON（mods / grants / choices，保存时以此处内容为准）</div>
               <textarea rows={10} className="mono" value={adv} onChange={(x) => setAdv(x.target.value)} style={{ width: "100%", marginTop: 6 }} />
             </>
           ) : (
@@ -350,7 +350,7 @@ function HrEditor({ engine, entry, onSave, onCancel }: { engine: Engine; entry: 
         </div>
         <footer>
           <button className="btn" onClick={onCancel}>取消</button>
-          <button className="btn primary" onClick={save}>保存到这张卡</button>
+          <button className="btn primary" onClick={save}>保存</button>
         </footer>
       </section>
     </div>

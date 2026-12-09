@@ -64,7 +64,7 @@ function draftSpellBrew(d: Draft, takenNames: (name: string) => string | null): 
   const raw = { spell: [spellOfForm(d.spell ?? blankSpellForm(), d.name, d.text)] };
   const problems = checkBrew(raw).map((m) => m.replace(/^spell\[0\]：/, ''));
   const taken = d.name.trim() ? takenNames(d.name.trim()) : null;
-  if (taken) problems.push(`已经有一道叫「${d.name.trim()}」的法术（${taken}），卡上按名字认法术，会对不上：换个名字（要改官方那道，就从 5etools 导入它再改）`);
+  if (taken) problems.push(`已存在同名法术「${d.name.trim()}」（${taken}）。请更换名称，或通过 5etools 导入原法术进行覆写。`);
   return problems.length ? { brew: null, problems } : { brew: normalizeBrew(raw, brewSource(d.id)), problems: [] };
 }
 
@@ -72,7 +72,7 @@ function draftSpellBrew(d: Draft, takenNames: (name: string) => string | null): 
 function draftBrew(d: Draft): { brew: Brew | null; problems: string[] } {
   if (!d.brew.trim()) return { brew: null, problems: [] };
   let raw: unknown;
-  try { raw = JSON.parse(d.brew); } catch { return { brew: null, problems: ['自制书不是合法的 JSON'] }; }
+  try { raw = JSON.parse(d.brew); } catch { return { brew: null, problems: ['自制书 JSON 格式错误'] }; }
   const problems = checkBrew(raw);
   return problems.length ? { brew: null, problems } : { brew: normalizeBrew(raw as Json, brewSource(d.id)), problems: [] };
 }
@@ -124,7 +124,7 @@ export function LibraryEditor(p: {
       if (kp) bad.push(`${at}：${kp}`);
       const parse = (s: string, what: string) => {
         if (!s.trim()) return undefined;
-        try { return JSON.parse(s) as unknown; } catch { bad.push(`${at}：${what}不是合法的 JSON`); return undefined; }
+        try { return JSON.parse(s) as unknown; } catch { bad.push(`${at}：${what} JSON 格式错误`); return undefined; }
       };
       // 本版删除的不带数据（写了也不要）
       const sheet = raw.removed ? undefined : parse(raw.sheet, '卡面数据') as ResPart['sheet'] | undefined;
@@ -139,12 +139,12 @@ export function LibraryEditor(p: {
         ...(combat ? { combat } : {}),
       };
     });
-    if (!d.name.trim()) bad.push('这条内容要有名字');
+    if (!d.name.trim()) bad.push('请填写条目名称');
     if (db.problems.length) bad.push(...db.problems.map((m) => `${newSpell ? '法术' : '自制书'}：${m}`));
     // 有自制书的可以先没有 part（数据还没写）；什么都没填的空 part 不存（服务器也不收）
     const kept = db.brew ? parts.filter((x, i) => hasSheetData(x) || x.combat || x.removed || d.parts[i].text.trim() || d.parts[i].name.trim()) : parts;
     parts.splice(0, parts.length, ...kept);
-    if (!parts.length && !db.brew) bad.push('至少要有一条');
+    if (!parts.length && !db.brew) bad.push('请至少保留一个子条目');
     if (bad.length) { setProblems(bad); return; }
     try {
       const r = await p.onSave({
@@ -158,23 +158,23 @@ export function LibraryEditor(p: {
   };
 
   return (
-    <Dialog title={ro ? d.name : p.item.name ? `编辑「${p.item.name}」` : '新的内容'} onClose={p.onClose} footer={<>
-      {!ro && d.by !== 'hand' && <label className="row small"><input type="checkbox" checked={d.reviewed} onChange={(e) => setD({ ...d, reviewed: e.target.checked })} />看过了，没问题</label>}
+    <Dialog title={ro ? d.name : p.item.name ? `编辑「${p.item.name}」` : '新建条目'} onClose={p.onClose} footer={<>
+      {!ro && d.by !== 'hand' && <label className="row small"><input type="checkbox" checked={d.reviewed} onChange={(e) => setD({ ...d, reviewed: e.target.checked })} />已人工审核</label>}
       <span style={{ flex: 1 }} />
-      {!ro && p.onDelete && <button className="btn ghost sm danger" onClick={() => { if (confirm(`删掉「${d.name}」？挂着的战役也会一起拿掉。`)) p.onDelete!(); }}>删除</button>}
+      {!ro && p.onDelete && <button className="btn ghost sm danger" onClick={() => { if (confirm(`删除「${d.name}」？此操作将同时从已挂载的战役中移除该条目。`)) p.onDelete!(); }}>删除</button>}
       <button className="btn" onClick={p.onClose}>{ro ? '关闭' : '取消'}</button>
       {!ro && <button className="btn primary" disabled={!d.name.trim()} onClick={() => void save()}>保存</button>}
     </>}>
       <div className="stack" style={{ gap: 8 }}>
         <div className="row" style={{ gap: 8 }}>
-          <Field label="名字" style={{ flex: 1 }}><input value={d.name} readOnly={ro} onChange={(e) => setD({ ...d, name: e.target.value })} /></Field>
+          <Field label="名称" style={{ flex: 1 }}><input value={d.name} readOnly={ro} onChange={(e) => setD({ ...d, name: e.target.value })} /></Field>
           <Field label="类别">
             <select value={d.kind} disabled={ro} onChange={(e) => setD({ ...d, kind: e.target.value })}>
               {KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Field>
         </div>
-        <Field label="说明（原文摘要 / 家规正文；会显示在这条内容上）">
+        <Field label="说明（规则原文或家规描述）">
           <textarea rows={3} value={d.text} readOnly={ro} onChange={(e) => setD({ ...d, text: e.target.value })} />
         </Field>
         {p.item.ref && (
@@ -189,7 +189,7 @@ export function LibraryEditor(p: {
           <div className="stack" style={{ gap: 6, border: '1px solid var(--line, #ddd)', borderRadius: 6, padding: 8 }}>
             <div className="row small" style={{ gap: 6 }}>
               <b>自制书（5etools 格式）</b>
-              <span className="muted">改版 / 自制的整个子职用这个：存好以后建卡页能像官方子职一样选它，特性按它自己的等级和文字出现。</span>
+              <span className="muted">用于创建完整的自制或改版子职，保存后可在建卡页面直接选择。</span>
             </div>
             {db.brew?.subclass.length ? (
               <div className="small">
@@ -198,19 +198,19 @@ export function LibraryEditor(p: {
                 {db.brew.subclass[0].additionalSpells ? ' · 带法术表' : ''}
               </div>
             ) : db.problems.length ? <div className="dangerline small">{db.problems.map((x, i) => <div key={i}>{x}</div>)}</div>
-              : <div className="small muted">还没有。把整个子职的原文贴进上面的「说明」，点「AI 整理成 5etools 格式」。</div>}
+              : <div className="small muted">暂无自制书数据，可将子职原文填入上方「说明」后使用 AI 自动整理。</div>}
             {brewJson && <textarea rows={8} className="mono" value={d.brew} readOnly={ro} onChange={(e) => setD({ ...d, brew: e.target.value })} placeholder='{ "subclass": [ … ], "subclassFeature": [ … ] }' />}
             <div className="row small" style={{ gap: 6 }}>
-              {!ro && <button className="btn sm" disabled={!d.text.trim()} onClick={() => setAiBrew('make')} title="按上面「说明」里的原文">AI 整理成 5etools 格式…</button>}
-              {!ro && <button className="btn sm" disabled={!db.brew} onClick={() => setAiBrew('parts')} title="每条特性写一条卡面 + 战斗数据，键按自制书来">AI 按自制书写卡面 + 战斗…</button>}
-              <button className="btn ghost sm" onClick={() => setBrewJson(!brewJson)}>{brewJson ? '收起 JSON' : '看 / 改 JSON'}</button>
+              {!ro && <button className="btn sm" disabled={!d.text.trim()} onClick={() => setAiBrew('make')} title="根据上方「说明」中的原文生成">AI 整理为 5etools 格式…</button>}
+              {!ro && <button className="btn sm" disabled={!db.brew} onClick={() => setAiBrew('parts')} title="为每条特性生成对应的卡面与战斗数据">AI 生成特性数据…</button>}
+              <button className="btn ghost sm" onClick={() => setBrewJson(!brewJson)}>{brewJson ? '收起 JSON' : '编辑 JSON'}</button>
             </div>
           </div>
         )}
 
         {newSpell && <SpellFormPanel form={d.spell ?? blankSpellForm()} ro={ro} problems={db.problems} spellKey={spellKey!} onChange={setSpell} />}
 
-        <div className="small faint">{newSpell ? '战斗数据（第一条就是这道法术在战斗里怎么结算；不写也能在战斗里手动施放：照样花法术位、开专注，效果自己处理）' : '条目（一份资源可以拆成几条：一个子职就是每级特性一条）'}</div>
+        <div className="small faint">{newSpell ? '战斗数据（用于定义该法术的自动结算逻辑；若留空，战斗中仍可手动施放并消耗法术位或维持专注）' : '子条目（可将复杂资源拆分为多条，例如子职可按等级拆分各特性）'}</div>
         {d.parts.map((raw, i) => {
           const key = keyOf(raw, i);
           const isNew = isHomeruleKey(key);
@@ -223,32 +223,32 @@ export function LibraryEditor(p: {
                 <Tag>{i + 1}</Tag>
                 {isNew ? <Tag tone="accent" title={key}>新内容</Tag> : ownSpell ? <Tag tone="accent" title={key}>这道法术</Tag> : ownBrew ? <Tag tone="accent" title={key}>自制书特性 · {key.split(":").slice(2).reverse().join(" 级 ")}</Tag> : <Tag tone="warn" title={key}>覆盖 {key}</Tag>}
                 <span style={{ flex: 1 }} />
-                {!ro && d.parts.length > 1 && <button className="btn ghost sm danger" onClick={() => setD({ ...d, parts: d.parts.filter((_, j) => j !== i) })}>删掉这条</button>}
+                {!ro && d.parts.length > 1 && <button className="btn ghost sm danger" onClick={() => setD({ ...d, parts: d.parts.filter((_, j) => j !== i) })}>删除此条</button>}
               </div>
               {ownSpell ? (
-                <div className="small muted">条目键：<span className="mono">{key}</span>（跟着法术名字走，卡上准备了这道法术，进战斗就带上这条数据）</div>
+                <div className="small muted">标识键：<span className="mono">{key}</span>（随法术名称自动生成，准备该法术即可在战斗中生效）</div>
               ) : (
-                <Field label="条目键（留空 = 新内容；填官方键 = 覆盖它，比如 XPHB:野蛮人:狂暴:1）">
-                  <input value={raw.key} readOnly={ro} onChange={(e) => setPart(i, { key: e.target.value })} placeholder={`留空 = 新内容（HR:${raw.id}）`} />
+                <Field label="规则键（可选，填写官方键如 XPHB:野蛮人:狂暴:1 可覆写官方规则）">
+                  <input value={raw.key} readOnly={ro} onChange={(e) => setPart(i, { key: e.target.value })} placeholder={`留空则为新建内容（HR:${raw.id}）`} />
                 </Field>
               )}
               <div className="row" style={{ gap: 8 }}>
-                <Field label="这条的名字" style={{ flex: 1 }}><input value={raw.name} readOnly={ro} onChange={(e) => setPart(i, { name: e.target.value })} placeholder="不填就用整条的名字" /></Field>
+                <Field label="子条目名称（可选）" style={{ flex: 1 }}><input value={raw.name} readOnly={ro} onChange={(e) => setPart(i, { name: e.target.value })} placeholder="默认使用主条目名称" /></Field>
 
               </div>
               {!isNew && !ownBrew && (
-                <label className="row small" style={{ gap: 6 }} title="改版里没有这条：卡面上不再显示它，它的加值、资源和战斗数据都拿掉">
+                <label className="row small" style={{ gap: 6 }} title="启用后，该官方特性及其相关加值、资源与战斗数据将不再对角色生效">
                   <input type="checkbox" checked={raw.removed} disabled={ro} onChange={(e) => setPart(i, { removed: e.target.checked })} />
-                  本版删除这条官方特性
+                  移除此官方特性
                 </label>
               )}
               {raw.removed
-                ? <div className="small muted">这条会从卡面和战斗里拿掉（{key}）。</div>
+                ? <div className="small muted">该官方特性已设为移除，将不在卡面与战斗中生效（{key}）。</div>
                 : <PartData raw={raw} ro={ro} onChange={(patch) => setPart(i, patch)} />}
               {!ro && (
                 <div className="row small" style={{ gap: 6 }}>
-                  <button className="btn sm" disabled={!d.name.trim()} onClick={() => setAiPart(i)}>AI 写这条的数据（卡面 + 战斗）…</button>
-                  <span className="muted">按这条的键和原文让 AI 写；检查过了填进下面两块。一个子职这种要拆成多条的，AI 会多写几个 part。</span>
+                  <button className="btn sm" disabled={!d.name.trim()} onClick={() => setAiPart(i)}>AI 生成规则数据…</button>
+                  <span className="muted">根据该条目的名称与原文，由 AI 自动生成卡面与战斗数据结构。</span>
                 </div>
               )}
             </div>
@@ -256,8 +256,8 @@ export function LibraryEditor(p: {
         })}
         {!ro && (
           <div className="row">
-            <button className="btn sm" onClick={() => setD({ ...d, parts: [...d.parts, { id: newPartId(), key: '', name: '', text: '', pickable: false, removed: false, sheet: '', combat: '' }] })}>再加一条</button>
-            <span className="small muted">{d.parts.length > 1 ? '一个子职 / 职业的每条特性各加一条，键分别是它的条目键。' : ''}</span>
+            <button className="btn sm" onClick={() => setD({ ...d, parts: [...d.parts, { id: newPartId(), key: '', name: '', text: '', pickable: false, removed: false, sheet: '', combat: '' }] })}>＋ 添加子条目</button>
+            <span className="small muted">{d.parts.length > 1 ? '可为子职或职业的每项特性分别添加对应的子条目。' : ''}</span>
           </div>
         )}
 
@@ -287,9 +287,9 @@ export function LibraryEditor(p: {
         } catch { initial = undefined; }
         return (
           <AiDatafy
-            title={`AI 写「${raw.name || d.name}」的数据（卡面 + 战斗）`}
+            title={`AI 生成「${raw.name || d.name}」规则数据`}
             initial={initial}
-            saveLabel="填进这条"
+            saveLabel="填入当前条目"
             mode="both"
             prepare={() => partsJobForKey(p.engine, p.cid ?? null, {
               key, name: raw.name || d.name, text, cls: p.item?.ref?.cls,
@@ -297,7 +297,7 @@ export function LibraryEditor(p: {
             })}
             onSave={async (a, by) => {
               const parts = partsFromAnswer(a, { key });
-              if (!parts.length) return ['AI 没给出内容（parts 是空的）'];
+              if (!parts.length) return ['AI 未返回有效数据。'];
               const next = mergeParts(d.parts, parts, keyOfPart);
               // 整个子职拆成了每级特性：原来那条（子职键、还没数据）是个空壳，去掉
               const shell = next[aiPart];
@@ -313,9 +313,9 @@ export function LibraryEditor(p: {
 
       {aiBrew === 'make' && (
         <AiDatafy
-          title={`AI 把「${d.name || '这个子职'}」整理成 5etools 格式`}
+          title={`AI 整理「${d.name || '当前子职'}」为 5etools 格式`}
           initial={d.brew.trim() ? (() => { try { return JSON.parse(d.brew); } catch { return undefined; } })() : undefined}
-          saveLabel="填进自制书"
+          saveLabel="填入自制书"
           spec={brewSpec()}
           examples=""
           prepare={async () => brewJob({ name: d.name, text: d.text })}
@@ -340,15 +340,15 @@ export function LibraryEditor(p: {
         } catch { initial = undefined; }
         return (
           <AiDatafy
-            title={`AI 写「${brew.subclass[0].name}」每条特性的数据（卡面 + 战斗）`}
+            title={`AI 生成「${brew.subclass[0].name}」特性规则数据`}
             initial={initial}
-            saveLabel="填进条目"
+            saveLabel="填入条目"
             mode="both"
             prepare={() => partsJobForKey(p.engine, p.cid ?? null, { key: keys[0].key, name: brew.subclass[0].name, text: '', brew })}
             onSave={async (a, by) => {
               const parts = partsFromAnswer(a, { key: keys[0].key });
-              if (!parts.length) return ['AI 没给出内容（parts 是空的）'];
-              const bad = parts.filter((x) => !keys.some((k) => k.key === x.key)).map((x) => `「${x.key}」不是这个自制书的特性键`);
+              if (!parts.length) return ['AI 未返回有效数据。'];
+              const bad = parts.filter((x) => !keys.some((k) => k.key === x.key)).map((x) => `「${x.key}」不属于当前自制书的特性`);
               if (bad.length) return bad;
               setD((s) => ({ ...s, parts: mergeParts(s.parts, parts, keyOfPart), by }));
               setAiBrew(null);
@@ -391,14 +391,14 @@ export function ItemTags({ item }: { item: LibraryItem }) {
   return (
     <>
       {!!item.brew?.subclass.length && <Tag tone="accent" title={item.brew.subclassFeature.map((f) => `${f.level} 级 ${f.name}`).join('\n')}>自制子职 · {item.brew.subclass[0]?.className}</Tag>}
-      {item.brew?.spell?.map((sp) => <Tag key={sp.name} tone="accent" title={(sp.class ?? []).join('、') || '不在任何职业的法术列表里'}>自制法术 · {sp.level ? `${sp.level} 环` : '戏法'}</Tag>)}
+      {item.brew?.spell?.map((sp) => <Tag key={sp.name} tone="accent" title={(sp.class ?? []).join('、') || '未归属任何职业法术列表'}>自制法术 · {sp.level ? `${sp.level} 环` : '戏法'}</Tag>)}
       {item.brew && !covers.length ? null : covers.length
         ? <Tag tone="warn" title={covers.join('\n')}>覆盖 {covers.length > 1 ? `${covers.length} 条` : covers[0]}</Tag>
         : <Tag>新内容</Tag>}
-      {parts.length > 1 && <Tag title="拆成了几条">{parts.length} 条</Tag>}
+      {parts.length > 1 && <Tag title="包含子条目数">{parts.length} 条</Tag>}
       {parts.some((x) => x.sheet) && <Tag>卡面</Tag>}
       {parts.some((x) => x.combat) && <Tag>战斗</Tag>}
-      {item.by !== 'hand' && <Tag tone={item.reviewed ? undefined : 'warn'}>{item.reviewed ? 'AI · 已看过' : 'AI · 未审'}</Tag>}
+      {item.by !== 'hand' && <Tag tone={item.reviewed ? undefined : 'warn'}>{item.reviewed ? 'AI · 已审核' : 'AI · 待审核'}</Tag>}
     </>
   );
 }
@@ -419,7 +419,7 @@ function PartData({ raw, ro, onChange }: { raw: { sheet: string; combat: string 
         <button className={tab === 'sheet' ? 'btn sm primary' : 'btn sm'} onClick={() => setTab('sheet')}>卡面</button>
         <button className={tab === 'combat' ? 'btn sm primary' : 'btn sm'} onClick={() => setTab('combat')}>战斗</button>
         <span style={{ flex: 1 }} />
-        <button className="btn ghost sm" onClick={() => setJson({ ...json, [tab]: !json[tab] })}>{json[tab] ? '用表单' : '原始 JSON'}</button>
+        <button className="btn ghost sm" onClick={() => setJson({ ...json, [tab]: !json[tab] })}>{json[tab] ? '表单视图' : 'JSON 视图'}</button>
       </div>
       {tab === 'sheet' ? (
         json.sheet ? (
@@ -438,7 +438,7 @@ function PartData({ raw, ro, onChange }: { raw: { sheet: string; combat: string 
         ) : (
           <>
             {combatObj.patch || combatObj.value ? (
-              <div className="tiny faint">这条是「只改字段」或「核心参数」，请用原始 JSON 编辑。</div>
+              <div className="tiny faint">该条目包含局部补丁或核心参数，请切换至 JSON 视图编辑。</div>
             ) : null}
             <CombatEditor entry={entry} onChange={(next) => onChange({ combat: JSON.stringify({ ...(combatObj.entry ? { ...combatObj, entry: next } : hasCombat ? next : { entry: next }) }, null, 1) })} />
           </>
@@ -486,7 +486,7 @@ function CheckPanel({ parts }: { parts: Array<{ id: string; key: string; name: s
         const book = new RuleBook([...files, { entries: { [key]: e } } as unknown as RuleFile]);
         for (const m of auditRuleBook(book)) if (m.startsWith(key)) es.push(m);
       } catch (x) {
-        es.push(`${key}：检查器崩了（${(x as Error).message}）`);
+        es.push(`${key}：校验异常（${(x as Error).message}）`);
       }
     }
     setErrs(es);
@@ -506,9 +506,9 @@ function CheckPanel({ parts }: { parts: Array<{ id: string; key: string; name: s
         const r = smoke(key, e, files, owner);
         for (const m of r.errors) es.push(`${key}：${m}`);
         for (const m of r.notes) ns.push(`${key}：${m}`);
-        if (!r.errors.length && !r.notes.length) ns.push(`${key}：跑通了`);
+        if (!r.errors.length && !r.notes.length) ns.push(`${key}：试算通过`);
       } catch (x) {
-        es.push(`${key}：试算崩了（${(x as Error).message}）`);
+        es.push(`${key}：试算异常（${(x as Error).message}）`);
       }
     }
     setErrs(es);
@@ -520,13 +520,13 @@ function CheckPanel({ parts }: { parts: Array<{ id: string; key: string; name: s
     <div className="stack" style={{ gap: 4, marginTop: 4 }}>
       <div className="row" style={{ gap: 6 }}>
         <button className="btn sm" onClick={check}>检查</button>
-        <button className="btn sm" onClick={trial}>试算（假持有者跑一遍）</button>
+        <button className="btn sm" onClick={trial}>模拟试算</button>
       </div>
-      {done && !errs.length && <div className="small ok">没问题{notes.length ? `（${notes.length} 条提示）` : ''}</div>}
+      {done && !errs.length && <div className="small ok">校验通过{notes.length ? `（${notes.length} 条提示）` : ''}</div>}
       {errs.length > 0 && (
         <div className="dangerline small">
           {errs.slice(0, 12).map((x, i) => <div key={i}>{x}</div>)}
-          {errs.length > 12 && <div>…还有 {errs.length - 12} 条</div>}
+          {errs.length > 12 && <div>…另有 {errs.length - 12} 条错误</div>}
         </div>
       )}
       {notes.length > 0 && (
@@ -568,7 +568,7 @@ function SpellFormPanel({ form: f, ro, problems, spellKey, onChange }: {
     <div className="stack" style={{ gap: 6, border: '1px solid var(--line, #ddd)', borderRadius: 6, padding: 8 }}>
       <div className="row small" style={{ gap: 6 }}>
         <b>这道法术</b>
-        <span className="muted">存好以后，勾了的职业在人物卡上能像官方法术一样学 / 准备它；原文用上面的「说明」。</span>
+        <span className="muted">保存后，所选职业可在人物卡中学习或准备该法术；法术描述取自上方「说明」。</span>
       </div>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <Field label="环阶">
@@ -617,21 +617,21 @@ function SpellFormPanel({ form: f, ro, problems, spellKey, onChange }: {
         <span>成分</span>
         <label className="row"><input type="checkbox" checked={f.v} disabled={ro} onChange={(e) => onChange({ v: e.target.checked })} />言语</label>
         <label className="row"><input type="checkbox" checked={f.s} disabled={ro} onChange={(e) => onChange({ s: e.target.checked })} />姿势</label>
-        <input style={{ flex: 1, minWidth: 160 }} value={f.m} readOnly={ro} placeholder="材料（不要就空着）" onChange={(e) => onChange({ m: e.target.value })} />
+        <input style={{ flex: 1, minWidth: 160 }} value={f.m} readOnly={ro} placeholder="材料（可选）" onChange={(e) => onChange({ m: e.target.value })} />
         <label className="row"><input type="checkbox" checked={f.ritual} disabled={ro} onChange={(e) => onChange({ ritual: e.target.checked })} />仪式</label>
       </div>
       <div className="row small" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <span>哪些职业能学</span>
+        <span>适用职业</span>
         {BREW_CASTERS.map((c) => (
           <label key={c} className="row"><input type="checkbox" checked={f.classes.includes(c)} disabled={ro}
             onChange={(e) => onChange({ classes: e.target.checked ? [...f.classes, c] : f.classes.filter((x) => x !== c) })} />{c}</label>
         ))}
       </div>
-      {!f.classes.length && <div className="small muted">一个职业都没勾：法术选单里不会出现它，只能靠特性 / 物品授予（卡面数据的 grants 写这道法术的名字）。</div>}
-      <Field label={f.level ? '升环施法（不能升环就空着）' : '戏法强化（不随等级变强就空着）'}>
+      {!f.classes.length && <div className="small muted">未选择任何职业时，该法术不会出现在职业法术列表中，仅可通过特性或物品（grants）授予。</div>}
+      <Field label={f.level ? '升环施法（可选）' : '戏法强化（可选）'}>
         <textarea rows={2} value={f.higher} readOnly={ro} onChange={(e) => onChange({ higher: e.target.value })} />
       </Field>
-      <div className="small faint">战斗键：<span className="mono">{spellKey}</span></div>
+      <div className="small faint">法术标识：<span className="mono">{spellKey}</span></div>
       {problems.length > 0 && <div className="dangerline small">{problems.map((x, i) => <div key={i}>{x}</div>)}</div>}
     </div>
   );

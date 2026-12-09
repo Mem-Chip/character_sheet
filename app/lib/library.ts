@@ -61,7 +61,7 @@ export function useLibrary(): LibraryItem[] {
 /** 存一条自己的内容；不合格返回问题列表 */
 export async function saveLibraryItem(item: LibraryItem): Promise<string[]> {
   const r = await api<{ status: string; problems?: string[]; item?: LibraryItem }>('PUT', `library/items/${item.id}`, { item });
-  if (r.status !== 'done' || !r.item) return r.problems ?? ['存不上'];
+  if (r.status !== 'done' || !r.item) return r.problems ?? ['保存失败'];
   mine = (mine ?? []).some((x) => x.id === item.id) ? (mine ?? []).map((x) => (x.id === item.id ? r.item! : x)) : [r.item, ...(mine ?? [])];
   bump();
   return [];

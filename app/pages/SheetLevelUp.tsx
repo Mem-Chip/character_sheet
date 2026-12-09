@@ -71,7 +71,7 @@ export function SheetLevelUp({ engine, id, char, sheet }: Props) {
     setRoll(null);
   };
 
-  if (total >= 20 && !done) return <div className="empty">已经 20 级了。</div>;
+  if (total >= 20 && !done) return <div className="empty">已达 20 级上限。</div>;
 
   const before = new Set((sheet.features || []).map(featKey));
   const gained: Json[] = preview ? (preview.sheet.features || []).filter((f: Json) => !before.has(featKey(f))) : [];
@@ -101,55 +101,55 @@ export function SheetLevelUp({ engine, id, char, sheet }: Props) {
     <div className="levelup">
       <div className="stack">
         {needSub.map(({ k, subs }) => (
-          <Panel key={k.name} title={`选子职：${k.name}`} aside={<Tag tone="warn">还没选</Tag>}>
-            <div className="small muted" style={{ marginBottom: 6 }}>{k.name}到 {k.level} 级了，要选一个子职 —— 选了才有子职的特性。选错了可以在「建卡 / 编辑」里换。</div>
+          <Panel key={k.name} title={`选择子职：${k.name}`} aside={<Tag tone="warn">待选择</Tag>}>
+            <div className="small muted" style={{ marginBottom: 6 }}>{k.name}已达到 {k.level} 级，请选择一项子职以解锁对应特性。如需调整，后续可在「建卡 / 编辑」页更改。</div>
             <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
               {subs.map((s) => <button key={s.name + s.source} className="btn" onClick={() => pickSub(k.name, s.name)}>{subclassLabel(s)}</button>)}
             </div>
           </Panel>
         ))}
         {done && (
-          <Panel title={`升好了：${done.cls} ${done.level} 级`} aside={<button className="btn ghost sm" onClick={() => setDone(null)}>再升一级</button>}>
-            <div className="small muted">下面「待决定」里是这一级（和以前）还没做的选择。{sheet.spell?.casters?.length ? '新法术在这里选：' : ''}
-              {sheet.spell?.casters?.length > 0 && <button className="btn sm" style={{ marginLeft: 6 }} onClick={() => setBrowse(true)}>选法术…</button>}
+          <Panel title={`已升至 ${done.cls} ${done.level} 级`} aside={<button className="btn ghost sm" onClick={() => setDone(null)}>继续升级</button>}>
+            <div className="small muted">请在「待决定」面板完成本级新增的可选项。{sheet.spell?.casters?.length ? '新法术可在法术浏览器中选用：' : ''}
+              {sheet.spell?.casters?.length > 0 && <button className="btn sm" style={{ marginLeft: 6 }} onClick={() => setBrowse(true)}>选择法术…</button>}
             </div>
           </Panel>
         )}
         {!done && (
-          <Panel title={`升到 ${total + 1} 级`}>
+          <Panel title={`升级至 ${total + 1} 级`}>
             <div className="stack">
               <div>
-                <div className="small faint" style={{ marginBottom: 4 }}>升哪个职业</div>
+                <div className="small faint" style={{ marginBottom: 4 }}>选择升级职业</div>
                 <div className="row" style={{ gap: 6 }}>
                   {classes.map((k) => (
                     <button key={k.name} className={'btn' + (cls === k.name ? ' on' : '')} onClick={() => setCls(k.name)}>{k.name} {k.level} → {k.level + 1}</button>
                   ))}
                   <select value={isNew ? cls : ''} onChange={(e) => e.target.value && setCls(e.target.value)}>
-                    <option value="">兼一个新职业…</option>
+                    <option value="">兼职新职业…</option>
                     {CORE_CLASSES.filter((n) => !classes.some((k) => k.name === n)).map((n) => <option key={n} value={n}>{n}</option>)}
                   </select>
                 </div>
-                {isNew && cls && <div className="small muted" style={{ marginTop: 4 }}>兼职要求：原职业和新职业的主属性都至少 13（规则书「兼职」一节）。这里不拦，自己确认。</div>}
+                {isNew && cls && <div className="small muted" style={{ marginTop: 4 }}>兼职条件：原职业与目标职业的主属性均需至少 13（详见规则书「兼职」章节），系统不做强制限制。</div>}
               </div>
 
               {hd && !(isNew && classes.length === 0) && (
                 <div className="row small">
                   <span>生命值：d{hd} + 体质调整值。</span>
-                  <button className={'btn sm' + (roll == null ? ' on' : '')} onClick={() => setRoll(null)}>取平均（{avg}）</button>
-                  <span className="faint">或者填掷出来的数</span>
+                  <button className={'btn sm' + (roll == null ? ' on' : '')} onClick={() => setRoll(null)}>取平均值（{avg}）</button>
+                  <span className="faint">或输入掷骰结果</span>
                   <NumInput min={1} max={hd} value={roll ?? avg ?? 1} onChange={setRoll} style={{ width: 56 }} aria-label="生命骰结果" />
                 </div>
               )}
 
               <div className="row">
                 <button className="btn primary" disabled={!cls || !preview} onClick={confirm}>升级：{cls || '—'} {nextLevel} 级</button>
-                {!preview && cls && <span className="small faint">正在算这一级会得到什么…</span>}
+                {!preview && cls && <span className="small faint">正在计算升级预览…</span>}
               </div>
             </div>
           </Panel>
         )}
         {!done && preview && (
-          <Panel title="这一级会得到">
+          <Panel title="升级预览">
             <div className="stack" style={{ gap: 6 }}>
               {diff('生命值上限', sheet.hpMax, preview.sheet.hpMax)}
               {diff('熟练加值', sheet.pb, preview.sheet.pb)}
@@ -163,13 +163,13 @@ export function SheetLevelUp({ engine, id, char, sheet }: Props) {
                     <summary><span className="nm"><Term kind={f._sub ? 'subclassFeature' : 'classFeature'} name={f.name} cls={f._cls} level={f.level} inButton>{f.name}</Term></span>{f._sub && <Tag>子职</Tag>}</summary>
                     <div className="prose small"><Entries entries={f.entries || []} /></div>
                   </details>
-                )) : <div className="small muted">这一级没有新特性。</div>}
+                )) : <div className="small muted">本级暂无新特性。</div>}
               </div>
               {(newChoices.length > 0 || subAfter) && (
                 <div>
-                  <div className="small faint">升级后要决定</div>
+                  <div className="small faint">升级后待选项目</div>
                   <div className="row" style={{ gap: 4 }}>
-                    {subAfter && <Tag tone="warn">选子职（升完会在最上面问）</Tag>}
+                    {subAfter && <Tag tone="warn">选择子职（升级完成后于顶部提示）</Tag>}
                     {newChoices.map((c) => <Tag key={c.key} tone="warn">{c.label}</Tag>)}
                   </div>
                 </div>
@@ -181,7 +181,7 @@ export function SheetLevelUp({ engine, id, char, sheet }: Props) {
       <div className="stack">
         {openNow.length > 0
           ? <Choices engine={engine} id={id} char={char} sheet={sheet} title="待决定" />
-          : <Panel title="待决定"><div className="small muted">没有要决定的事。</div></Panel>}
+          : <Panel title="待决定"><div className="small muted">暂无待决定事项。</div></Panel>}
       </div>
       {browse && <SpellBrowser engine={engine} id={id} char={char} sheet={sheet} onClose={() => setBrowse(false)} />}
     </div>

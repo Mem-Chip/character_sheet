@@ -347,7 +347,7 @@ function after(r: DispatchResult): DispatchResult {
 function act(body: Record<string, unknown>): DispatchResult {
   const r = ui.remote!;
   api<{ status: string; reason?: string }>('POST', `encounters/${r.id}/act`, body)
-    .then((x) => { if (x.status === 'rejected') toast(x.reason || '被拒绝了'); }, (e: Error) => toast(e.message));
+    .then((x) => { if (x.status === 'rejected') toast(x.reason || '操作被拒绝'); }, (e: Error) => toast(e.message));
   return { status: 'done', events: [] };
 }
 
@@ -471,7 +471,7 @@ const remoteHost: Host = {
 
 /** 已归档的遭遇：只剩回放。改东西的操作一律拦下（本地的「新遭遇」、指令框、骰子设置照常） */
 function frozen(base: Host): Host {
-  const no = (): DispatchResult => { toast('这场遭遇已归档，只能看回放'); return { status: 'rejected', reason: '已归档' }; };
+  const no = (): DispatchResult => { toast('该遭遇已归档，仅可查看回放。'); return { status: 'rejected', reason: '已归档' }; };
   return { ...base, dispatch: no, add: () => { no(); }, decide: no, cancelPending: () => { no(); }, undo: () => { no(); }, redo: no, override: no, rerollDie: no, reset: ui.remote ? () => { no(); } : base.reset };
 }
 const host = (): Host => {
@@ -608,7 +608,7 @@ export const combat = {
     const r = ui.remote;
     if (!r) return Promise.resolve(false);
     return api<{ status: string; reason?: string }>('POST', `encounters/${r.id}/act`, { op: 'map', ...body })
-      .then((x) => { if (x.status === 'rejected') toast(x.reason || '被拒绝了'); return x.status !== 'rejected'; }, (e: Error) => { toast(e.message); return false; });
+      .then((x) => { if (x.status === 'rejected') toast(x.reason || '操作被拒绝'); return x.status !== 'rejected'; }, (e: Error) => { toast(e.message); return false; });
   },
   /** 标点 / 分享测距（发给所有人，包括自己，等广播回来再画） */
   ping(body: { kind: 'point'; x: number; y: number } | { kind: 'measure'; cells: Array<{ x: number; y: number }> }): void {
@@ -679,7 +679,7 @@ export const combat = {
   undo(n = 1): void {
     if (ui.replay !== null) ui = { ...ui, replay: null };
     const s = ui.session;
-    if (s && s.transactions.length - n < s.locked) { toast(`前 ${s.locked} 笔已经归档（写进了人物卡），不能撤销到那里`); return; }
+    if (s && s.transactions.length - n < s.locked) { toast(`前 ${s.locked} 笔记录已归档并锁定，无法撤销至此节点。`); return; }
     host().undo(n);
   },
   /** 重放最后一步（日志里的「重放」）：骰子照旧，连「不问我」关掉的可选能力也重新问 */
@@ -732,7 +732,7 @@ export const combat = {
   /** kind = 'cond' 时 amount 是加几次（力竭这种分等级的：/cond 力竭 2 = 加两级）；'uncond' = 去掉这个状态 */
   batch(kind: 'heal' | 'damage' | 'tempHp' | 'cond' | 'uncond', amount: number | string, extra?: string, quiet = false): string | null {
     const ids = combat.picked();
-    if (!ids.length) return '先选中目标（Shift 点可以多选）';
+    if (!ids.length) return '请先选择目标单位（按住 Shift 点击可多选）。';
     // 数值也可以写成骰子（2d6+3 / 8d6）：先掷一次，所有人吃这一次的结果，掷骰进日志
     let value = typeof amount === 'number' ? amount : NaN;
     if (typeof amount === 'string') {
@@ -741,9 +741,9 @@ export const combat = {
       let entry: ChatRoll | null = null;
       try { entry = chatEntry(`/r ${expr} 批量${{ heal: '治疗', damage: '伤害', tempHp: '临时生命值', cond: '状态', uncond: '状态' }[kind]}`, who); }
       catch (e) { return (e as Error).message; }
-      if (!entry) return `看不懂「${expr}」：写数字或骰子，比如 8 或 2d6+3`;
+      if (!entry) return `无效的表达式「${expr}」，请输入数字或骰子表达式（如 8 或 2d6+3）。`;
       value = Number(entry.results?.[0]?.total ?? NaN);
-      if (!Number.isFinite(value)) return `「${expr}」掷出来不是个数`;
+      if (!Number.isFinite(value)) return `表达式「${expr}」无法计算为有效数值。`;
       // 公开掷骰（战役里也会同步给别人）
       // 暗中执行的不发掷骰（结果在这一笔里，只有 DM 看得到）
       if (!ui.remote && !quiet) set({ chat: [...ui.chat, entry].slice(-100) });
@@ -758,12 +758,12 @@ export const combat = {
       const tpl = keyByName(engineRef?.rules.keys() ?? [], 'condition', extra ?? '');
       const s = ui.session;
       const gone = s ? Object.values(s.state.effects).filter((e) => ids.includes(e.bearer) && (e.key === tpl || e.name === extra)) : [];
-      if (!gone.length) return `选中的人身上没有「${extra}」`;
+      if (!gone.length) return `选中单位身上没有「${extra}」状态。`;
       for (const e of gone) combat.dispatch({ type: 'removeEffect', id: e.id });
       return null;
     }
     if (kind === 'cond') value = Math.max(1, Math.min(10, Math.round(Number(amount)) || 1));
-    if (!Number.isFinite(value) || value <= 0) return '数值要大于 0';
+    if (!Number.isFinite(value) || value <= 0) return '数值必须大于 0。';
     for (const id of ids) {
       const q = quiet ? { quiet: true } : {};
       if (kind === 'heal') combat.dispatch({ type: 'heal', id, amount: value, ...q });
@@ -829,9 +829,9 @@ export const combat = {
     const a = ui.aim;
     if (!a) return;
     if (!a.repeat && a.picks.includes(id)) { set({ aim: { ...a, picks: a.picks.filter((x) => x !== id) } }, false); return; }
-    if (a.max != null && a.picks.length >= a.max) { toast(`「${a.name}」最多 ${a.max} 个目标`); return; }
+    if (a.max != null && a.picks.length >= a.max) { toast(`「${a.name}」最多可选择 ${a.max} 个目标。`); return; }
     const d = a.range != null && id !== a.actor ? combat.distance(a.actor, id) : null;
-    if (d != null && d > a.range!) { toast(`${ui.session?.state.combatants[id]?.name ?? id} 相距 ${d} 尺，超出「${a.name}」的射程 ${a.range} 尺`); return; }
+    if (d != null && d > a.range!) { toast(`「${ui.session?.state.combatants[id]?.name ?? id}」距离 ${d} 尺，超出「${a.name}」的射程（${a.range} 尺）。`); return; }
     set({ aim: { ...a, picks: [...a.picks, id] } }, false);
   },
   /** 范围模板圈到的人：整个换掉 */
@@ -901,10 +901,10 @@ export const combat = {
     // 一张卡同时只挂一场没归档的遭遇，同一场里也只能有一份
     const enc = encounterRef();
     if (card.pending && card.pending.encounter.id !== enc?.id && heldOpen(card.pending)) {
-      toast(`「${c.name}」还在遭遇「${card.pending.encounter.name}」里没归档：先去那边归档，或者把他移出那场`);
+      toast(`「${c.name}」仍在未归档的遭遇「${card.pending.encounter.name}」中，请先将该遭遇归档或移出该角色。`);
       return;
     }
-    if (Object.entries(ui.links).some(([cid, k]) => k === cardId && ui.session?.state.combatants[cid])) { toast(`「${c.name}」已经在这场遭遇里了`); return; }
+    if (Object.entries(ui.links).some(([cid, k]) => k === cardId && ui.session?.state.combatants[cid])) { toast(`「${c.name}」已在本场遭遇中。`); return; }
     // 归谁（只有战役遭遇用得上）：卡上标记了 dmControlled 或卡主就是当前 DM，直接归 DM 控制（owner: null）
     const r = ui.remote;
     const dmBound = !!card.char.dmControlled || (r?.role === 'dm' && (!card.owner || card.owner.id === r.me));
@@ -917,14 +917,14 @@ export const combat = {
   /** 人物卡 → 战斗：按卡上现在的样子重算数值（升级、换装备之后），作为一笔操作记进日志 */
   async refreshFromCard(engine: Engine, id: string): Promise<void> {
     const card = getApp().cards[ui.links[id]];
-    if (!card) { toast('这个参与者没有对应的人物卡（或者卡不在这台电脑上）'); return; }
+    if (!card) { toast('该参与者未关联人物卡，或人物卡不在本地。'); return; }
     const work = structuredClone(stripDerived(card.char));
     await tagCampaign(work, card.campaignId);
     const sheet = await engine.env.compute(work);
     const view = viewFromSheet(engine.env, work, sheet);
     if (!view.name) view.name = card.char.name || '未命名';
     const r = combat.dispatch({ type: 'refreshCombatant', id, view });
-    if (r.status === 'done' && !ui.remote) toast('已按人物卡更新', 'ok');
+    if (r.status === 'done' && !ui.remote) toast('已按人物卡同步更新。', 'ok');
   },
 
   addMonster(view: ViewInit, count: number, side = 'enemy', hidden = false): void {
@@ -950,9 +950,9 @@ export const combat = {
   async archive(upTo?: number): Promise<boolean> {
     const s = ui.session;
     if (!s || isArchived()) return false;
-    if (s.pending) { toast('还有一个决定没做完：先做完或取消，再归档'); return false; }
+    if (s.pending) { toast('当前有待处理的决策，请先完成或取消后再归档。'); return false; }
     const partial = upTo !== undefined && upTo < s.transactions.length;
-    if (partial && upTo <= s.locked) { toast(`前 ${s.locked} 笔已经归档过了`); return false; }
+    if (partial && upTo <= s.locked) { toast(`前 ${s.locked} 笔记录已归档。`); return false; }
     if (ui.remote) {
       try {
         const r = await api<{ cards: number }>('POST', `encounters/${ui.remote.id}/archive`, partial ? { upTo } : {});
@@ -1084,13 +1084,13 @@ export async function sendForCard(cardId: string, cmds: Command[]): Promise<bool
   const who = card.char.name || '这个角色';
   try {
     if (p.encounter.local) {
-      if (ui.remote) throw new Error(`「${who}」在本地遭遇里：先回到本地遭遇（战斗页「离开遭遇」），再改`);
+      if (ui.remote) throw new Error(`「${who}」当前位于本地遭遇中，请先在战斗页点击「离开遭遇」返回本地遭遇后再修改。`);
       if (!ui.session) initCombat(engineRef ?? await loadEngine());
-      if (ui.session!.state.id !== p.encounter.id) throw new Error('那场本地遭遇已经不在了：可以在卡上丢掉这些变化');
+      if (ui.session!.state.id !== p.encounter.id) throw new Error('关联的本地遭遇已不存在，可在人物卡上放弃这些未同步的变更。');
       for (const cmd of cmds) {
         const r = host().dispatch(cmd);
         if (r.status === 'rejected') throw new Error(r.reason);
-        if (r.status === 'pending') { cardNotice('遭遇里有个问题等你回答：去战斗页'); break; }
+        if (r.status === 'pending') { cardNotice('遭遇中有待处理的决策，请前往战斗页处理。'); break; }
       }
       clearTimeout(autoTimer);
       autoWrite();
@@ -1102,12 +1102,12 @@ export async function sendForCard(cardId: string, cmds: Command[]): Promise<bool
     }
     for (const cmd of cmds) {
       const r = await api<{ status: string; reason?: string }>('POST', `encounters/${p.encounter.id}/act`, { op: 'dispatch', cmd });
-      if (r.status === 'rejected') throw new Error(r.reason || '遭遇拒绝了');
+      if (r.status === 'rejected') throw new Error(r.reason || '操作被遭遇拒绝');
     }
     await pullCards();
     return true;
   } catch (e) {
-    cardNotice(`没发到遭遇「${p.encounter.name}」：${(e as Error).message}`);
+    cardNotice(`未能同步至遭遇「${p.encounter.name}」：${(e as Error).message}`);
     return false;
   }
 }

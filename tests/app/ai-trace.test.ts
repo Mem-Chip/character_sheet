@@ -32,9 +32,9 @@ const html = renderToStaticMarkup(createElement(AiTrace, { initial, rounds }));
 
 describe('看请求 / 返回', () => {
   it('开跑前的对话摊开，带字数', () => {
-    expect(html).toContain('开跑前要发出去的');
+    expect(html).toContain('初始上下文');
     expect(html).toContain('3 条');
-    expect(html).toContain('说明书（system）');
+    expect(html).toContain('系统提示（system）');
     expect(html).toContain('速览版说明书');
   });
 
@@ -50,6 +50,6 @@ describe('看请求 / 返回', () => {
 
   it('还没跑时说明先看这段', () => {
     const empty = renderToStaticMarkup(createElement(AiTrace, { initial, rounds: [] }));
-    expect(empty).toContain('还没跑');
+    expect(empty).toContain('尚未运行');
   });
 });

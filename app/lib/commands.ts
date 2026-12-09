@@ -56,7 +56,7 @@ export function skill(word: string): { cn: string; ability: Ability } | { error:
   if (en.length < 3) return null;
   const hits = SKILL_DEFS.filter((d) => d[0].startsWith(en));
   if (hits.length === 1) return { cn: hits[0][1], ability: hits[0][2] };
-  if (hits.length > 1) return { error: `「${word}」可能是 ${hits.map((d) => `${d[1]}（${d[0]}）`).join('、')}，多写几个字母` };
+  if (hits.length > 1) return { error: `「${word}」匹配到多个技能：${hits.map((d) => `${d[1]}（${d[0]}）`).join('、')}，请输入更多字母。` };
   return null;
 }
 
@@ -83,47 +83,47 @@ export function parseCommand(text: string): Parsed | null {
     case 'next': case 'n': return { kind: 'next' };
     case 'undo': {
       const n = args[0] ? Number(args[0]) : 1;
-      if (!Number.isInteger(n) || n < 1 || n > 20) return err('写 /undo 或 /undo 3（撤销最近几步，最多 20）');
+      if (!Number.isInteger(n) || n < 1 || n > 20) return err('格式：/undo 或 /undo 3（撤销最近 1–20 步操作）。');
       return { kind: 'undo', n };
     }
     case 'save': {
-      const usage = '写法：/save dex 15 · 带伤害 /save dex 15 8d6 f h（h = 过了减半，不写 = 过了不受伤害）';
+      const usage = '格式：/save dex 15 · 带伤害：/save dex 15 8d6 f h（h 表示豁免成功减半，省略则不受伤害）。';
       const a = args[0] ? ability(args[0]) : null;
-      if (!a) return err(args[0] ? `「${args[0]}」不是属性（str dex con int wis cha）。${usage}` : usage);
+      if (!a) return err(args[0] ? `无效属性「${args[0]}」（可选：str/dex/con/int/wis/cha）。${usage}` : usage);
       const dc = Number(args[1]);
-      if (!Number.isInteger(dc) || dc < 1 || dc > 40) return err(`要写 DC，比如 /save ${args[0]} 15`);
+      if (!Number.isInteger(dc) || dc < 1 || dc > 40) return err(`请指定 DC（1–40），例如：/save ${args[0]} 15。`);
       const rest = args.slice(2);
       let half = false;
       if (rest.length && /^(h|half|半|减半)$/i.test(rest[rest.length - 1])) { half = true; rest.pop(); }
-      if (!rest.length) return half ? err('写了 h（减半）但没写伤害，比如 /save dex 15 8d6 f h') : { kind: 'save', ability: a, dc, half };
-      if (!DICE.test(rest[0])) return err(`「${rest[0]}」不是伤害骰，比如 8d6 或 3d8+2`);
+      if (!rest.length) return half ? err('已指定 h（减半），请补充伤害表达式，例如：/save dex 15 8d6 f h。') : { kind: 'save', ability: a, dc, half };
+      if (!DICE.test(rest[0])) return err(`无效的伤害表达式「${rest[0]}」，例如：8d6 或 3d8+2。`);
       let type = '钝击';
       if (rest[1]) {
         const t = damageType(rest[1]);
-        if (!t) return err(`「${rest[1]}」不是伤害类型。输入 /h 看缩写`);
+        if (!t) return err(`未知伤害类型「${rest[1]}」，输入 /h 查看可用缩写。`);
         type = t;
       }
       if (rest.length > 2) return err(usage);
       return { kind: 'save', ability: a, dc, damage: { dice: rest[0], type }, half };
     }
     case 'check': case 'c': {
-      const usage = '写法：/check perc（技能）· /check str 15（属性检定，DC 可不写）';
+      const usage = '格式：/check perc（技能）· /check str 15（属性检定，DC 可选）。';
       if (!args[0]) return err(usage);
       const dc = args[1] != null ? Number(args[1]) : undefined;
-      if (dc !== undefined && (!Number.isInteger(dc) || dc < 1 || dc > 40)) return err(`「${args[1]}」不是 DC`);
+      if (dc !== undefined && (!Number.isInteger(dc) || dc < 1 || dc > 40)) return err(`无效的 DC 值「${args[1]}」（范围 1–40）。`);
       // 属性名优先（int = 智力，不是 intimidation）
       const a = ability(args[0]);
       if (a) return { kind: 'check', ability: a, ...(dc !== undefined ? { dc } : {}) };
       const s = skill(args[0]);
-      if (!s) return err(`「${args[0]}」不是技能也不是属性。${usage}`);
+      if (!s) return err(`未知的属性或技能「${args[0]}」。${usage}`);
       if ('error' in s) return err(s.error);
       return { kind: 'check', ability: s.ability, skill: s.cn, ...(dc !== undefined ? { dc } : {}) };
     }
     case 'mod': {
-      const usage = '写法：/mod ac -2 · /mod speed 10 · /mod hp 5（生命值上限）· /mod atk 1 · /mod save dex 2 · /mod check perc 1 · /mod dc 2';
+      const usage = '格式：/mod ac -2 · /mod speed 10 · /mod hp 5（生命值上限）· /mod atk 1 · /mod save dex 2 · /mod check perc 1 · /mod dc 2';
       if (!args[0]) return err(usage);
       const stat = MOD_STATS[args[0].toLowerCase()];
-      if (!stat) return err(`「${args[0]}」改不了。${usage}`);
+      if (!stat) return err(`不支持调整「${args[0]}」。${usage}`);
       // 豁免 / 检定可以指定属性（检定还可以是技能）：/mod save dex 2 · /mod check str 1 · /mod check perc 1；不写 = 全部
       let ab: Ability | undefined;
       let sk: string | undefined;
@@ -133,15 +133,15 @@ export function parseCommand(text: string): Parsed | null {
         if (a) ab = a;
         else if (stat === 'check') {
           const s = skill(rest[0]);
-          if (!s) return err(`「${rest[0]}」不是属性也不是技能`);
+          if (!s) return err(`未知的属性或技能「${rest[0]}」。`);
           if ('error' in s) return err(s.error);
           sk = s.cn;
           ab = s.ability;
-        } else return err(`「${rest[0]}」不是属性（str dex con int wis cha）`);
+        } else return err(`无效属性「${rest[0]}」（可选：str/dex/con/int/wis/cha）。`);
         rest = rest.slice(1);
       }
       const n = Number(String(rest[0] ?? '').replace(/^＋/, '+'));
-      if (!Number.isInteger(n) || n === 0 || rest.length > 1) return err(`要写一个非零整数，比如 /mod ${args[0]} 2 或 /mod ${args[0]} -2`);
+      if (!Number.isInteger(n) || n === 0 || rest.length > 1) return err(`请输入非零整数，例如：/mod ${args[0]} 2 或 /mod ${args[0]} -2。`);
       return { kind: 'mod', stat, n, ...(ab ? { ability: ab } : {}), ...(sk ? { skill: sk } : {}) };
     }
     default: return null;
@@ -176,20 +176,20 @@ export function modTemplate(stat: ModStat, n: number, only: { ability?: Ability;
 
 /** 指令框的帮助（/h）：[写法, 说明] */
 export const HELP: Array<[string, string]> = [
-  ['直接打字', '说一句话'],
+  ['直接输入文本', '发送聊天消息'],
   ['/r 1d20+5, 2d6+3 说明', '公开掷骰（ad20 优势 · dd20 劣势 · 4d6kh3 取高）；/pr 私密掷骰'],
-  ['/save dex 15', '选中的人各掷一次敏捷豁免，日志里列出谁过了'],
-  ['/save dex 15 8d6 f h', '豁免 + 伤害：伤害掷一次，没过的全额，过了的减半（不写 h = 过了不受伤害）'],
-  ['/check perc · /check str 15', '选中的人做技能 / 属性检定（DC 可不写）'],
-  ['/damage 8d6 f · /heal 2d6+3 · /temphp 5', '选中的人受伤 / 治疗 / 临时生命值（骰子只掷一次）'],
-  ['/temphp 10 o · /damage 8d6 f o', '末尾加 o：DM 暗中执行，玩家的日志里看不到'],
-  ['/cond 中毒 · /cond 力竭 2', '选中的人加一个状态（力竭写数字 = 加几级）；状态名可以缩写：毒、zd、poisoned'],
-  ['/uncond 中毒', '选中的人去掉这个状态'],
-  ['/mod ac -2 · /mod speed 10 · /mod hp 5', '选中的人挂一个调整效应（hp = 生命值上限；还有 atk、d20、dc）；在效应标签上点 ✕ 去掉'],
-  ['/mod save dex 2 · /mod check perc 1', '豁免 / 检定的加值：可以指定属性或技能，不写就是全部'],
-  ['/next · /undo · /undo 3', '下一回合 · 撤销最近一步（或几步）'],
-  ['/match 名字', '把法术、状态、专长、物品、怪物的原文发到日志'],
-  ['/h', '这份说明'],
+  ['/save dex 15', '为选中单位掷敏捷豁免，并在日志中列出结果'],
+  ['/save dex 15 8d6 f h', '豁免与伤害（掷一次伤害，失败全额、成功减半；省略 h 则成功无伤害）'],
+  ['/check perc · /check str 15', '为选中单位进行技能或属性检定（DC 可选）'],
+  ['/damage 8d6 f · /heal 2d6+3 · /temphp 5', '对选中单位造成伤害、治疗或赋予临时生命值（仅掷骰一次）'],
+  ['/temphp 10 o · /damage 8d6 f o', '末尾加 o 表示 DM 暗中执行，结果不对玩家日志公开'],
+  ['/cond 中毒 · /cond 力竭 2', '为选中单位施加状态（力竭可附带级数）；支持缩写如 毒、zd、poisoned'],
+  ['/uncond 中毒', '移除选中单位的指定状态'],
+  ['/mod ac -2 · /mod speed 10 · /mod hp 5', '为选中单位添加属性调整（支持 hp/atk/d20/dc），点击效应标签 ✕ 移除'],
+  ['/mod save dex 2 · /mod check perc 1', '添加豁免或检定加值（可指定属性或技能，省略则对全部生效）'],
+  ['/next · /undo · /undo 3', '下一回合 · 撤销最近一步（或指定步数）'],
+  ['/match 名称', '将法术、状态、专长、物品或怪物的规则原文发送至日志'],
+  ['/h', '显示指令帮助'],
 ];
 
 /** 伤害类型缩写表（帮助里显示） */

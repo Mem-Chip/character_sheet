@@ -117,7 +117,7 @@ function useNotesUi({ compact = false, active = true, autoFocus = compact && act
 
   const modals = (
     <>
-      {drag && <div className="nt-drop">松开鼠标，导入这个文件夹</div>}
+      {drag && <div className="nt-drop">释放鼠标以导入文件夹</div>}
       {searching && v && <SearchBox vault={v} recent={n.view.recent} onOpen={(l, nt) => openLoc(l, nt)} onClose={() => setSearching(false)} />}
       {settings && <VaultSettings info={settings} files={v ? [...v.docs.keys()] : []} onClose={() => setSettings(null)} />}
     </>
@@ -148,10 +148,10 @@ export function NotesPage({ standalone = false }: { standalone?: boolean }) {
           {info && <button className="btn ghost sm" title="资料夹设置" onClick={() => setSettings(info)}>设置</button>}
         </div>
         <div className="nt-actions">
-          {info?.handle && <button className="btn sm" disabled={!!n.busy} title="重新读一遍关联的文件夹（只读改过的文件）" onClick={() => say(refreshVault(info.id))}>刷新</button>}
-          {canLinkFolder() && <button className="btn sm" disabled={!!n.busy} title="选一个文件夹，浏览器会记住它，之后点「刷新」就能更新" onClick={() => say(linkFolder())}>关联文件夹…</button>}
-          <button className="btn sm" disabled={!!n.busy} title="一次性导入：之后文件夹改了要重新导入" onClick={() => fileInput.current?.click()}>导入文件夹…</button>
-          {!standalone && <button className="btn sm" title="弹出成单独窗口（双屏用）" onClick={openNotesWindow}>独立窗口</button>}
+          {info?.handle && <button className="btn sm" disabled={!!n.busy} title="重新扫描关联文件夹中的变更文件" onClick={() => say(refreshVault(info.id))}>刷新</button>}
+          {canLinkFolder() && <button className="btn sm" disabled={!!n.busy} title="关联本地文件夹，后续可一键刷新更新" onClick={() => say(linkFolder())}>关联文件夹…</button>}
+          <button className="btn sm" disabled={!!n.busy} title="一次性导入文件夹快照，文件变更后需重新导入" onClick={() => fileInput.current?.click()}>导入文件夹…</button>
+          {!standalone && <button className="btn sm" title="在独立窗口中打开（适用于双屏）" onClick={openNotesWindow}>独立窗口</button>}
         </div>
         {(n.busy || msg || n.error) && <div className={'small ' + (n.error ? 'dangerline' : 'muted')} style={{ padding: '0 10px 6px' }}>{n.busy || n.error || msg}</div>}
         {v && (
@@ -256,7 +256,7 @@ function CompactBar({ ui, standalone, onClose }: { ui: NotesUi; standalone?: boo
         </button>
       )}
       {info?.handle && <button className="btn ghost sm" disabled={!!n.busy} title="刷新关联的文件夹" onClick={() => say(refreshVault(info.id))}>刷新</button>}
-      {!standalone && <button className="btn ghost sm" title="弹出成单独窗口（双屏用）" onClick={openNotesWindow}>弹出</button>}
+      {!standalone && <button className="btn ghost sm" title="在独立窗口中打开（适用于双屏）" onClick={openNotesWindow}>弹出</button>}
       {onClose && <button className="btn ghost sm" onClick={onClose}>收起</button>}
     </div>
   );
@@ -264,7 +264,7 @@ function CompactBar({ ui, standalone, onClose }: { ui: NotesUi; standalone?: boo
 
 function NotesCenter({ ui, compact = false }: { ui: NotesUi; compact?: boolean }) {
   const { n, v, tab, loc, doc, fileInput, say, open } = ui;
-  if (!n.ready) return <div className="empty">正在读取…</div>;
+  if (!n.ready) return <div className="empty">正在读取数据…</div>;
   if (!v) return <Welcome compact={compact} onPick={() => fileInput.current?.click()} onLink={canLinkFolder() ? () => say(linkFolder()) : undefined} />;
   return (
     <>
@@ -277,7 +277,7 @@ function NotesCenter({ ui, compact = false }: { ui: NotesUi; compact?: boolean }
           ctx={doc ? { vault: v, doc, open, hover: hoverNote, url: fileUrl } : null}
         />
       ) : (
-        <div className="empty">{compact ? '点左上角目录选一个文件，或者按 Ctrl+K 搜。' : '左边点一个文件，或者按 Ctrl+K 搜。'}</div>
+        <div className="empty">{compact ? '请从左上角目录选择文件，或按 Ctrl+K 搜索。' : '请从左侧目录选择文件，或按 Ctrl+K 搜索。'}</div>
       )}
     </>
   );
@@ -287,20 +287,20 @@ function Welcome({ compact, onPick, onLink }: { compact?: boolean; onPick: () =>
   return (
     <div className={'nt-welcome' + (compact ? ' compact' : '')}>
       <h2 className="serif">备团资料</h2>
-      <p>把你电脑上放备团资料的文件夹（Markdown 文件，Obsidian 库也行）导进来，在这里看：目录、搜索、标签页、链接预览。</p>
+      <p>导入本地备团资料文件夹（支持 Markdown 及 Obsidian 库），即可使用目录导航、全文搜索、多标签页及链接预览功能。</p>
       {!compact && (
         <ul className="muted">
-          <li>资料只存在这台电脑的浏览器里，<b>不会上传</b>；换电脑要重新导入。</li>
-          <li>面板只读，不会改你的文件。改了文件回来点「刷新」（关联文件夹才有）或重新导入。</li>
-          <li>认 <code>[[文件名]]</code>、<code>[[文件名#标题]]</code>、普通 Markdown 链接，以及写成 <code>`路径.md`</code> 的引用。</li>
-          <li>点开头的文件夹（<code>.git</code>、<code>.obsidian</code>）不导入；单个文件超过 5 MB 跳过。</li>
+          <li>资料仅保存在当前浏览器本地，<b>不会上传至服务器</b>。</li>
+          <li>本面板为只读模式，不会修改本地文件；文件更新后可点击「刷新」或重新导入。</li>
+          <li>支持 <code>[[文件名]]</code>、<code>[[文件名#标题]]</code>、标准 Markdown 链接及 <code>`路径.md`</code> 引用格式。</li>
+          <li>自动忽略以 <code>.</code> 开头的隐藏目录（如 <code>.git</code>、<code>.obsidian</code>）及超过 5 MB 的文件。</li>
         </ul>
       )}
       <div className="row" style={{ gap: 8, justifyContent: 'center' }}>
         {onLink && <button className="btn primary" onClick={onLink}>关联文件夹…</button>}
         <button className={'btn' + (onLink ? '' : ' primary')} onClick={onPick}>导入文件夹…</button>
       </div>
-      <p className="muted small">也可以直接把文件夹拖进来。{onLink ? '「关联」会记住文件夹，之后一键刷新；「导入」是一次性的。' : '这个浏览器不支持关联文件夹（Chrome / Edge 支持），改了文件要重新导入。'}</p>
+      <p className="muted small">支持直接拖入文件夹。{onLink ? '「关联文件夹」可记住路径并支持后续刷新；「导入文件夹」为一次性快照。' : '当前浏览器不支持关联文件夹（推荐使用 Chrome 或 Edge），文件更新后需重新导入。'}</p>
     </div>
   );
 }
@@ -375,7 +375,7 @@ function Tabs() {
           </div>
         );
       })}
-      {n.view.tabs.length > 0 && <span className="nt-tabs-hint muted small">双击标签置顶</span>}
+      {n.view.tabs.length > 0 && <span className="nt-tabs-hint muted small">双击标签页可置顶</span>}
     </div>
   );
 }
@@ -405,27 +405,27 @@ function DocPane({ loc, doc, ctx, canBack, canFwd, starred }: { loc: Loc; doc?: 
         <span className="nt-crumbs muted small">{crumbs.map((c, i) => <span key={i}>{i > 0 && ' / '}{c}</span>)}</span>
         <span className="spacer" />
         {heading && doc && (
-          <button className={'btn sm' + (focus ? ' on' : '')} onClick={() => replaceLoc({ ...loc, focus: !focus })} title="只显示这一节，用 ← → 翻同级的上一节、下一节">
+          <button className={'btn sm' + (focus ? ' on' : '')} onClick={() => replaceLoc({ ...loc, focus: !focus })} title="仅显示当前章节，支持使用 ← / → 键切换同级章节">
             {focus ? '看全文' : '只看这一节'}
           </button>
         )}
-        <button className={'btn ghost sm' + (starred ? ' on' : '')} onClick={() => toggleStar(loc.path)} title={starred ? '取消收藏' : '收藏到左边'}>{starred ? '★ 已收藏' : '☆ 收藏'}</button>
+        <button className={'btn ghost sm' + (starred ? ' on' : '')} onClick={() => toggleStar(loc.path)} title={starred ? '取消收藏' : '添加至收藏'}>{starred ? '★ 已收藏' : '☆ 收藏'}</button>
       </div>
       <div className="nt-body" ref={body}>
         {doc && ctx ? (
           <article className="nt-doc">
-            {doc.type && !focus && <div className="nt-type"><span className="tag">{doc.type}</span>{doc.aliases.length > 0 && <span className="muted small">又名：{doc.aliases.join('、')}</span>}</div>}
+            {doc.type && !focus && <div className="nt-type"><span className="tag">{doc.type}</span>{doc.aliases.length > 0 && <span className="muted small">别名：{doc.aliases.join('、')}</span>}</div>}
             <Markdown tokens={tokens} ctx={ctx} />
             {focus && (
               <div className="nt-secnav">
-                <button className="btn" disabled={!sib.prev} onClick={() => sib.prev && replaceLoc({ ...loc, heading: sib.prev.id })}>‹ {sib.prev?.text ?? '没有了'}</button>
-                <button className="btn" disabled={!sib.next} onClick={() => sib.next && replaceLoc({ ...loc, heading: sib.next.id })}>{sib.next?.text ?? '没有了'} ›</button>
+                <button className="btn" disabled={!sib.prev} onClick={() => sib.prev && replaceLoc({ ...loc, heading: sib.prev.id })}>‹ {sib.prev?.text ?? '无'}</button>
+                <button className="btn" disabled={!sib.next} onClick={() => sib.next && replaceLoc({ ...loc, heading: sib.next.id })}>{sib.next?.text ?? '无'} ›</button>
               </div>
             )}
           </article>
         ) : url && isImage(loc.path) ? <img className="nt-img" src={url} alt={loc.path} />
           : url && isPdf(loc.path) ? <iframe className="nt-pdf" src={url} title={loc.path} />
-            : <div className="empty">这个文件没法显示。</div>}
+            : <div className="empty">暂不支持预览此文件格式。</div>}
       </div>
     </div>
   );
@@ -449,7 +449,7 @@ function Outline({ doc, loc }: { doc: Doc; loc: Loc }) {
     body.addEventListener('scroll', on, { passive: true });
     return () => body.removeEventListener('scroll', on);
   }, [doc, loc.focus, loc.heading]);
-  if (!hs.length) return <div className="muted small" style={{ padding: 12 }}>这个文件没有标题</div>;
+  if (!hs.length) return <div className="muted small" style={{ padding: 12 }}>当前文档暂无标题</div>;
   const go = (h: Heading) => {
     if (loc.focus) replaceLoc({ ...loc, heading: h.id });
     else document.getElementById(headingDomId(undefined, h.id))?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -464,7 +464,7 @@ function Outline({ doc, loc }: { doc: Doc; loc: Loc }) {
           {h.text}
         </button>
       ))}
-      <div className="muted small" style={{ padding: '8px 10px' }}>双击某一节：只看这一节</div>
+      <div className="muted small" style={{ padding: '8px 10px' }}>双击章节标题可进入专注阅读模式</div>
     </nav>
   );
 }
@@ -498,19 +498,19 @@ function VaultSettings({ info, files, onClose }: { info: VaultInfo; files: strin
 
   return (
     <Dialog title="资料夹设置" onClose={onClose} footer={<>
-      <button className="btn danger" onClick={() => { if (!sure) { setSure(true); return; } void removeVault(info.id).then(onClose); }}>{sure ? '确定从浏览器里移除？' : '从浏览器里移除'}</button>
+      <button className="btn danger" onClick={() => { if (!sure) { setSure(true); return; } void removeVault(info.id).then(onClose); }}>{sure ? '确认从本地移除？' : '从本地移除'}</button>
       <span style={{ flex: 1 }} />
       <button className="btn" onClick={onClose}>取消</button>
       <button className="btn primary" onClick={() => void save()}>保存</button>
     </>}>
-      <Field label="名字"><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-      <Field label="首页（打开资料夹、没有标签时先显示的）">
+      <Field label="名称"><input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      <Field label="默认首页">
         <select value={home} onChange={(e) => setHome(e.target.value)}>
-          <option value="">自动（根目录的「当前状态」「README」之类）</option>
+          <option value="">自动匹配（根目录下的 README、首页等）</option>
           {files.map((p) => <option key={p} value={p}>{p}</option>)}
         </select>
       </Field>
-      <Field label="绑到战役（进这个战役的遭遇时默认打开它；只存在本机）">
+      <Field label="关联战役（本地配置）">
         <select value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>
           <option value="">不绑定</option>
           {campaignId && !campaigns.some((c) => c.id === campaignId) && (
@@ -521,15 +521,15 @@ function VaultSettings({ info, files, onClose }: { info: VaultInfo; files: strin
           ))}
         </select>
       </Field>
-      {!sync.user && <div className="muted small">登录后可选你加入的战役。</div>}
+      {!sync.user && <div className="muted small">登录后可选择已加入的战役。</div>}
       <label className="row" style={{ gap: 6 }}>
         <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
-        正文里出现人物、地点的名字时自动加链接（看文件头的 <code>type: 人物</code> / <code>地点</code>，和 <code>aliases</code>）
+        自动为正文中的人物、地点名称添加链接（依据文件头的 <code>type: 人物</code> / <code>地点</code> 与 <code>aliases</code> 字段）
       </label>
       <p className="muted small" style={{ margin: 0 }}>
-        {info.fileCount} 个文件，{new Date(info.importedAt).toLocaleString()} {info.handle ? '刷新' : '导入'}。
-        {info.handle ? '已关联文件夹，左边「刷新」会重读改过的文件。' : '一次性导入的；文件夹改了要重新导入。'}
-        「移除」只删浏览器里存的这一份，不动你硬盘上的文件夹。
+        共 {info.fileCount} 个文件，最近{info.handle ? '刷新' : '导入'}于 {new Date(info.importedAt).toLocaleString()}。
+        {info.handle ? '已关联本地文件夹，点击「刷新」可增量更新变更文件。' : '当前为一次性导入，文件变更后需重新导入。'}
+        「从本地移除」仅清除浏览器缓存，不会影响本地原始文件。
       </p>
     </Dialog>
   );

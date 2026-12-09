@@ -58,55 +58,55 @@ export function DiceSettings({ ui }: { ui: CombatUi }) {
   return (
     <div className="optrows">
       <h4>播放</h4>
-      <Row label="播谁的骰子" hint="只影响你自己的屏幕">
+      <Row label="播谁的骰子" hint="仅作用于当前设备">
         <select value={scope} onChange={(e) => { const v = e.target.value as DiceFxScope; setScope(v); setDiceFxScope(v); }}>
-          <option value="all">所有人的</option>
-          <option value="mine">只播我的</option>
-          <option value="off">不播</option>
+          <option value="all">所有人</option>
+          <option value="mine">仅自己</option>
+          <option value="off">关闭</option>
         </select>
       </Row>
-      <Row label="别人的暗骰" hint="/pr、DM 的暗骰、怪物的骰子">
+      <Row label="他人暗骰" hint="包括 /pr、DM 暗骰与怪物掷骰">
         <select value={dark} onChange={(e) => { const v = e.target.value as DarkShow; setDark(v); setDiceDarkShow(v); }}>
           <option value="blank">显示空白骰子</option>
           <option value="none">不显示</option>
         </select>
       </Row>
       {r && dm && (
-        <Row label="怪物 / NPC 的骰子" hint="玩家那边的 3D 骰子显不显示点数（日志照旧不给玩家看明细）；掷骰小窗里也可以每次单独选">
+        <Row label="怪物 / NPC 的骰子" hint="控制玩家端 3D 骰子是否显示点数（日志仍隐藏明细）；也可在掷骰弹窗中单次覆盖">
           <select value={r.diceOpen ? 'open' : 'dark'} onChange={(e) => combat.setDiceOpen(e.target.value === 'open')}>
             <option value="dark">暗骰（默认）</option>
             <option value="open">明骰</option>
           </select>
         </Row>
       )}
-      <Row label="我的骰子颜色" hint={r ? '别人看到你的骰子也是这个颜色' : undefined}>
+      <Row label="我的骰子颜色" hint={r ? '其他成员也会看到此颜色的骰子' : undefined}>
         <i className="hex-dot" style={{ background: shownColor }} />
         <HexBox value={myColor} placeholder={shownColor} onChange={(v) => combat.setDiceColor(v)} />
-        <button className="btn sm" onClick={() => previewDice(shownColor, phys)}>试掷一下</button>
+        <button className="btn sm" onClick={() => previewDice(shownColor, phys)}>试掷</button>
       </Row>
-      {lnum('timing', 'maxRollMs', '滚动最长（毫秒）', 200, 10000, 100, '物理过程更长就加速播放；太小会像快进')}
+      {lnum('timing', 'maxRollMs', '最长滚动时间（毫秒）', 200, 10000, 100, '物理模拟超时将加速播放，过小会导致视觉快进')}
       {lnum('timing', 'holdMs', '停稳后停留（毫秒）', 0, 20000, 100)}
       {lnum('timing', 'skipHoldMs', '跳过后停留（毫秒）', 0, 20000, 50)}
-      {lnum('timing', 'dimMs', '没取的骰子变暗用时（毫秒）', 0, 5000, 50)}
-      {lnum('timing', 'fadeMs', '淡出用时（毫秒）', 0, 5000, 50)}
-      <NumRow label="一次最多几颗" hint="d100 算两颗；多的不播" min={1} max={100} step={1} def={String(D.physics.maxDice)}
+      {lnum('timing', 'dimMs', '未采用骰子变暗耗时（毫秒）', 0, 5000, 50)}
+      {lnum('timing', 'fadeMs', '淡出耗时（毫秒）', 0, 5000, 50)}
+      <NumRow label="单次上限（颗）" hint="d100 计为 2 颗，超出部分不播放动画" min={1} max={100} step={1} def={String(D.physics.maxDice)}
         value={loc.physics?.maxDice} onChange={(v) => putLocal('physics', 'maxDice', v)} />
 
       <h4>镜头</h4>
-      {lnum('camera', 'fov', '视场角（度）', 1, 90, 1, '越小越像正俯视、立体感越弱；太大边缘变形')}
-      {lnum('camera', 'tilt', '倾斜角（度）', 0, 80, 1, '0 = 正上方往下看；太大数字会被压扁')}
-      {lnum('camera', 'fill', '桌面占屏幕比例', 0.2, 1, 0.05, '接近 1 时弹得高的骰子会短暂出屏')}
+      {lnum('camera', 'fov', '视场角（度）', 1, 90, 1, '过小接近正俯视，过大则边缘透视变形')}
+      {lnum('camera', 'tilt', '倾斜角（度）', 0, 80, 1, '0 表示正上方俯视，过大可能导致数字压扁')}
+      {lnum('camera', 'fill', '桌面占屏幕比例', 0.2, 1, 0.05, '接近 1 时高弹起的骰子可能短暂超出屏幕')}
 
       <h4>灯光</h4>
-      {lnum('lighting', 'ambient', '环境光', 0, 10, 0.1, '太低背光面看不清')}
-      {lnum('lighting', 'sun', '主光', 0, 10, 0.1, '太高浅色骰子会过曝')}
-      {lnum('lighting', 'shadowOpacity', '影子浓度', 0, 1, 0.05, undefined, '按主题（浅 0.28 / 深 0.5）')}
+      {lnum('lighting', 'ambient', '环境光', 0, 10, 0.1, '过低会导致背光面过暗')}
+      {lnum('lighting', 'sun', '主光', 0, 10, 0.1, '过高会导致浅色骰子过曝')}
+      {lnum('lighting', 'shadowOpacity', '阴影浓度', 0, 1, 0.05, undefined, '跟随主题（浅色 0.28 / 深色 0.5）')}
 
       <h4>外观</h4>
-      {lnum('look', 'roughness', '表面粗糙度', 0, 1, 0.02, '太低高光会盖住数字')}
-      {lnum('look', 'droppedBrightness', '没取的骰子亮度', 0, 1, 0.05, '1 = 不变暗')}
-      {lnum('look', 'droppedOpacity', '没取的骰子不透明度', 0, 1, 0.05, '1 = 不透明')}
-      <Row label="标签位置" hint="角落里写「谁在掷什么」">
+      {lnum('look', 'roughness', '表面粗糙度', 0, 1, 0.02, '过低可能导致反光遮挡数字')}
+      {lnum('look', 'droppedBrightness', '未采用骰子亮度', 0, 1, 0.05, '1 = 不变暗')}
+      {lnum('look', 'droppedOpacity', '未采用骰子不透明度', 0, 1, 0.05, '1 = 不透明')}
+      <Row label="标签位置" hint="显示掷骰者与动作名称的提示条位置">
         <select value={loc.look?.labelPosition ?? ''} onChange={(e) => putLocal('look', 'labelPosition', e.target.value || undefined)}>
           <option value="">左上（默认）</option>
           <option value="top-right">右上</option>
@@ -114,15 +114,15 @@ export function DiceSettings({ ui }: { ui: CombatUi }) {
           <option value="bottom-right">右下</option>
         </select>
       </Row>
-      {lnum('look', 'maxPixelRatio', '渲染分辨率上限', 0.5, 4, 0.25, '高分屏上调高更清楚，但更吃显卡')}
+      {lnum('look', 'maxPixelRatio', '渲染分辨率上限', 0.5, 4, 0.25, '高分辨率屏幕下调高更清晰，但会增加性能开销')}
 
-      <h4>物理 <span className="tiny faint">（会改变骰子怎么滚{r ? '；所有人共用，只有 DM 能改' : ''}）</span></h4>
+      <h4>物理 <span className="tiny faint">（影响骰子滚动方式{r ? '；全局共享，仅 DM 可修改' : ''}）</span></h4>
       {pnum('tableWidth', '桌面宽', 4, 200, 0.5, String(D.physics.tableWidth), '骰子直径约 1.7')}
       {pnum('tableDepth', '桌面纵深', 4, 200, 0.5, String(D.physics.tableDepth))}
-      {pbool('tableGrow', '骰子多时放大桌面', '超过 9 颗就放大', '不放大', '不放大时骰子多了会挤成一堆')}
-      {pnum('dieScale', '骰子大小倍数', 0.2, 5, 0.1, '1', '大了像慢动作，小了数字看不清')}
-      {pbool('layFlat', '停下后放平斜靠的骰子', '放平', '不放平', '不放平时斜靠的骰子保持斜着')}
-      <div className="tiny faint">不管参数怎么设，停下来的点数都是已经掷好的结果。空着 = 默认。播放时点一下屏幕或按 Esc 跳过。</div>
+      {pbool('tableGrow', '多骰自动扩展桌面', '超过 9 颗时扩展', '固定大小', '不扩展时骰子过多可能互相挤压')}
+      {pnum('dieScale', '骰子缩放倍数', 0.2, 5, 0.1, '1', '过大呈慢动作效果，过小影响数字辨识度')}
+      {pbool('layFlat', '停稳后自动放平斜靠骰子', '放平', '不放平', '关闭后斜靠的骰子将保持倾斜状态')}
+      <div className="tiny faint">以上参数仅影响视觉表现，不影响最终掷骰点数；留空则使用默认值。播放期间点击屏幕或按 Esc 可跳过动画。</div>
     </div>
   );
 }
@@ -172,7 +172,7 @@ function HexBox({ value, placeholder, onChange }: { value: string; placeholder: 
     setDraft(null);
     if (v && !v.startsWith('#')) v = '#' + v;
     if (v === '' || /^#[0-9a-f]{6}$/i.test(v)) { if (v !== value) onChange(v); }
-    else combat.toast('颜色要写成 #rrggbb');
+    else combat.toast('颜色格式无效，请使用 #rrggbb 格式。');
   };
   return (
     <input

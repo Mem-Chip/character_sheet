@@ -56,7 +56,7 @@ export function BestiaryPicker({ monsters, canHide, onAdd }: { monsters: Json[];
     <div className="bestiary">
       <div className="bestiary-list">
         <div className="row" style={{ gap: 6 }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="名字（中文或英文）" style={{ flex: 1, minWidth: 0 }} autoFocus />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索中文或英文名称" style={{ flex: 1, minWidth: 0 }} autoFocus />
           <select value={band} onChange={(e) => setBand(Number(e.target.value))} title="挑战等级">{CR_BANDS.map(([l], i) => <option key={l} value={i}>CR {l}</option>)}</select>
           <select value={type} onChange={(e) => setType(e.target.value)}><option value="">所有类型</option>{Object.values(TYPE_CN).map((t) => <option key={t}>{t}</option>)}</select>
         </div>
@@ -66,12 +66,12 @@ export function BestiaryPicker({ monsters, canHide, onAdd }: { monsters: Json[];
               <b>{m.name}</b><small>{m.ENG_name}</small><span className="tiny faint">CR {crText(m)} · {typeOf(m)}</span>
             </button>
           ))}
-          {list.length > 200 && <div className="tiny faint">还有 {list.length - 200} 个，缩小一下范围</div>}
-          {!list.length && <div className="tiny faint">没有符合的。</div>}
+          {list.length > 200 && <div className="tiny faint">另有 {list.length - 200} 项未显示，请缩小筛选范围</div>}
+          {!list.length && <div className="tiny faint">暂无匹配的怪物。</div>}
         </div>
       </div>
       <div className="bestiary-preview">
-        {!parsed ? <div className="empty">在左边挑一个。</div>
+        {!parsed ? <div className="empty">请从左侧列表选择怪物以预览。</div>
           : <MonsterPreview parsed={parsed} raw={raw!} title={<>{pick.name} <small className="faint">{pick.ENG_name}</small></>} cr={crText(pick)} canHide={canHide} onAdd={onAdd}
             ai={{ existing: aiMap[raw!.key], shared: true, save: (x) => saveMonsterAi(raw!.key, x), remove: () => removeMonsterAi(raw!.key) }} />}
       </div>
@@ -98,11 +98,11 @@ export function TextMonster({ canHide, onAdd }: { canHide?: boolean; onAdd: OnAd
       <div className="bestiary-list">
         <textarea className="monster-text" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
         <div className="row tiny" style={{ gap: 6 }}>
-          <button className="btn ghost sm" onClick={() => { if (confirm('换回模板？现在写的会丢掉')) setText(MONSTER_TEMPLATE); }}>换回模板</button>
+          <button className="btn ghost sm" onClick={() => { if (confirm('恢复为默认模板？当前编辑的内容将被覆盖。')) setText(MONSTER_TEMPLATE); }}>重置为模板</button>
           <span style={{ flex: 1 }} />
-          <button className="btn sm" title="贴任意格式、任意语言的数据块，AI 改写成上面的写法" onClick={() => setTidy(true)}>AI 整理…</button>
+          <button className="btn sm" title="粘贴任意格式或语言的数据块，使用 AI 整理为标准模板格式" onClick={() => setTidy(true)}>AI 整理…</button>
         </div>
-        <div className="tiny faint">{TEXT_HINT}别的照写，会列进「要手动处理」。</div>
+        <div className="tiny faint">{TEXT_HINT}其余内容将保留为「需手动处理」。</div>
         {tidy && <TidyDialog onDone={(t) => { setText(t); setTidy(false); }} onClose={() => setTidy(false)} />}
       </div>
       <div className="bestiary-preview">
@@ -132,11 +132,11 @@ function TidyDialog({ onDone, onClose }: { onDone: (text: string) => void; onClo
     <Dialog title="AI 整理数据块" onClose={onClose} footer={<>
       <span className="small muted" style={{ flex: 1 }}>{settings?.model} · <button className="btn ghost sm" onClick={() => setSetup(true)}>接口设置</button></span>
       <button className="btn" onClick={onClose}>取消</button>
-      <button className="btn primary" disabled={busy || !src.trim()} onClick={() => void go()}>{busy ? '整理中…' : '整理（会替换左边的文本）'}</button>
+      <button className="btn primary" disabled={busy || !src.trim()} onClick={() => void go()}>{busy ? '整理中…' : '整理并替换文本'}</button>
     </>}>
-      <textarea rows={14} value={src} onChange={(e) => setSrc(e.target.value)} placeholder="贴怪物数据块：英文、别的网站的格式都行" style={{ width: '100%' }} />
+      <textarea rows={14} value={src} onChange={(e) => setSrc(e.target.value)} placeholder="粘贴怪物数据块（支持英文或第三方格式）" style={{ width: '100%' }} />
       {err && <div className="dangerline small">{err}</div>}
-      <div className="tiny faint">整理完照常预览；要手动处理的能力可以再点「AI 数据化」。</div>
+      <div className="tiny faint">整理完成后可实时预览；需手动处理的能力可点击「AI 数据化」进一步转换。</div>
     </Dialog>
   );
 }
@@ -163,27 +163,27 @@ function MonsterPreview({ parsed, raw, title, cr, canHide, onAdd, ai }: { parsed
         <span>先攻 <b>{(v.initiative ?? 0) >= 0 ? '+' : ''}{v.initiative}</b></span>
       </div>
       {parsed.auto.length > 0 && (
-        <div className="bestiary-sec"><div className="tiny ok">引擎自动处理</div>
+        <div className="bestiary-sec"><div className="tiny ok">自动结算</div>
           <ul>{parsed.auto.map((a) => <li key={a}>{a}</li>)}</ul>
         </div>
       )}
       {parsed.notes.length > 0 && (
-        <div className="bestiary-sec"><div className="tiny warnline">要手动处理（加入后在「详情」里能看到原文）</div>
+        <div className="bestiary-sec"><div className="tiny warnline">需手动处理（加入后可在「详情」中查看原文）</div>
           <ul>{parsed.notes.map((n, i) => <li key={i} title={n.text}><span className="faint">{n.group}·</span>{n.name}</li>)}</ul>
         </div>
       )}
       {raw.notes.length > 0 && (
         <div className="row tiny" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <button className="btn sm" onClick={() => setAiOpen(true)}>{ai.existing ? 'AI 再改…' : 'AI 数据化要手动的…'}</button>
-          {ai.existing && <button className="btn ghost sm danger" onClick={() => { if (confirm(ai.shared ? '删掉这只怪的 AI 结果？（全服共享的）' : '不用 AI 写的了？')) void ai.remove(); }}>不用 AI 的</button>}
-          <span className="faint">{ai.shared ? '存进全服怪物库，大家加这只怪都会用上' : '只用在这只自制怪物上'}</span>
+          <button className="btn sm" onClick={() => setAiOpen(true)}>{ai.existing ? 'AI 重新编辑…' : 'AI 数据化…'}</button>
+          {ai.existing && <button className="btn ghost sm danger" onClick={() => { if (confirm(ai.shared ? '删除该怪物的全服共享 AI 数据？' : '清除当前 AI 生成的数据？')) void ai.remove(); }}>清除 AI 数据</button>}
+          <span className="faint">{ai.shared ? '保存至全服怪物库，所有成员均可使用' : '仅应用于当前自制怪物'}</span>
         </div>
       )}
       {aiOpen && (
         <AiDatafy
-          title={`AI 数据化「${raw.view.name}」要手动的能力`}
+          title={`AI 数据化「${raw.view.name}」的手动能力`}
           initial={ai.existing ? Object.fromEntries(Object.entries(ai.existing.entries).map(([k, e]) => [k.slice(raw.key.length + 1), e])) : undefined}
-          saveLabel={ai.shared ? '存进全服' : '用上'}
+          saveLabel={ai.shared ? '保存至全服' : '应用'}
           prepare={async () => {
             const owner = makeView(raw.view);
             return { task: renderMonsterTask(raw, cr), check: (a) => checkMonster(a, raw, owner) };
@@ -197,7 +197,7 @@ function MonsterPreview({ parsed, raw, title, cr, canHide, onAdd, ai }: { parsed
         <select value={side} onChange={(e) => setSide(e.target.value)}>
           <option value="enemy">敌方</option><option value="party">友方</option><option value="neutral">中立</option>
         </select>
-        {canHide && <label className="tiny"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> 先藏起来</label>}
+        {canHide && <label className="tiny"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> 初始对玩家隐藏</label>}
         <span style={{ flex: 1 }} />
         <button
           className="btn primary"

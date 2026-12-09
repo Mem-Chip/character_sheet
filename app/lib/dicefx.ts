@@ -103,7 +103,7 @@ function load(): Promise<Mod> {
             console.warn('[3D 骰子] 自动刷新一次页面再试');
             location.reload();
           } else {
-            console.error('[3D 骰子] 刷新后还是加载不了：把上面这行错误发给我（或者先 Ctrl+F5 强刷一次）');
+            console.error('[3D 骰子] 模块加载失败，请尝试强制刷新页面（Ctrl+F5）。');
           }
         } catch { /* 无所谓 */ }
         throw err;

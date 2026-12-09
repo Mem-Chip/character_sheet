@@ -152,7 +152,7 @@ function scheduleReconnect(firstDelay?: number): void {
   if (retryTimer || !host || local) return;
   if (retryN >= RETRY_MS.length) {
     stopListening(true);
-    set({ error: '和 DM 的音乐连接断了，自动重连没连上。可以点「重新连接」再试；一直连不上多半是网络打不通，要服务器中转' });
+    set({ error: '音频连接已断开且自动重连失败，请点击「重新连接」重试；若持续失败，当前网络环境可能需要启用服务器中继。' });
     return;
   }
   set({ reconnecting: true, error: null });
@@ -232,8 +232,8 @@ export const music = {
       send({ t: 'want' }, s.from);
       return;
     }
-    if (t === 'want') { if (local) void offerTo(s.from).catch((e) => set({ error: `连不上 ${s.fromName}：${(e as Error).message}` })); return; }
-    if (t === 'offer') { if (!local) void onOffer(s).catch((e) => set({ error: '接收音乐失败：' + (e as Error).message })); return; }
+    if (t === 'want') { if (local) void offerTo(s.from).catch((e) => set({ error: `无法连接 ${s.fromName}：${(e as Error).message}` })); return; }
+    if (t === 'offer') { if (!local) void onOffer(s).catch((e) => set({ error: '接收音频失败：' + (e as Error).message })); return; }
     if (t === 'answer') {
       const x = out.get(s.from);
       if (x) void x.pc.setRemoteDescription({ type: 'answer', sdp: s.data.sdp ?? '' }).then(() => flush(x)).catch(() => {});
@@ -278,7 +278,7 @@ export const music = {
       });
     } catch (e) {
       dropFresh();
-      if ((e as Error).name !== 'NotAllowedError') set({ error: '没能开始共享：' + (e as Error).message });
+      if ((e as Error).name !== 'NotAllowedError') set({ error: '无法启动共享：' + (e as Error).message });
       return;
     }
     const surface = stream.getVideoTracks()[0]?.getSettings().displaySurface ?? 'browser';
@@ -286,7 +286,7 @@ export const music = {
     const tracks = stream.getAudioTracks();
     if (!tracks.length || !mix) {
       dropFresh();
-      set({ error: '没有声音：选标签页时要勾上「同时共享标签页音频」（整个屏幕要勾「共享系统音频」）' });
+      set({ error: '未检测到音频轨道：共享标签页时请勾选「同时共享标签页音频」，共享屏幕时请勾选「共享系统音频」。' });
       return;
     }
     const { ctx, dest, bus } = mix;
@@ -350,7 +350,7 @@ export const music = {
     send({ t: 'who' });
     if (host) { send({ t: 'want' }, host.id); scheduleReconnect(); }
     // 不知道是谁在放：等 8 秒没人应就停下来
-    else retryTimer = setTimeout(() => { retryTimer = null; if (!inbound) set({ reconnecting: false, error: '现在没有人在共享音乐' }); }, 8000);
+    else retryTimer = setTimeout(() => { retryTimer = null; if (!inbound) set({ reconnecting: false, error: '当前暂无成员共享音频。' }); }, 8000);
   },
   /** 玩家：浏览器挡住了自动播放，点一下 */
   resume(): void { void play(); },

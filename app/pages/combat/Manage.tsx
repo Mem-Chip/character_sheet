@@ -60,7 +60,7 @@ export function ManagePanel({ s, engine, id, mine }: { s: Session; engine: Engin
                     d{f} 生命骰
                     {mine && <button className="btn sm" style={{ marginLeft: 6 }} disabled={used >= n || c.live.dead}
                       onClick={() => combat.dispatch({ type: 'spendHitDie', id, faces: f })}
-                      title={`掷 1d${f} + 体质调整值（${sgn(v.mod.con)}）回血`}>花 1 颗</button>}
+                      title={`掷 1d${f} + 体质调整值（${sgn(v.mod.con)}）恢复生命值`}>消耗 1 颗</button>}
                   </td>
                   <td className="r"><Usage max={n} used={used} onChange={(u) => combat.dispatch({ type: 'setUsage', id, hitDie: f, used: u })} /></td>
                 </tr>
@@ -82,12 +82,12 @@ export function ManagePanel({ s, engine, id, mine }: { s: Session; engine: Engin
                 </tr>
               );
             })}
-            {!hitDice.length && !slots.length && !Object.keys(v.resources).length && <tr><td className="faint small">没有可记的资源。</td></tr>}
+            {!hitDice.length && !slots.length && !Object.keys(v.resources).length && <tr><td className="faint small">当前暂无可记录的资源。</td></tr>}
           </tbody>
         </table>
       </section>
       <section>
-        <div className="manage-hd"><b>时机能力</b><span className="tiny faint">勾着 = 时机到了问我；不勾 = 直接跳过</span></div>
+        <div className="manage-hd"><b>时机触发</b><span className="tiny faint">勾选后在触发时机弹窗询问，取消勾选则自动跳过</span></div>
         {trig.length ? trig.map((t) => {
           const tm = termOfKey(t.entry);
           return (
@@ -97,7 +97,7 @@ export function ManagePanel({ s, engine, id, mine }: { s: Session; engine: Engin
               {tm ? <Term {...tm} inButton>{t.label}</Term> : t.label}
             </label>
           );
-        }) : <div className="faint small">没有会问的时机能力。</div>}
+        }) : <div className="faint small">暂无可选的时机触发能力。</div>}
       </section>
     </div>
   );

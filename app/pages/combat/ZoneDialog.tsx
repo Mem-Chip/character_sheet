@@ -6,8 +6,8 @@ import { combat, useCombat } from '../../lib/combat';
 import { CONDITIONS, DAMAGE_TYPES } from './shared';
 import { makeKey } from '../../../src/keys';
 
-const ABILS: Array<[string, string]> = [['', '不用豁免'], ['str', '力量'], ['dex', '敏捷'], ['con', '体质'], ['int', '智力'], ['wis', '感知'], ['cha', '魅力']];
-const WHEN: Array<[ZoneWhen, string]> = [['enter', '进入时'], ['turnStart', '在里面开始回合'], ['turnEnd', '在里面结束回合']];
+const ABILS: Array<[string, string]> = [['', '无需豁免'], ['str', '力量'], ['dex', '敏捷'], ['con', '体质'], ['int', '智力'], ['wis', '感知'], ['cha', '魅力']];
+const WHEN: Array<[ZoneWhen, string]> = [['enter', '进入时'], ['turnStart', '区域内回合开始时'], ['turnEnd', '区域内回合结束时']];
 
 export function ZoneDialog({ cells, tpl, onDone, onClose }: {
   cells: string[];
@@ -41,12 +41,12 @@ export function ZoneDialog({ cells, tpl, onDone, onClose }: {
     }];
   };
   const create = () => {
-    if (pending) { setErr('还有一个决定没做完，先处理它'); return; }
-    if (!name.trim()) { setErr('写个名字'); return; }
+    if (pending) { setErr('当前有待处理的决策，请先完成处理。'); return; }
+    if (!name.trim()) { setErr('请输入区域名称。'); return; }
     const hits = !!(dice.trim() || cond);
-    if (dice.trim() && !/^[\d\s+\-d]+$/i.test(dice.trim())) { setErr('伤害写成 2d6、1d10+3 这样'); return; }
-    if (!hits && !rough) { setErr('伤害、状态、困难地形至少要一个'); return; }
-    if (hits && !on.length) { setErr('至少选一个生效时机'); return; }
+    if (dice.trim() && !/^[\d\s+\-d]+$/i.test(dice.trim())) { setErr('伤害格式无效，请使用如 2d6 或 1d10+3 的骰子表达式。'); return; }
+    if (!hits && !rough) { setErr('伤害、附加状态与困难地形至少需配置一项。'); return; }
+    if (hits && !on.length) { setErr('请至少选择一个生效时机。'); return; }
     combat.dispatch({
       type: 'createZone',
       zone: {
@@ -60,20 +60,20 @@ export function ZoneDialog({ cells, tpl, onDone, onClose }: {
   const toggle = (w: ZoneWhen) => setOn(on.includes(w) ? on.filter((x) => x !== w) : [...on, w]);
 
   return (
-    <Dialog title="设为区域" onClose={onClose} footer={<>
+    <Dialog title="创建地形区域" onClose={onClose} footer={<>
       <button className="btn" onClick={onClose}>取消</button>
-      <button className="btn primary" onClick={create}>放上地图</button>
+      <button className="btn primary" onClick={create}>添加到地图</button>
     </>}>
       <div className="optrows">
-        <label className="optrow"><span>名字</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <div className="optrow"><span>什么时候生效</span>
+        <label className="optrow"><span>名称</span><input value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <div className="optrow"><span>生效时机</span>
           <span className="row" style={{ gap: 10 }}>
             {WHEN.map(([w, l]) => <label key={w} className="tiny"><input type="checkbox" checked={on.includes(w)} onChange={() => toggle(w)} /> {l}</label>)}
           </span>
         </div>
         <label className="optrow"><span>伤害</span>
           <span className="row" style={{ gap: 6 }}>
-            <input value={dice} onChange={(e) => setDice(e.target.value)} placeholder="不造成伤害就空着" style={{ width: 110 }} />
+            <input value={dice} onChange={(e) => setDice(e.target.value)} placeholder="留空表示无伤害" style={{ width: 110 }} />
             <select value={type} onChange={(e) => setType(e.target.value)}>{DAMAGE_TYPES.map((t) => <option key={t}>{t}</option>)}</select>
           </span>
         </label>
@@ -94,18 +94,18 @@ export function ZoneDialog({ cells, tpl, onDone, onClose }: {
         <label className="optrow"><span>困难地形</span>
           <span className="row" style={{ gap: 6 }}>
             <input type="checkbox" checked={rough} onChange={(e) => setRough(e.target.checked)} />
-            <span className="tiny faint">走进去每格多花 5 尺移动（只要地形的话，伤害清空、状态选无）</span>
+            <span className="tiny faint">进入时每格额外消耗 5 尺移动力（若仅作地形使用，请清空伤害并将状态设为无）</span>
           </span>
         </label>
-        <label className="optrow"><span>每回合最多一次</span><input type="checkbox" checked={once} onChange={(e) => setOnce(e.target.checked)} /></label>
-        <label className="optrow"><span>结算</span>
+        <label className="optrow"><span>每回合限触发一次</span><input type="checkbox" checked={once} onChange={(e) => setOnce(e.target.checked)} /></label>
+        <label className="optrow"><span>结算方式</span>
           <select value={confirmEach ? 'ask' : 'auto'} onChange={(e) => setConfirmEach(e.target.value === 'ask')}>
-            <option value="ask">每次先问我</option><option value="auto">自动</option>
+            <option value="ask">每次询问确认</option><option value="auto">自动结算</option>
           </select>
         </label>
-        <label className="optrow"><span>持续几轮</span><input type="number" min={0} value={rounds} onChange={(e) => setRounds(e.target.value)} placeholder="空着 = 一直在" style={{ width: 110 }} /></label>
+        <label className="optrow"><span>持续轮数</span><input type="number" min={0} value={rounds} onChange={(e) => setRounds(e.target.value)} placeholder="留空表示永久" style={{ width: 110 }} /></label>
       </div>
-      {cond && <div className="tiny faint">附加的状态不会自己结束，要手动移除。</div>}
+      {cond && <div className="tiny faint">附加的状态不会自动结束，需手动移除。</div>}
       {err && <div className="dangerline tiny">{err}</div>}
     </Dialog>
   );

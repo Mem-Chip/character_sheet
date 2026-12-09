@@ -29,7 +29,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title="设置" size="wide" onClose={onClose} footer={<>
-      <span className="small muted" style={{ flex: 1 }}>这些都存在这个浏览器里，跟着你走</span>
+      <span className="small muted" style={{ flex: 1 }}>以上偏好设置仅保存在当前浏览器本地。</span>
       <button className="btn" onClick={onClose}>关闭</button>
     </>}>
       <div className="tabs" role="tablist" style={{ marginBottom: 8 }}>
@@ -60,7 +60,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
             </div>
           </Field>
           <div>
-            <div className="small faint">词条悬浮提示：鼠标放在名词上多久后弹说明</div>
+            <div className="small faint">词条悬浮提示：鼠标悬停后显示说明的延迟时间</div>
             <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginTop: 4, alignItems: 'center' }}>
               {TERM_DELAYS.map(([d, label]) => (
                 <button key={d} className={'btn sm' + (app.termDelay === d ? ' on' : '')} onClick={() => actions.setTermDelay(d)}>{label}</button>
@@ -68,22 +68,22 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
               <span className="row small" style={{ gap: 4 }}>
                 自定义
                 <NumInput value={app.termDelay} min={-1} max={5000} onChange={(n) => actions.setTermDelay(n)} style={{ width: 72 }} aria-label="自定义提示延迟（毫秒）" />
-                毫秒（-1 = 关闭）
+                毫秒（-1 表示关闭）
               </span>
             </div>
           </div>
           <Field label="战斗行动栏">
             <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
-              <button className={'btn sm' + (app.hotLabels ? ' on' : '')} onClick={() => actions.setHotLabels(true)}>图标下面写名字</button>
-              <button className={'btn sm' + (!app.hotLabels ? ' on' : '')} onClick={() => actions.setHotLabels(false)}>只要图标</button>
+              <button className={'btn sm' + (app.hotLabels ? ' on' : '')} onClick={() => actions.setHotLabels(true)}>显示名称</button>
+              <button className={'btn sm' + (!app.hotLabels ? ' on' : '')} onClick={() => actions.setHotLabels(false)}>仅显示图标</button>
             </div>
           </Field>
         </div>
       ) : (
         <div className="stack" style={{ gap: 8 }}>
           {ai
-            ? <div className="row small" style={{ gap: 6 }}>现在用：<Tag>{ai.model}</Tag><span className="muted">{ai.baseUrl}</span></div>
-            : <div className="small muted">还没设置接口。要用「AI 数据化」（写战斗 / 卡面数据、整理怪物）得先填一个 OpenAI 兼容的接口。</div>}
+            ? <div className="row small" style={{ gap: 6 }}>当前使用：<Tag>{ai.model}</Tag><span className="muted">{ai.baseUrl}</span></div>
+            : <div className="small muted">尚未配置接口。使用「AI 数据化」功能前，请先填写兼容 OpenAI 的 API 接口信息。</div>}
           <AiSettingsForm />
         </div>
       )}

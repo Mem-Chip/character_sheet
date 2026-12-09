@@ -6,7 +6,7 @@ describe('/cond 的状态名缩写', () => {
     expect(condName(q)).toBe(want);
   });
   it('认不出 / 写空 给提示', () => {
-    expect(condName('飞')).toMatchObject({ error: expect.stringContaining('不认识') });
+    expect(condName('飞')).toMatchObject({ error: expect.stringContaining('未知状态') });
     expect(condName('')).toMatchObject({ error: expect.any(String) });
   });
 });

@@ -9,7 +9,7 @@ export function DiceCaption() {
     <div className="dice-cap" data-dice-noskip>
       <div className="t">{c.title}{c.settled && c.result && <b> → {c.result}</b>}</div>
       {c.settled && c.detail && <div className="d">{c.detail}</div>}
-      <button className="tag-x" onClick={closeCaption} title="关掉提示（骰子照样播）">✕</button>
+      <button className="tag-x" onClick={closeCaption} title="关闭提示（不影响骰子动画）">✕</button>
     </div>
   );
 }

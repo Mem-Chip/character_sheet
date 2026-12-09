@@ -172,21 +172,21 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
   const archived = combat.isArchived();
   const linked = combat.linkedCount();
   const confirmReset = () => {
-    const what = remote ? '清空这场遭遇？' : '开一场新的遭遇？';
+    const what = remote ? '清空本场遭遇？' : '重置为新遭遇？';
     const lost = !archived && linked
-      ? `\n\n这场还没归档：带卡的 ${linked} 个人在这场里的变化（生命值、资源、法术位、身上的效应）不会写进人物卡，卡回到进遭遇前的样子。要留下这些变化，先点「归档」。`
+      ? `\n\n本场尚未归档，关联的 ${linked} 张人物卡在本场中的生命值、资源、法术位及效应变化将不会写入原卡。如需保留进度，请先点击「归档」。`
       : '';
-    if (confirm(`${what}日志和撤销记录都会丢掉。${lost}`)) combat.reset(engine);
+    if (confirm(`${what}此操作将清除所有战斗日志与撤销记录。${lost}`)) combat.reset(engine);
   };
   /** 归档：带卡的人把这场里的变化写进人物卡，遭遇只剩回放 */
   const confirmArchive = () => {
-    const cards = linked ? `带卡的 ${linked} 个人在这场里的变化（生命值、资源、法术位、身上的效应）会写进人物卡。` : '';
-    if (confirm(`归档这场遭遇？${cards}之后这场只能看回放，不能再操作、撤销。`)) void combat.archive();
+    const cards = linked ? `关联的 ${linked} 张人物卡在本场中的生命值、资源、法术位及效应变化将写入原卡。` : '';
+    if (confirm(`归档本场遭遇？${cards}归档后仅可查看回放，无法继续操作或撤销。`)) void combat.archive();
   };
   const endCombat = () => {
     if (!confirm('结束战斗？')) return;
     const r = combat.dispatch({ type: 'endCombat' });
-    if (r.status === 'done' && linked && confirm('战斗结束了。现在归档吗？\n\n归档 = 带卡的人在这场里的变化写进人物卡，这场只剩回放。\n不归档也行：遭遇还能接着用（探索、休息、再开打），以后再点「归档」。')) {
+    if (r.status === 'done' && linked && confirm('战斗已结束，是否立即归档？\n\n归档：将关联人物卡在本场中的变化写入原卡，本场转为只读回放。\n暂不归档：可继续在当前遭遇中进行探索、休息或再次开战，稍后可随时归档。')) {
       // 战役遭遇的命令是发给服务器的：等它处理完再归档
       setTimeout(() => void combat.archive(), remote ? 600 : 0);
     }
@@ -194,32 +194,32 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
   // 回放到某一笔时：DM 可以「归档到这里」—— 卡写成那一刻的样子，前面锁住，遭遇接着打
   const archiveHere = ui.replay !== null && dm && !archived && ui.replay > fullS.locked && ui.replay < fullS.transactions.length
     ? <button className="btn" onClick={() => {
-        if (confirm(`归档到第 ${ui.replay} 笔？带卡的人会写成那一刻的样子，前 ${ui.replay} 笔之后不能再撤销、裁定。这场遭遇接着打，之后的变化照旧挂在卡上。`)) void combat.archive(ui.replay!);
-      }} title="把到这一笔为止的变化写进人物卡">归档到这里</button>
+        if (confirm(`归档至第 ${ui.replay} 笔？关联人物卡将同步该时刻的状态，前 ${ui.replay} 笔记录将被锁定（无法撤销或裁定），遭遇可继续进行。`)) void combat.archive(ui.replay!);
+      }} title="将截至当前回放节点的进度写入人物卡">归档至此节点</button>
     : null;
   const turnButton = ui.replay !== null
     ? <>{archiveHere}<button className="btn primary" onClick={() => combat.setReplay(null)}>退出回放</button></>
     : archived ? null
     : !inCombat
-      ? (dm ? <button className="btn primary" disabled={!count} onClick={() => combat.dispatch({ type: 'startCombat' })} title="所有人掷先攻">开始战斗</button> : null)
+      ? (dm ? <button className="btn primary" disabled={!count} onClick={() => combat.dispatch({ type: 'startCombat' })} title="为所有参与者掷先攻并开始战斗">开始战斗</button> : null)
       : dm
         ? <button className="btn primary" onClick={() => combat.dispatch({ type: 'nextTurn' })}>下一回合</button>
-        : <button className="btn primary" disabled={!myTurn} onClick={() => combat.dispatch({ type: 'nextTurn' })} title={myTurn ? '' : '还没轮到你'}>结束我的回合</button>;
+        : <button className="btn primary" disabled={!myTurn} onClick={() => combat.dispatch({ type: 'nextTurn' })} title={myTurn ? '' : '尚未轮到你的回合'}>结束我的回合</button>;
 
   const prompts = ui.replay === null && <>
     {fullS.pending && !combat.isMyDecision() && proxy !== pendingKey && (
       <div className={battle ? 'prompt-wait panel' : 'toast'} role="status">
-        等{name(fullS.pending.decision.to)}{fullS.pending.decision.kind === 'physicalDice' ? '掷骰' : '决定'}：{fullS.pending.decision.prompt}
+        等待 {name(fullS.pending.decision.to)} {fullS.pending.decision.kind === 'physicalDice' ? '掷骰' : '决定'}：{fullS.pending.decision.prompt}
         {fullS.pending.decision.options.length > 0 && <span className="faint">（可选：{fullS.pending.decision.options.map((o) => o.label).join('、')}）</span>}
         {dm && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setProxy(pendingKey)}>DM 代答</button>}
         {dm && remote && fullS.pending.decision.to !== 'dm' && remote.owners[fullS.pending.decision.to] != null && (
           <button
             className="btn sm"
             style={{ marginLeft: 6 }}
-            title="将该角色绑定给 DM 常驻控制，后续无需每次点 DM 代答"
+            title="将该角色设为由 DM 常驻接管，后续无需每次手动代答"
             onClick={() => combat.setOwner(fullS.pending!.decision.to, null)}
           >
-            绑定 DM 接管
+            设为 DM 接管
           </button>
         )}
       </div>
@@ -292,20 +292,20 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
             </div>
             <button onClick={() => setDrawer('roster')}>参与者列表</button>
             <button onClick={() => setDlg('settings')}>{dm ? '遭遇设置与骰子' : '我的骰子'}</button>
-            <button onClick={() => setShowMap(false)}>切到列表布局</button>
+            <button onClick={() => setShowMap(false)}>切换为列表布局</button>
             {dm && !inCombat && !archived && count > 0 && <button onClick={() => combat.dispatch({ type: 'rest', kind: 'short' })}>全队短休</button>}
             {dm && !inCombat && !archived && count > 0 && <button onClick={() => combat.dispatch({ type: 'rest', kind: 'long' })}>全队长休</button>}
             {dm && inCombat && !archived && <button onClick={endCombat}>结束战斗</button>}
-            {dm && !archived && <button onClick={confirmArchive} title="带卡的人把这场里的变化写进人物卡，遭遇只剩回放">归档（写进人物卡）</button>}
-            {dm && <button onClick={() => { if (confirm('把现在的规则用到这场遭遇？＝ 这个战役挂上来的内容 + 每个参战者自己的资料库，整场会按新规则重算一遍。')) combat.refreshRules(); }} title="开遭遇时抄了一份快照（本团内容 + 每个参战者各自的资料库）；之后改了资料，点这个才生效">更新规则</button>}
+            {dm && !archived && <button onClick={confirmArchive} title="将人物卡进度写入原卡，遭遇转为只读回放">归档遭遇</button>}
+            {dm && <button onClick={() => { if (confirm('将最新规则数据应用到本场遭遇？将重新加载战役与参战者的规则库，并重算当前战斗状态。')) combat.refreshRules(); }} title="重新同步战役与各参战者的规则库快照以使最新修改生效">更新规则</button>}
             {dm && !archived && <button className="danger" onClick={confirmReset}>清空遭遇</button>}
-            <button onClick={leave}>离开遭遇（回到遭遇列表）</button>
+            <button onClick={leave}>离开遭遇</button>
           </Menu>
           <Initiative s={s} ui={ui} name={name} />
           {ui.replay !== null && <Tag tone="accent">回放 #{ui.replay}/{fullS.transactions.length}</Tag>}
           {!remote!.connected && <Tag tone="warn">重连中</Tag>}
-          {archived && <Tag tone="warn">已归档 · 只能看回放</Tag>}
-          {!archived && fullS.locked > 0 && <Tag title="这些已经写进人物卡，不能再撤销、裁定">前 {fullS.locked} 笔已归档</Tag>}
+          {archived && <Tag tone="warn">已归档（仅可回放）</Tag>}
+          {!archived && fullS.locked > 0 && <Tag title="以上记录已写入人物卡并锁定，不可撤销或裁定">前 {fullS.locked} 笔已归档</Tag>}
           <MusicBar dm={dm} />
           <button className={'btn sm' + (drawer === 'roster' ? ' on' : '')} onClick={() => setDrawer(drawer === 'roster' ? null : 'roster')}>参与者</button>
           {!inSplit && <button className={'btn sm' + (notesOpen ? ' on' : '')} onClick={() => setNotesOpen((v) => !v)}>备团</button>}
@@ -365,10 +365,10 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
           </>
           : <Tag>本地</Tag>}
         {ui.replay !== null && <Tag tone="accent">回放 #{ui.replay}/{fullS.transactions.length}</Tag>}
-        {archived && <Tag tone="warn">已归档 · 只能看回放</Tag>}
-        {!archived && fullS.locked > 0 && <Tag title="这些已经写进人物卡，不能再撤销、裁定">前 {fullS.locked} 笔已归档</Tag>}
+        {archived && <Tag tone="warn">已归档（仅可回放）</Tag>}
+        {!archived && fullS.locked > 0 && <Tag title="以上记录已写入人物卡并锁定，不可撤销或裁定">前 {fullS.locked} 笔已归档</Tag>}
         <span className="muted small">
-          {inCombat ? <>第 <b className="num">{st.round}</b> 轮 · {curName} 的回合</> : count ? `${count} 名参与者，战斗未开始` : '空的遭遇'}
+          {inCombat ? <>第 <b className="num">{st.round}</b> 轮 · {curName} 的回合</> : count ? `${count} 名参与者，战斗未开始` : '暂无参与者'}
         </span>
         <span style={{ flex: 1 }} />
         {turnButton}
@@ -379,7 +379,7 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
           </>
         )}
         {inCombat && dm && !archived && <button className="btn" onClick={endCombat}>结束战斗</button>}
-        {dm && !archived && <button className="btn" onClick={confirmArchive} title="带卡的人把这场里的变化写进人物卡，遭遇只剩回放">归档</button>}
+        {dm && !archived && <button className="btn" onClick={confirmArchive} title="将人物卡进度写入原卡，遭遇转为只读回放">归档</button>}
         {remote && <button className="btn" onClick={() => setShowMap(true)}>地图布局</button>}
         {!inSplit && <button className={'btn' + (notesOpen ? ' on' : '')} onClick={() => setNotesOpen((v) => !v)}>备团</button>}
         <button className="btn" onClick={() => setDlg('settings')}>{dm ? '设置' : '我的骰子'}</button>

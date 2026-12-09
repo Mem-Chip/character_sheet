@@ -123,7 +123,7 @@ export function TermLayer() {
     <>
       {pins.map((w) => <TermWindow key={w.id} w={w} pinned />)}
       {hover && <TermWindow key={hover.id} w={hover} pinned={false} />}
-      {pins.length > 1 && <button className="btn sm term-closeall" onClick={() => popups.closeAll()}>关掉全部浮窗（{pins.length}）</button>}
+      {pins.length > 1 && <button className="btn sm term-closeall" onClick={() => popups.closeAll()}>关闭全部浮窗（{pins.length}）</button>}
     </>
   );
 }
@@ -185,8 +185,8 @@ function TermWindow({ w, pinned }: { w: Win; pinned: boolean }) {
       </header>
       <div className="body prose small">
         {w.lead && <div className="lead">{w.lead.map((l, i) => <div key={i}>{l}</div>)}</div>}
-        {w.lead && !canLookup(w.ref.kind) ? null : data === undefined ? <span className="faint">正在查…</span>
-          : data === null ? (w.lead ? null : <span className="faint">没查到「{w.ref.name}」的原文。</span>)
+        {w.lead && !canLookup(w.ref.kind) ? null : data === undefined ? <span className="faint">正在查询…</span>
+          : data === null ? (w.lead ? null : <span className="faint">未找到「{w.ref.name}」的原文。</span>)
             : <>
               {data.meta.length > 0 && <div className="meta">{data.meta.map((m, i) => <div key={i}>{m}</div>)}</div>}
               <Entries entries={data.entries} />

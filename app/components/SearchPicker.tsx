@@ -72,25 +72,25 @@ export function SearchPicker(p: {
   };
 
   return (
-    <Dialog title="从 5etools 搜一条" onClose={p.onClose} footer={<>
+    <Dialog title="搜索规则条目" onClose={p.onClose} footer={<>
       <span className="small muted" style={{ flex: 1 }}>
-        {all ? `索引 ${all.length} 条：法术、物品、专长、可选特性、种族、职业 / 子职特性、状态…` : busy ? '正在取原文…' : ''}
+        {all ? `索引共 ${all.length} 条：法术、物品、专长、可选特性、种族、职业 / 子职特性、状态…` : busy ? '正在加载原文…' : ''}
       </span>
       <button className="btn" onClick={p.onClose}>取消</button>
-      <button className="btn primary" disabled={!pick || busy} onClick={use}>用这条</button>
+      <button className="btn primary" disabled={!pick || busy} onClick={use}>导入条目</button>
     </>}>
       <div className="stack" style={{ gap: 8 }}>
         <div className="row" style={{ gap: 6 }}>
-          <input autoFocus placeholder="搜名字：圣疗、火球术、巨武器大师…（中文或英文）" value={q} onChange={(e) => { setQ(e.target.value); setPick(null); }} style={{ flex: 1 }} />
+          <input autoFocus placeholder="搜索名称（支持中英文，如圣疗、火球术、巨武器大师）" value={q} onChange={(e) => { setQ(e.target.value); setPick(null); }} style={{ flex: 1 }} />
         </div>
         <div className="row small" style={{ gap: 4, flexWrap: 'wrap' }}>
           <button className={'btn ghost sm' + (kind === '' ? ' on' : '')} onClick={() => setKind('')}>全部</button>
           {kinds.map((k) => <button key={k} className={'btn ghost sm' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}>{KIND_CN[k] ?? k}</button>)}
         </div>
         {err && <div className="dangerline small">{err}</div>}
-        {!all && !err && <div className="small muted">正在取搜索索引（约 3 MB，第一次慢一点，之后就缓存在本地了）…</div>}
-        {all && !q.trim() && <div className="small muted">输入名字开始搜。搜到的条目会带出条目键和原文；点「用这条」直接进编辑器。</div>}
-        {q.trim() && !hits.length && <div className="small muted">没找到。</div>}
+        {!all && !err && <div className="small muted">正在加载搜索索引（约 3 MB，首次加载后将缓存在本地）…</div>}
+        {all && !q.trim() && <div className="small muted">输入名称以搜索。选中条目后将自动填入标识与原文，点击「导入条目」即可进入编辑器。</div>}
+        {q.trim() && !hits.length && <div className="small muted">未找到匹配条目。</div>}
         {hits.length > 0 && (
           <div className="stack" style={{ gap: 2, maxHeight: '38vh', overflow: 'auto' }}>
             {hits.map((h) => (
@@ -98,7 +98,7 @@ export function SearchPicker(p: {
                 <span className="serif" style={{ minWidth: 120, textAlign: 'left' }}>{h.cn || h.name}</span>
                 <span className="tiny faint" style={{ flex: 1, textAlign: 'left' }}>{hitWhere(h)}</span>
                 {h.core2024 && <Tag tone="accent">2024</Tag>}
-                {!h.supported && <Tag tone="warn">要自己写</Tag>}
+                {!h.supported && <Tag tone="warn">需手动填写</Tag>}
               </button>
             ))}
           </div>
@@ -106,19 +106,19 @@ export function SearchPicker(p: {
         {pick && (
           <div className="stack" style={{ gap: 6 }}>
             <div className="row small" style={{ gap: 6, flexWrap: 'wrap' }}>
-              <span className="faint">条目键</span>
-              <code>{pick.key || '（这个类别给不出条目键，会当新内容）'}</code>
+              <span className="faint">条目标识</span>
+              <code>{pick.key || '（该类别无固定标识，将作为自定义条目导入）'}</code>
               <span style={{ flex: 1 }} />
               <span className="faint">出处</span>
               <span>{pick.source}{pick.page ? ` p${pick.page}` : ''}</span>
             </div>
             <div className="preview prose small" style={{ maxHeight: '28vh', overflow: 'auto' }}>
-              {busy ? <span className="muted">正在取原文…</span>
-                : pre?.text ? <pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{pre.text.slice(0, 4000)}{pre.text.length > 4000 ? '\n…（后面还有，导入时会带上全部）' : ''}</pre>
+              {busy ? <span className="muted">正在加载原文…</span>
+                : pre?.text ? <pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{pre.text.slice(0, 4000)}{pre.text.length > 4000 ? '\n…（内容已截断预览，导入时将保留完整原文）' : ''}</pre>
                   : <span className="muted">
                     {pick.key && !SUPPORTED.has(pick.kind)
-                      ? '这个类别取不了原文（引擎还没有它的取数方式）：导入之后键已经填好，数据自己写或让 AI 写。'
-                      : '没取到原文：导入之后数据自己写或让 AI 写。'}
+                      ? '该类别暂不支持自动抓取原文，导入后需手动填写或使用 AI 生成规则数据。'
+                      : '未能获取原文，导入后需手动填写或使用 AI 生成规则数据。'}
                   </span>}
             </div>
           </div>

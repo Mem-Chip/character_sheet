@@ -230,14 +230,14 @@ export function AiDatafy(p: {
   const recheck = async () => {
     if (!job) return;
     const a = parsed();
-    setProblems(a === undefined ? ['不是合法的 JSON'] : await job.check(a));
+    setProblems(a === undefined ? ['JSON 格式错误。'] : await job.check(a));
     setChecked(true);
   };
 
   const save = async () => {
     const a = parsed();
-    if (a === undefined) { setProblems(['不是合法的 JSON']); return; }
-    if (problems.length && !confirm('检查还有问题，仍然存？（服务器只查结构，写错的地方战斗里可能不生效）')) return;
+    if (a === undefined) { setProblems(['JSON 格式错误。']); return; }
+    if (problems.length && !confirm('当前内容仍存在校验警告，确定保存吗？部分字段错误可能导致战斗结算异常。')) return;
     try {
       const r = await p.onSave(a, aiBy(settings));
       if (r && r.length) setProblems(r); else p.onClose();
@@ -257,27 +257,27 @@ export function AiDatafy(p: {
   return (
     <Dialog title={p.title} onClose={p.onClose} footer={<>
       <span className="small muted" style={{ flex: 1 }}>
-        {settings?.model} · {p.spec || settings?.lookup === false ? '一次给全' : '按需查资料'} · <button className="btn ghost sm" onClick={() => setEditSettings(true)}>接口设置</button>
+        {settings?.model} · {p.spec || settings?.lookup === false ? '完整上下文' : '按需查询'} · <button className="btn ghost sm" onClick={() => setEditSettings(true)}>接口设置</button>
       </span>
       {running && <button className="btn" onClick={() => abort.current?.abort()}>停止</button>}
       <button className="btn" onClick={p.onClose}>取消</button>
-      <button className="btn primary" disabled={running || !text.trim()} onClick={() => void save()}>{p.saveLabel ?? '存'}</button>
+      <button className="btn primary" disabled={running || !text.trim()} onClick={() => void save()}>{p.saveLabel ?? '保存'}</button>
     </>}>
       <div className="stack" style={{ gap: 8 }}>
-        {prepErr && <div className="dangerline small">拼任务出错：{prepErr}</div>}
+        {prepErr && <div className="dangerline small">任务准备失败：{prepErr}</div>}
         {!job && !prepErr && <div className="small muted">正在准备任务…</div>}
         {job && (
           <div className="row small" style={{ gap: 6, flexWrap: 'wrap' }}>
             {!text.trim()
-              ? <button className="btn primary sm" disabled={running} onClick={() => void run(false)}>{steps?.length ? `开始（拆成 ${steps.length} 条逐条写）` : '开始'}</button>
-              : <button className="btn sm" disabled={running} onClick={() => { if (confirm('从头重写？现在的结果会被替换')) void run(false); }}>从头重写</button>}
+              ? <button className="btn primary sm" disabled={running} onClick={() => void run(false)}>{steps?.length ? `开始生成（共 ${steps.length} 项）` : '开始生成'}</button>
+              : <button className="btn sm" disabled={running} onClick={() => { if (confirm('重新生成？当前结果将被覆盖。')) void run(false); }}>重新生成</button>}
             {steps?.length && retryIndices.length > 0 && retryIndices.length < steps.length && (
-              <button className="btn sm" disabled={running} onClick={() => void runSteps(retryIndices)}>只重跑未通过的（{retryIndices.length} 条）</button>
+              <button className="btn sm" disabled={running} onClick={() => void runSteps(retryIndices)}>重试未通过项（{retryIndices.length}）</button>
             )}
-            <button className="btn ghost sm" onClick={() => setShowTask(!showTask)}>{showTask ? '收起任务' : '看给模型的任务'}</button>
-            <button className="btn ghost sm" onClick={() => setShowTrace(!showTrace)}>{showTrace ? '收起请求 / 返回' : `看请求 / 返回${traceRounds.length ? `（${traceRounds.length} 轮）` : ''}`}</button>
+            <button className="btn ghost sm" onClick={() => setShowTask(!showTask)}>{showTask ? '收起任务' : '查看任务提示'}</button>
+            <button className="btn ghost sm" onClick={() => setShowTrace(!showTrace)}>{showTrace ? '收起日志' : `查看请求日志${traceRounds.length ? `（${traceRounds.length} 轮）` : ''}`}</button>
             <span className="tiny faint">
-              {planned ? `每次发：说明书 ${planned.spec.length} 字 + 例子 ${planned.examples.length} 字${steps?.length ? '' : ` + 任务 ${job.task.length} 字`}` : ''}
+              {planned ? `上下文：规范 ${planned.spec.length} 字 + 示例 ${planned.examples.length} 字${steps?.length ? '' : ` + 任务 ${job.task.length} 字`}` : ''}
             </span>
             <span className="muted">{step}</span>
           </div>
@@ -300,8 +300,8 @@ export function AiDatafy(p: {
             </div>
             {!running && activeRun && (
               <div className="row small muted" style={{ gap: 6 }}>
-                <span>当前看：{activeRun.label}</span>
-                <button className="btn ghost sm" onClick={() => void runSteps([activeIdx])}>重跑这一条</button>
+                <span>当前选中：{activeRun.label}</span>
+                <button className="btn ghost sm" onClick={() => void runSteps([activeIdx])}>重试此项</button>
               </div>
             )}
           </div>
@@ -310,15 +310,15 @@ export function AiDatafy(p: {
         {showTrace && job && <AiTrace initial={traceInitial} rounds={traceRounds} />}
         {err && <div className="dangerline small">{err}</div>}
         {text.trim() !== '' && <>
-          <Field label="结果（可以直接改，改完点「重新检查」）">
+          <Field label="生成结果（可直接编辑，修改后请点击「重新检查」）">
             <textarea className="mono" rows={14} value={text} onChange={(e) => { setText(e.target.value); setChecked(false); }} spellCheck={false} />
           </Field>
           <div className="row small" style={{ gap: 6 }}>
             <button className="btn ghost sm" disabled={running} onClick={() => void recheck()}>重新检查</button>
-            {checked && !problems.length && <span className="ok">检查通过（结构、审计、试算）</span>}
+            {checked && !problems.length && <span className="ok">校验通过（结构、审计与试算均无异常）</span>}
           </div>
           {problems.length > 0 && <div className="dangerline small">{problems.map((x, i) => <div key={i}>{x}</div>)}</div>}
-          <Field label={steps?.length ? `修改意见（针对上面选中的「${steps[activeIdx]?.label}」）` : '修改意见（写给模型，比如「豁免失败才倒地」「这是附赠动作」）'}>
+          <Field label={steps?.length ? `修改意见（针对「${steps[activeIdx]?.label}」）` : '修改意见（例如：「豁免失败才倒地」「改为附赠动作」）'}>
             <textarea rows={2} value={feedback} onChange={(e) => setFeedback(e.target.value)} />
           </Field>
           <div className="row" style={{ gap: 6 }}>
@@ -328,11 +328,11 @@ export function AiDatafy(p: {
               </select>
             ) : null}
             <button className="btn sm" disabled={running || !feedback.trim()} onClick={() => void run(true)}>
-              {steps?.length ? `按意见改「${steps[activeIdx]?.label}」` : '按意见再改'}
+              {steps?.length ? `按意见修改「${steps[activeIdx]?.label}」` : '按意见修改'}
             </button>
           </div>
         </>}
-        <div className="tiny faint">AI 写的会标「AI · 未审」。检查只保证写法合法、跑起来不出错，意思对不对要人看。</div>
+        <div className="tiny faint">AI 生成的内容将标记为「AI · 待审核」。自动校验仅保证格式与执行合法性，规则语义仍需人工确认。</div>
       </div>
     </Dialog>
   );
@@ -341,7 +341,7 @@ export function AiDatafy(p: {
 /** AI 接口设置（自带密钥）的对话框：设置面板里内嵌用的是下面那个表单 */
 export function AiSettingsDialog(p: { onClose: () => void; onSaved: () => void }) {
   return (
-    <Dialog title="AI 接口（自带密钥）" size="wide" onClose={p.onClose}>
+    <Dialog title="AI 接口设置" size="wide" onClose={p.onClose}>
       <AiSettingsForm onSaved={p.onSaved} />
     </Dialog>
   );
@@ -357,37 +357,36 @@ export function AiSettingsForm(p: { onSaved?: () => void } = {}) {
   const [msg, setMsg] = useState('');
   const [saved, setSaved] = useState(false);
   const test = async () => {
-    setMsg('试一下…');
+    setMsg('正在测试连接…');
     try {
       const out = await makeChat(s, { json: false })([{ role: 'user', content: '回答两个字：可以' }]);
-      setMsg(`通了：${out.slice(0, 40)}`);
+      setMsg(`连接成功：${out.slice(0, 40)}`);
     } catch (e) { setMsg((e as Error).message); }
   };
   const save = () => {
     setAiSettings({ baseUrl: s.baseUrl.trim(), model: s.model.trim(), key: s.key.trim(), lookup: s.lookup !== false });
     setSaved(true);
-    setMsg('存好了（只在这个浏览器里）');
+    setMsg('已保存（仅存储在当前浏览器本地）。');
     p.onSaved?.();
   };
   return (
     <div className="stack" style={{ gap: 8 }}>
-      <div className="small muted">OpenAI 兼容的接口。密钥只存在这个浏览器里，浏览器直接调用，不经过我们的服务器。</div>
+      <div className="small muted">支持 OpenAI 兼容格式的接口。API 密钥仅保存在当前浏览器本地，请求由浏览器直接发送至目标接口，不经过本站服务器。</div>
       <div className="row small" style={{ gap: 4, flexWrap: 'wrap' }}>
         {AI_PRESETS.map((x) => <button key={x.label} className="btn ghost sm" onClick={() => { setS({ ...s, baseUrl: x.baseUrl, model: x.model }); setSaved(false); }}>{x.label}</button>)}
       </div>
-      <Field label="接口地址（到 /v1 为止）"><input value={s.baseUrl} onChange={(e) => { setS({ ...s, baseUrl: e.target.value }); setSaved(false); }} placeholder="https://api.deepseek.com/v1" /></Field>
+      <Field label="接口地址（Base URL，通常以 /v1 结尾）"><input value={s.baseUrl} onChange={(e) => { setS({ ...s, baseUrl: e.target.value }); setSaved(false); }} placeholder="https://api.deepseek.com/v1" /></Field>
       <Field label="模型"><input value={s.model} onChange={(e) => { setS({ ...s, model: e.target.value }); setSaved(false); }} /></Field>
       <Field label="密钥"><input type="password" value={s.key} onChange={(e) => { setS({ ...s, key: e.target.value }); setSaved(false); }} autoComplete="off" /></Field>
       <label className="row small" style={{ gap: 6, alignItems: 'flex-start' }}>
         <input type="checkbox" checked={s.lookup !== false} onChange={(e) => { setS({ ...s, lookup: e.target.checked }); setSaved(false); }} />
-        <span>让 AI 按需查资料（推荐）——先给它一份几千字的速览，它要细节时自己来查（节点定义、时机、现成条目），省上下文。
-          关掉就是老办法：一次把整份说明书和全部例子发过去，小模型不会用查询协议时才关。</span>
+        <span>启用按需查询（推荐）：仅发送精简版规范，由模型在需要时自行查询具体字段或示例，可大幅节省上下文；若所用模型不支持工具调用或查询协议，可关闭此项以发送完整规范。</span>
       </label>
-      <div className="tiny faint">开着时第一次请求只有一万字左右；关掉时一次要约 3 万 token 的说明书和例子。</div>
+      <div className="tiny faint">开启时首次请求约 1 万字符，关闭时单次请求约 3 万 token。</div>
       <div className="row" style={{ gap: 6 }}>
-        {cur && <button className="btn ghost sm danger" onClick={() => { setAiSettings(null); setS({ baseUrl: AI_PRESETS[0].baseUrl, model: AI_PRESETS[0].model, key: '' }); setMsg('清掉了'); setSaved(false); }}>清除</button>}
+        {cur && <button className="btn ghost sm danger" onClick={() => { setAiSettings(null); setS({ baseUrl: AI_PRESETS[0].baseUrl, model: AI_PRESETS[0].model, key: '' }); setMsg('已清除。'); setSaved(false); }}>清除</button>}
         <span style={{ flex: 1 }} />
-        <button className="btn" onClick={() => void test()}>试一下</button>
+        <button className="btn" onClick={() => void test()}>测试连接</button>
         <button className="btn primary" disabled={!s.baseUrl.trim() || !s.model.trim()} onClick={save}>{saved ? '已保存' : '保存'}</button>
       </div>
       {msg && <div className="small">{msg}</div>}

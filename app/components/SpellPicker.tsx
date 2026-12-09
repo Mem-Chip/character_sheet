@@ -35,7 +35,7 @@ export function SpellPicker({ engine, id, char, sheet, activeBookId, onClose }: 
   const [onlyConc, setOnlyConc] = useState(false);
 
   const caster = casters.find((k) => k.name === cls) ?? casters[0];
-  if (!caster) return <div className="empty">该角色没有施法职业。</div>;
+  if (!caster) return <div className="empty">当前角色暂无施法职业。</div>;
 
   const isWizard = caster.name === '法师';
   // 当前能施展的最高环
@@ -110,7 +110,7 @@ export function SpellPicker({ engine, id, char, sheet, activeBookId, onClose }: 
       {/* 头部：职业切换与关闭 */}
       <div className="row spread" style={{ marginBottom: 8, alignItems: 'center' }}>
         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
-          <b>{isWizard ? `抄录法术入书 (${curBook?.name || '主法术书'})` : '添加/准备法术'}</b>
+          <b>{isWizard ? `抄录法术至「${curBook?.name || '主法术书'}」` : '添加 / 准备法术'}</b>
           {casters.length > 1 && (
             <div className="row" style={{ gap: 4, marginLeft: 8 }}>
               {casters.map((k) => (
@@ -120,7 +120,7 @@ export function SpellPicker({ engine, id, char, sheet, activeBookId, onClose }: 
                   className={'btn sm' + (k.name === caster.name ? ' on' : '')}
                   onClick={() => setCls(k.name)}
                 >
-                  {k.name} {k.level}级
+                  {k.name} {k.level} 级
                 </button>
               ))}
             </div>
@@ -149,9 +149,9 @@ export function SpellPicker({ engine, id, char, sheet, activeBookId, onClose }: 
           </span>
         )}
         <span className="tiny faint">
-          {SWAP_ON_REST.has(caster.name) ? '长休后可以换准备的法术' : '升级时可以换一道'}
+          {SWAP_ON_REST.has(caster.name) ? '长休后可更换已准备法术' : '升级时可更换 1 道法术'}
         </span>
-        {over(prepared, caster.prepared) && <span className="warnline tiny">· 超出上限（只提醒不拦截）</span>}
+        {over(prepared, caster.prepared) && <span className="warnline tiny">· 超出上限</span>}
       </div>
 
       {/* 搜索栏 */}

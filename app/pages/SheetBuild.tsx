@@ -54,7 +54,7 @@ function Basics({ engine, id, char }: Props) {
             <select value={char.race || ''} onChange={(e) => {
               const v = e.target.value;
               if (v === '__new') {
-                const name = window.prompt('自建种族的名字（特性 / 加值在「数据」页的家规里写）')?.trim();
+                const name = window.prompt('请输入自定义种族名称（特性与加值可在「数据」页的家规中填写）')?.trim();
                 if (!name) return;
                 upd(id, (c) => {
                   // 自建种族 = 本卡家规里的一条（引擎按名字找它，见 resolveCharacter）
@@ -108,7 +108,7 @@ function Basics({ engine, id, char }: Props) {
                   </select>
                 </Field>
               ))}
-              <span className="small">{char.backgroundBonus ? <Tag tone="accent">已生效：{Object.entries(char.backgroundBonus).map(([k, v]) => `${ABIL_CN[k as keyof typeof ABIL_CN]} +${v}`).join('，')}</Tag> : <span className="warnline">选满才生效</span>}</span>
+              <span className="small">{char.backgroundBonus ? <Tag tone="accent">已生效：{Object.entries(char.backgroundBonus).map(([k, v]) => `${ABIL_CN[k as keyof typeof ABIL_CN]} +${v}`).join('，')}</Tag> : <span className="warnline">选满后生效</span>}</span>
             </div>
           </div>
         )}
@@ -147,7 +147,7 @@ function Abilities({ id, char, sheet }: Props) {
           );
         })}
       </div>
-      <div className="tiny faint" style={{ marginTop: 6 }}>购点和标准阵列只是参考，不拦着你填别的数。</div>
+      <div className="tiny faint" style={{ marginTop: 6 }}>购点与标准阵列仅供参考，仍可自由输入任意数值。</div>
     </Panel>
   );
 }
@@ -156,7 +156,7 @@ function Classes({ engine, id, char }: Props) {
   const resolved: Json[] = char._resolved?.classes || [];
   const starting = char.startingClass || char.classes?.[0]?.name;
   return (
-    <Panel title="职业" aside={<button className="btn sm" onClick={() => upd(id, (c) => { c.classes = [...(c.classes || []), { name: '', level: 1, subclass: '' }]; })}>加一个职业（兼职）</button>}>
+    <Panel title="职业" aside={<button className="btn sm" onClick={() => upd(id, (c) => { c.classes = [...(c.classes || []), { name: '', level: 1, subclass: '' }]; })}>添加职业（兼职）</button>}>
       <div className="stack">
         {(char.classes || []).map((k: Json, i: number) => {
           const r = resolved.find((x) => x.cls.name === k.name);
@@ -203,11 +203,11 @@ function Classes({ engine, id, char }: Props) {
               </div>
               {hd && k.level > (starting === k.name ? 1 : 0) && (
                 <div className="row small" style={{ marginTop: 6 }}>
-                  <span className="faint">每级生命骰 d{hd}（空着 = 取平均 {Math.floor(hd / 2) + 1}）</span>
+                  <span className="faint">每级生命骰 d{hd}（留空则取平均值 {Math.floor(hd / 2) + 1}）</span>
                   {Array.from({ length: k.level }, (_, lv) => (lv === 0 && starting === k.name) ? null : (
                     <input
                       key={lv} type="number" min={1} max={hd} style={{ width: 48 }} title={`${k.name} 第 ${lv + 1} 级`}
-                      value={rolls[lv] == null ? '' : String(rolls[lv])} placeholder={`${lv + 1}级`}
+                      value={rolls[lv] == null ? '' : String(rolls[lv])} placeholder={`${lv + 1} 级`}
                       onChange={(e) => upd(id, (c) => {
                         const arr = [...(c.hpRolls?.[k.name] || [])];
                         arr[lv] = e.target.value === '' ? null : Math.max(1, Math.min(hd, Math.round(+e.target.value)));
@@ -251,7 +251,7 @@ function Feats({ engine, id, char, sheet }: Props) {
                   for (const k of staleFeatDecisions(Object.keys(c.decisions), name, remain)) delete c.decisions[k];
                 }
               })}>
-                <option value="">— 未选 —</option>
+                <option value="">— 未选择 —</option>
                 {cands.map((x) => (
                   <option key={x.feat.name} value={x.feat.name} disabled={!x.ok || (owned.includes(x.feat.name) && x.feat.name !== name && !x.feat.repeatable)}>
                     {x.feat.name}{x.ok ? '' : `（${x.reasons[0]}）`}
@@ -282,7 +282,7 @@ function Skills({ engine, id, char, sheet }: Props) {
       {budget && (
         <div className="small muted" style={{ marginBottom: 6 }}>
           职业技能池：{budget.pool.map((k: string) => SKILLS.find((s) => s[0] === k)?.[1]).join('、')}
-          {budget.grantedInPool.length > 0 && `（${budget.grantedInPool.map((g) => SKILLS.find((s) => s[0] === g.key)?.[1] + '已由' + g.from + '给出').join('，')}）`}
+          {budget.grantedInPool.length > 0 && `（${budget.grantedInPool.map((g) => SKILLS.find((s) => s[0] === g.key)?.[1] + '已由' + g.from + '授予').join('，')}）`}
         </div>
       )}
       <div className="opts" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
@@ -293,7 +293,7 @@ function Skills({ engine, id, char, sheet }: Props) {
             <button
               key={k}
               className={'chip' + (s?.prof ? ' on' : '')}
-              title={granted ? '由种族 / 背景 / 能力授予（不在这里取消）' : '点一下：熟练 → 专精 → 取消'}
+              title={granted ? '由种族、背景或能力授予，不可在此取消' : '点击循环切换：熟练 → 专精 → 未熟练'}
               disabled={granted && !s?.exp}
               onClick={() => cycle(k)}
             >
@@ -316,7 +316,7 @@ function Equipment({ engine, id, char, sheet }: Props) {
     <>
       <Panel
         title="装备"
-        aside={<button className="btn sm primary" onClick={() => setOpenDialog(true)}>一键填写起始装备…</button>}
+        aside={<button className="btn sm primary" onClick={() => setOpenDialog(true)}>导入起始装备…</button>}
       >
         <div className="small">
           {(char.equipment || []).length
@@ -328,9 +328,9 @@ function Equipment({ engine, id, char, sheet }: Props) {
                   {char._resolved?.equipment?.[idx]?.slot ? `（${char._resolved.equipment[idx].slot}）` : ''}
                 </span>
               ))
-            : <span className="faint">还没有物品。点右上角一键导入起始装备，或在「物品」页添加。</span>}
+            : <span className="faint">暂无物品。可点击右上角导入起始装备，或在「物品」页手动添加。</span>}
         </div>
-        <div className="tiny faint" style={{ marginTop: 4 }}>装备、背包、金钱、同调都在上面的「物品」页里管理。</div>
+        <div className="tiny faint" style={{ marginTop: 4 }}>装备、背包、货币与同调均在「物品」页中管理。</div>
       </Panel>
       {openDialog && (
         <StartingEquipmentDialog
@@ -372,7 +372,7 @@ function LangsTools({ engine, id, char }: Props) {
           <span className="small faint" style={{ minWidth: 36 }}>语言</span>
           {(char.languages || []).map((l: string) => <Tag key={l} onRemove={() => upd(id, (c) => { c.languages = c.languages.filter((x: string) => x !== l); })}><Term kind="language" name={l}>{l}</Term></Tag>)}
           <select value={lang} onChange={(e) => setLang(e.target.value)}>
-            <option value="">选语言…</option>
+            <option value="">选择语言…</option>
             {langs.filter((l) => !(char.languages || []).includes(l.name)).map((l) => <option key={l.name} value={l.name}>{l.name}{l.type === 'rare' ? '（稀有）' : ''}</option>)}
           </select>
           <button className="btn sm" disabled={!lang} onClick={() => { upd(id, (c) => { c.languages = [...(c.languages || []), lang]; }); setLang(''); }}>添加</button>
@@ -380,7 +380,7 @@ function LangsTools({ engine, id, char }: Props) {
         <div className="row">
           <span className="small faint" style={{ minWidth: 36 }}>工具</span>
           {(char.tools || []).map((t: string) => <Tag key={t} onRemove={() => upd(id, (c) => { c.tools = c.tools.filter((x: string) => x !== t); })}><Term kind="item" name={t}>{t}</Term></Tag>)}
-          <input placeholder="工具名" value={tool} onChange={(e) => setTool(e.target.value)} style={{ width: 140 }} />
+          <input placeholder="工具名称" value={tool} onChange={(e) => setTool(e.target.value)} style={{ width: 140 }} />
           <button className="btn sm" disabled={!tool.trim()} onClick={() => { upd(id, (c) => { c.tools = [...(c.tools || []), tool.trim()]; }); setTool(''); }}>添加</button>
         </div>
         {choices.map((tc) => {
@@ -428,7 +428,7 @@ function WildShapePanel({ engine, id, char }: Props) {
   const filter = q.trim();
   const rows: Json[] = [...forms.list, ...forms.excluded].filter((f: Json) => !filter || String(f.name).includes(filter));
   return (
-    <Panel title="荒野形态" aside={<span className="tiny faint">{lim.known} 个已知形态 · 挑战等级 ≤ {lim.cr}{lim.fly ? " · 可飞" : " · 这级不能飞"} · 每次休整 {lim.uses || "—"} 次</span>}>
+    <Panel title="荒野形态" aside={<span className="tiny faint">{lim.known} 个已知形态 · 挑战等级 ≤ {lim.cr}{lim.fly ? " · 可飞行" : " · 当前等级不可飞行"} · 每次休整 {lim.uses || "—"} 次</span>}>
       <div className="row" style={{ gap: 8, alignItems: "center" }}>
         <Field label="当前形态">
           <select value={String(char.wildShape?.name ?? "")} onChange={(e) => setCur(e.target.value)}>
@@ -436,11 +436,11 @@ function WildShapePanel({ engine, id, char }: Props) {
             {known.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </Field>
-        {cur ? <span className="tiny">HP {cur.hpNow ?? cur.hp} ｜ AC {cur.ac} ｜ {String(cur.size)} 体型{cur.flying ? " ｜ 能飞" : ""}</span> : <span className="tiny faint">没变形</span>}
+        {cur ? <span className="tiny">HP {cur.hpNow ?? cur.hp} ｜ AC {cur.ac} ｜ {String(cur.size)} 体型{cur.flying ? " ｜ 可飞行" : ""}</span> : <span className="tiny faint">未变形</span>}
       {/* 当前形态的动作：野兽的「动作」原文（引擎只把攻击做成按钮，其余是说明） */}
       {cur?.actions?.length ? (
         <div className="prose small" style={{ marginTop: 6, borderTop: "1px solid var(--line)", paddingTop: 6 }}>
-          <div className="tiny faint">这个形态的动作：</div>
+          <div className="tiny faint">当前形态动作：</div>
           {(cur.actions as Json[]).map((a, i) => (
             <div key={i} style={{ marginTop: 4 }}>
               <b>{String(a.name ?? "")}</b>{" "}
@@ -451,10 +451,10 @@ function WildShapePanel({ engine, id, char }: Props) {
       ) : null}
       </div>
       <div className="row" style={{ marginTop: 6, gap: 6 }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索野兽（中文名）" style={{ flex: 1 }} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索野兽名称" style={{ flex: 1 }} />
         <span className="tiny faint">{known.length}/{lim.known}</span>
       </div>
-      {!forms.loaded ? <div className="tiny faint" style={{ marginTop: 4 }}>正在读怪物图鉴…</div> : (
+      {!forms.loaded ? <div className="tiny faint" style={{ marginTop: 4 }}>正在加载怪物图鉴…</div> : (
         <div style={{ maxHeight: 220, overflow: "auto", marginTop: 4 }}>
           {rows.map((f: Json) => {
             const on = known.includes(String(f.name));
@@ -463,12 +463,12 @@ function WildShapePanel({ engine, id, char }: Props) {
               <label key={String(f.name)} className="row tiny" style={{ gap: 6, opacity: blocked ? 0.45 : 1 }}>
                 <input type="checkbox" checked={on} disabled={blocked || (!on && known.length >= lim.known)} onChange={() => toggle(String(f.name))} />
                 <span>{String(f.name)}</span>
-                <span className="faint">CR {String(f.cr)} · HP {String(f.hp)} · AC {String(f.ac)}{f.flying ? " · 飞" : ""}</span>
-                {blocked ? <span className="warnline tiny">这级不能飞</span> : null}
+                <span className="faint">CR {String(f.cr)} · HP {String(f.hp)} · AC {String(f.ac)}{f.flying ? " · 飞行" : ""}</span>
+                {blocked ? <span className="warnline tiny">当前等级不可飞行</span> : null}
               </label>
             );
           })}
-          {!rows.length ? <div className="tiny faint">没有符合条件的野兽。</div> : null}
+          {!rows.length ? <div className="tiny faint">暂无符合条件的野兽。</div> : null}
         </div>
       )}
     </Panel>

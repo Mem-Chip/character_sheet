@@ -10,11 +10,11 @@ const CONDITIONS: Array<[string, string, string]> = [
 /** 把 /cond 里写的状态名认出来：全名、名字里的一个字（毒 → 中毒）、拼音首字母（zd）、英文或英文开头（poi）；认不出 / 有歧义就说清楚 */
 export function condName(input: string): string | { error: string } {
   const q = input.trim().toLowerCase();
-  if (!q) return { error: '写上状态名，比如 /cond 中毒（也可以写 毒、zd、poisoned）' };
+  if (!q) return { error: '请输入状态名，例如：/cond 中毒（支持简称、拼音首字母或英文，如 毒、zd、poisoned）。' };
   const exact = CONDITIONS.find(([cn, py, en]) => cn === q || py === q || en === q);
   if (exact) return exact[0];
   const hits = CONDITIONS.filter(([cn, , en]) => cn.includes(q) || en.startsWith(q));
   if (hits.length === 1) return hits[0][0];
-  if (hits.length > 1) return { error: `「${input}」可能是：${hits.map((h) => h[0]).join('、')}，写全一点` };
-  return { error: `不认识状态「${input}」。可以写：${CONDITIONS.map((c) => c[0]).join(' ')}` };
+  if (hits.length > 1) return { error: `「${input}」匹配到多个状态：${hits.map((h) => h[0]).join('、')}，请输入更完整的名称。` };
+  return { error: `未知状态「${input}」。可选状态：${CONDITIONS.map((c) => c[0]).join('、')}。` };
 }

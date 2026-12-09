@@ -130,7 +130,7 @@ export async function initNotes(preferredCampaignId?: string): Promise<void> {
     if (pick) await openVault(pick.id);
     set({ ready: true });
   } catch (e) {
-    set({ ready: true, error: '浏览器不让用本地存储（隐私模式？）：' + (e as Error).message });
+    set({ ready: true, error: '无法访问浏览器本地存储（请检查是否处于隐私模式）：' + (e as Error).message });
   }
 }
 
@@ -242,10 +242,10 @@ const baseInfo = (name: string, n: number, handle?: FileSystemDirectoryHandle): 
   ({ id: newVaultId(), name, importedAt: Date.now(), handle, fileCount: n, autoLink: true });
 
 async function finish(name: string, read: Read, handle?: FileSystemDirectoryHandle, existing?: VaultInfo): Promise<string> {
-  if (!read.files.some((f) => f.text != null)) throw new Error('这个文件夹里没有 .md / .txt 文件');
+  if (!read.files.some((f) => f.text != null)) throw new Error('所选文件夹中没有 .md 或 .txt 文件');
   const info = existing ? { ...existing, importedAt: Date.now(), fileCount: read.files.length, handle: handle ?? existing.handle } : baseInfo(name, read.files.length, handle);
   await saveVault(info, read.files);
-  return `${existing ? '刷新' : '导入'}了 ${read.files.length} 个文件` + (read.skipped ? `，跳过 ${read.skipped} 个（格式不认识或超过 5 MB）` : '');
+  return `已${existing ? '刷新' : '导入'} ${read.files.length} 个文件` + (read.skipped ? `，跳过 ${read.skipped} 个不支持或超过 5 MB 的文件` : '');
 }
 
 async function run(label: string, fn: () => Promise<string | null>): Promise<string | null> {
@@ -263,7 +263,7 @@ export const canLinkFolder = () => typeof window !== 'undefined' && 'showDirecto
 
 /** 关联文件夹：记住它，以后能刷新 */
 export function linkFolder(): Promise<string | null> {
-  return run('正在读文件夹…', async () => {
+  return run('正在读取文件夹…', async () => {
     const h = await (window as unknown as { showDirectoryPicker: Picker }).showDirectoryPicker({ id: 'dnd-notes', mode: 'read' });
     const same = state.vaults.find((v) => v.name === h.name && v.handle);
     const isSame = same?.handle && await same.handle.isSameEntry(h);
@@ -273,7 +273,7 @@ export function linkFolder(): Promise<string | null> {
 
 /** <input webkitdirectory> 选出来的文件：路径第一段是文件夹名 */
 export function importFileList(list: FileList): Promise<string | null> {
-  return run('正在读文件…', async () => {
+  return run('正在读取文件…', async () => {
     const raws: Raw[] = [];
     let name = '资料夹';
     for (const file of Array.from(list)) {
@@ -296,10 +296,10 @@ export function importDrop(dt: DataTransfer): Promise<string | null> {
   const handleP = items.length === 1 && 'getAsFileSystemHandle' in items[0]
     ? (items[0] as DataTransferItem & { getAsFileSystemHandle(): Promise<FileSystemHandle | null> }).getAsFileSystemHandle().catch(() => null)
     : Promise.resolve(null);
-  return run('正在读文件…', async () => {
+  return run('正在读取文件…', async () => {
     const raws: Raw[] = [];
     const dirs = entries.filter((e) => e.isDirectory);
-    let name = '拖进来的文件';
+    let name = '拖入的文件';
     if (dirs.length === 1 && entries.length === 1) {
       name = dirs[0].name;
       const reader = (dirs[0] as FileSystemDirectoryEntry).createReader();
@@ -322,13 +322,13 @@ export function refreshVault(id: string, opts?: { silent?: boolean }): Promise<s
     const h = info?.handle;
     if (!info || !h) {
       if (silent) return null;
-      throw new Error('这个资料夹是一次性导入的，要更新就重新导入');
+      throw new Error('该资料夹为一次性导入，如需更新请重新导入');
     }
     const ph = h as FileSystemDirectoryHandle & { queryPermission?(o: object): Promise<string>; requestPermission?(o: object): Promise<string> };
     const granted = (await ph.queryPermission?.({ mode: 'read' })) === 'granted';
     if (!granted) {
       if (silent) return null;
-      if ((await ph.requestPermission?.({ mode: 'read' })) !== 'granted') throw new Error('没拿到读这个文件夹的权限');
+      if ((await ph.requestPermission?.({ mode: 'read' })) !== 'granted') throw new Error('未获得该文件夹的读取权限');
     }
     const old = state.current === id ? state.vault?.files : new Map(((await idb<NoteFile[] | undefined>('files', 'readonly', (s) => s.get(id))) ?? []).map((f) => [f.path, f]));
     const read = await readAll(await walkHandle(h), old);

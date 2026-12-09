@@ -20,9 +20,9 @@ import { isHomeruleKey } from '../../src/keys';
 
 const STATE_CN: Record<string, [string, 'accent' | 'warn' | 'danger' | undefined]> = {
   auto: ['自动生效', 'accent'],
-  pending: ['等 DM 点头', 'warn'],
-  on: ['DM 开着', 'accent'],
-  off: ['DM 关掉了', 'danger'],
+  pending: ['待 DM 启用', 'warn'],
+  on: ['已启用', 'accent'],
+  off: ['已停用', 'danger'],
 };
 
 const blankItem = (): LibraryItem => ({
@@ -51,8 +51,7 @@ export function DataPanel({ engine }: { engine: Engine }) {
       <div className="page">
         <Panel title="资料库">
           <p className="muted" style={{ margin: 0 }}>
-            这里放你自己的规则内容：家规、改官方某条能力、给没自动化的能力补数据。内容跟着账户走，你自己的卡都能用，
-            挂到战役里才会对别人生效。<b>登录之后才能建</b>（右上角）。
+            在此管理自定义规则内容（自制家规、官方规则覆写或能力数据补充）。资料库内容随账户云端保存，个人角色可直接使用；挂载至战役后可共享给其他成员。<b>请先登录账户（右上角）以使用此功能。</b>
           </p>
         </Panel>
       </div>
@@ -66,15 +65,15 @@ export function DataPanel({ engine }: { engine: Engine }) {
       <div className="row">
         <h2 className="serif" style={{ margin: 0, fontWeight: 500 }}>资料库</h2>
         <span style={{ flex: 1 }} />
-        <button className="btn" onClick={() => setSearching(true)}>从 5etools 搜一条…</button>
+        <button className="btn" onClick={() => setSearching(true)}>从 5etools 导入…</button>
         <button className="btn primary" onClick={() => setEdit(blankItem())}>新建</button>
       </div>
       {err && <div className="dangerline small">{err}</div>}
 
-      <Panel title={`我的内容（${items.length} 条）`} flush>
-        {!items.length ? <div className="empty">还没有。点右上角「新建」，或者从人物卡「数据」页让 AI 补一条。</div> : (
+      <Panel title={`我的条目（${items.length} 条）`} flush>
+        {!items.length ? <div className="empty">暂无自定义条目，可点击右上角「新建」或从 5etools 导入。</div> : (
           <table className="rows">
-            <thead><tr><th>名字</th><th>类别</th><th>内容</th><th>挂了哪些团</th><th /></tr></thead>
+            <thead><tr><th>名称</th><th>类别</th><th>标签</th><th>所属战役</th><th /></tr></thead>
             <tbody>
               {items.map((it) => {
                 const n = attachedCount(it.id);
@@ -84,12 +83,12 @@ export function DataPanel({ engine }: { engine: Engine }) {
                     <td className="small muted">{kindLabel(it.kind)}</td>
                     <td><span className="row" style={{ gap: 4, flexWrap: 'wrap' }}><ItemTags item={it} /></span></td>
                     <td className="small">
-                      {n ? <Tag tone="accent">{n} 个团</Tag> : <span className="faint">只对自己</span>}
+                      {n ? <Tag tone="accent">{n} 个战役</Tag> : <span className="faint">仅自己可见</span>}
                     </td>
                     <td className="row" style={{ justifyContent: 'flex-end', gap: 4 }}>
                       <button className="btn ghost sm" onClick={() => setEdit(it)}>编辑</button>
-                      <button className="btn ghost sm" onClick={() => setShareOf(it)}>挂到战役…</button>
-                      <button className="btn ghost sm danger" onClick={() => { if (confirm(`删掉「${it.name}」？挂着的战役也会一起拿掉。`)) void removeLibraryItem(it.id); }}>删除</button>
+                      <button className="btn ghost sm" onClick={() => setShareOf(it)}>挂载到战役…</button>
+                      <button className="btn ghost sm danger" onClick={() => { if (confirm(`删除「${it.name}」？此操作将同时从已挂载的战役中移除该条目。`)) void removeLibraryItem(it.id); }}>删除</button>
                     </td>
                   </tr>
                 );
@@ -135,33 +134,33 @@ function ShareDialog({ item, campaigns, onClose }: { item: LibraryItem; campaign
       if (on) {
         const state = await shareItem(c.id, item.id);
         setMsg(state === 'pending'
-          ? `挂到「${c.name}」了：这条覆盖官方规则，要 DM 在战役页点开才对别人生效。`
-          : `挂到「${c.name}」了：新内容，团里的人立刻能用。`);
+          ? `已挂载至「${c.name}」，该条目覆盖了官方规则，需等待 DM 启用后方可对全团生效。`
+          : `已挂载至「${c.name}」，新内容将立即对全团生效。`);
       } else {
         await unshareItem(c.id, item.id);
-        setMsg(`从「${c.name}」拿下来了。`);
+        setMsg(`已从「${c.name}」移除。`);
       }
     } catch (e) { setErr((e as Error).message); }
     setBusy('');
   };
 
   return (
-    <Dialog title={`「${item.name}」挂到哪些战役`} onClose={onClose} footer={<>
+    <Dialog title={`挂载「${item.name}」到战役`} onClose={onClose} footer={<>
       <span style={{ flex: 1 }} />
       <button className="btn" onClick={onClose}>关闭</button>
     </>}>
       <div className="stack" style={{ gap: 8 }}>
         {covers.length > 0 && (
-          <div className="small muted">这条覆盖官方规则（{covers.join('、')}）：挂上之后要 DM 点头才对全团生效，你自己的卡不受影响。</div>
+          <div className="small muted">该条目覆盖了官方规则（{covers.join('、')}），挂载后需等待 DM 启用方可对全团生效，你的个人角色不受影响。</div>
         )}
-        {!campaigns.length ? <div className="small muted">你还没加入任何战役。</div> : campaigns.map((c) => {
+        {!campaigns.length ? <div className="small muted">暂无已加入的战役。</div> : campaigns.map((c) => {
           const s = shareOf(c.id);
           const cn = s ? STATE_CN[s.state] : null;
           return (
             <label key={c.id} className="row small" style={{ gap: 8, alignItems: 'center' }}>
               <input type="checkbox" checked={!!s} disabled={busy === c.id} onChange={(e) => void toggle(c, e.target.checked)} />
               <span className="serif" style={{ minWidth: 120 }}>{c.name}</span>
-              <Tag>{c.role === 'dm' ? '我是 DM' : '我是玩家'}</Tag>
+              <Tag>{c.role === 'dm' ? 'DM' : '玩家'}</Tag>
               {cn && <Tag tone={cn[1]}>{cn[0]}</Tag>}
             </label>
           );

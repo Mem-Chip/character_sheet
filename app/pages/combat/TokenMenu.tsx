@@ -117,7 +117,7 @@ export function TokenMenu({ s, ui, engine, name }: { s: Session; ui: CombatUi; e
         <button onClick={act(() => {
           combat.setOwner(ctl, null);
           if (linkedCardId && getApp().cards[linkedCardId]) actions.update(linkedCardId, (ch) => { ch.dmControlled = true; });
-        })} title="将该角色绑定给 DM 控制，不用每次点 DM 代答">绑定 DM（常驻接管）</button>
+        })} title="将该角色设为由 DM 常驻接管，无需每次手动代答">设为 DM 接管</button>
       )}
       {r && dm && c.kind === 'pc' && curOwner == null && linkedCard?.owner && linkedCard.owner.id !== r.me && (
         <button onClick={act(() => {
@@ -150,18 +150,18 @@ export function TokenMenu({ s, ui, engine, name }: { s: Session; ui: CombatUi; e
       )}
       {r && onMap && (dm || mine) && (
         <button onClick={act(() => {
-          const raw = window.prompt('传送到哪里？最多多少尺？（留空 = 不限）', '30');
+          const raw = window.prompt('请输入最大传送距离（尺），留空表示不限：', '30');
           if (raw === null) return;
           const n = Number(raw.trim());
           combat.startTeleport(m.id, raw.trim() && Number.isFinite(n) ? n : null);
-        })}>传送…（点地图上的空格）</button>
+        })}>传送…</button>
       )}
       {r && onMap && (dm || mine) && (
         <button onClick={act(() => {
-          if (!confirm(`把 ${name(m.id)} 拿下地图？（人还在遭遇里，之后可以再放上来）`)) return;
+          if (!confirm(`将「${name(m.id)}」移出地图？该单位仍保留在遭遇中，后续可重新放置。`)) return;
           combat.patchMap((mp) => { delete mp.tokens[m.id]; });
           void combat.map({ action: 'token', id: m.id, x: null });
-        })}>拿下地图</button>
+        })}>移出地图</button>
       )}
       {/* 战斗中改先攻：移出 / 加入（掷骰或填数）/ 改数值重排。轮到的人不能动（他的回合进行到一半） */}
       {dm && s.state.round !== null && s.state.order[s.state.turnIndex] !== m.id && (() => {
@@ -170,12 +170,12 @@ export function TokenMenu({ s, ui, engine, name }: { s: Session; ui: CombatUi; e
           const raw = window.prompt(title, c.initiative != null ? String(c.initiative) : '');
           if (raw === null || !raw.trim()) return;
           const v = Number(raw.trim());
-          if (!Number.isFinite(v)) { combat.toast('先攻要填一个数'); return; }
+          if (!Number.isFinite(v)) { combat.toast('请输入有效的先攻数值。'); return; }
           combat.dispatch({ type: 'joinInitiative', id: m.id, value: v });
         };
         return inOrder ? (
           <>
-            <button onClick={act(() => askValue(`${name(m.id)} 的先攻改成多少？（按新数值重新排位置）`))}>改先攻值…</button>
+            <button onClick={act(() => askValue(`修改「${name(m.id)}」的先攻数值（将按新数值重新排序）：`))}>修改先攻…</button>
             <button onClick={act(() => combat.dispatch({ type: 'setOrder', order: s.state.order.filter((x) => x !== m.id) }))}>
               移出先攻{c.live.dead ? '（已死亡）' : ''}
             </button>
@@ -183,20 +183,20 @@ export function TokenMenu({ s, ui, engine, name }: { s: Session; ui: CombatUi; e
         ) : (
           <>
             <button onClick={act(() => combat.dispatch({ type: 'joinInitiative', id: m.id }))}>掷先攻加入</button>
-            <button onClick={act(() => askValue(`${name(m.id)} 的先攻是多少？`))}>填先攻加入…</button>
+            <button onClick={act(() => askValue(`请输入「${name(m.id)}」的先攻数值：`))}>指定先攻加入…</button>
           </>
         );
       })()}
-      {r && dm && <button onClick={act(() => combat.setHidden(m.id, !r.hidden.includes(m.id)))}>{r.hidden.includes(m.id) ? '亮出来（玩家看得到）' : '藏起来（玩家看不到）'}</button>}
-      {/* 彻底从这场遭遇里删掉（不是「拿下地图」：那个只是从地图上拿开，人还在先攻里） */}
+      {r && dm && <button onClick={act(() => combat.setHidden(m.id, !r.hidden.includes(m.id)))}>{r.hidden.includes(m.id) ? '向玩家显示' : '对玩家隐藏'}</button>}
+      {/* 彻底从这场遭遇里删掉（不是「移出地图」：那个只是从地图上拿开，人还在先攻里） */}
       {dm && (
         <button
           className="danger"
           onClick={act(() => {
-            if (!confirm(`把 ${name(m.id)} 从这场遭遇里删掉？（先攻、状态、地图上的棋子一起去掉，不能撤销之外恢复）`)) return;
+            if (!confirm(`从本场遭遇中移除「${name(m.id)}」？将同步清除其先攻、状态与地图上的棋子。`)) return;
             combat.dispatch({ type: 'removeCombatant', id: m.id });
           })}
-        >从遭遇里移除</button>
+        >从遭遇中移除</button>
       )}
     </div>
   );

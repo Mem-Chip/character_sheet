@@ -68,7 +68,7 @@ function mergeEdit(card: Card, next: CharData): CharData {
   if (same(next.equipment, shown.equipment)) out.equipment = card.char.equipment;
   if (changed.length) {
     const left = encounterHooks.live ? encounterHooks.live(card, shown, next) : changed;
-    if (left.length) notice(`刚才改的${left.join('、')}没法从卡上改，没有存：去战斗页改。`);
+    if (left.length) notice(`${left.join('、')}在战斗期间无法从人物卡直接修改，未保存更改；请前往「战斗」页调整。`);
   }
   return out;
 }
@@ -108,11 +108,11 @@ export const PALETTES: Array<[Palette, string]> = [['slate', '灰蓝'], ['sage',
 /** 词条悬浮提示延迟（毫秒）：-1 为关闭悬停，0 为即时，>0 为延迟毫秒数 */
 export const TERM_DELAYS: Array<[number, string]> = [
   [-1, '关闭'],
-  [0, '即时 (0ms)'],
-  [200, '快速 (200ms)'],
-  [400, '中速 (400ms)'],
-  [700, '稍慢 (700ms)'],
-  [1200, '慢速 (1.2s)'],
+  [0, '即时 (0 ms)'],
+  [200, '快速 (200 ms)'],
+  [400, '中速 (400 ms)'],
+  [700, '稍慢 (700 ms)'],
+  [1200, '慢速 (1.2 s)'],
 ];
 
 const KEY = 'dnd2024-engine:v1';
@@ -266,7 +266,7 @@ export const actions = {
   importJson(text: string): string {
     const j = JSON.parse(text);
     const char = j?.char && typeof j.char === 'object' ? j.char : j;
-    if (!char || typeof char !== 'object' || !('abilities' in char || 'classes' in char)) throw new Error('这不像一张人物卡');
+    if (!char || typeof char !== 'object' || !('abilities' in char || 'classes' in char)) throw new Error('无效的人物卡数据格式');
     return actions.create(stripDerived({ ...blankCharacter(), ...char }));
   },
 

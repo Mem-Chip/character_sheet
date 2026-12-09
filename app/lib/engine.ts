@@ -27,7 +27,7 @@ const browserProvider: DataProvider = {
             return JSON.parse(text);
           } catch { /* 换下一个来源 */ }
         }
-        throw new Error(`取不到 ${path}`);
+        throw new Error(`无法加载 ${path}`);
       })();
       memo.set(path, job);
       job.catch(() => memo.delete(path));
@@ -61,7 +61,7 @@ export function loadEngine(): Promise<Engine> {
     const rules = new RuleBook(RULE_FILES);
     const engine: Engine = { env, rules, base: rules, problems: [] };
     installLibrary(engine);
-    return { ...engine, problems: [...bad.map((k) => `没能装载 ${k}`), ...rules.problems] };
+    return { ...engine, problems: [...bad.map((k) => `未能加载 ${k}`), ...rules.problems] };
   })();
   return ready;
 }

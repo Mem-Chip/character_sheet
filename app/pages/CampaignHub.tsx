@@ -32,9 +32,9 @@ const coversOfItem = (s: ShareView): string[] =>
 
 const STATE_CN: Record<string, [string, 'accent' | 'warn' | 'danger' | undefined]> = {
   auto: ['自动生效', 'accent'],
-  pending: ['等 DM 点头', 'warn'],
-  on: ['开着', 'accent'],
-  off: ['关掉了', 'danger'],
+  pending: ['待 DM 启用', 'warn'],
+  on: ['已启用', 'accent'],
+  off: ['已停用', 'danger'],
 };
 
 export function CampaignHub({ c }: { c: Campaign }) {
@@ -63,7 +63,7 @@ export function CampaignHub({ c }: { c: Campaign }) {
       });
   }, [attached]);
 
-  if (!hub) return <div className="small muted">正在读取资料…</div>;
+  if (!hub) return <div className="small muted">正在读取数据…</div>;
 
   const toggle = (s: ShareView) => {
     const next = s.state === 'off' ? 'on' : 'off';
@@ -77,37 +77,37 @@ export function CampaignHub({ c }: { c: Campaign }) {
     <div className="stack" style={{ gap: 8 }}>
       <div>
         <div className="row small" style={{ marginBottom: 4 }}>
-          <span className="faint">启用的书</span>
-          <span className="muted">（2024 核心三本一直在；启用的书里没被 2024 重印的种族、背景、专长、子职、法术、物品、怪物都能选）</span>
+          <span className="faint">已启用书籍</span>
+          <span className="muted">（默认包含 2024 核心三书，可额外启用扩展书籍中的未重印内容）</span>
           <span style={{ flex: 1 }} />
-          {dm && <button className="btn ghost sm" onClick={() => setPicking(true)}>选书…</button>}
+          {dm && <button className="btn ghost sm" onClick={() => setPicking(true)}>选择书籍…</button>}
         </div>
         <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>
-          {!hub.sources.length ? <span className="small muted">只有 2024 核心书。</span>
+          {!hub.sources.length ? <span className="small muted">当前仅启用 2024 核心书籍。</span>
             : hub.sources.map((s) => <Tag key={s} title={s}>{bookName(s)}</Tag>)}
         </div>
       </div>
 
       <div>
         <div className="row small" style={{ marginBottom: 4 }}>
-          <span className="faint">挂上来的内容</span>
-          <span className="muted">（各人自己的资料库挂过来的；新内容直接生效，覆盖官方规则的要 {dm ? '你' : 'DM'} 点头）</span>
+          <span className="faint">共享内容</span>
+          <span className="muted">（新增内容自动生效，覆盖官方规则的内容需经 DM 启用）</span>
           <span style={{ flex: 1 }} />
-          <button className="btn ghost sm" onClick={() => setAttach(true)}>挂我的内容…</button>
+          <button className="btn ghost sm" onClick={() => setAttach(true)}>添加共享内容…</button>
         </div>
 
         {conflicts.length > 0 && (
           <div className="small warnline" style={{ marginBottom: 6 }}>
             {conflicts.map((x) => (
               <div key={x.key}>
-                「{x.key}」有 {x.list.length} 条都在改：{x.list.map((s) => `${s.item.name}（${s.ownerName}）`).join('、')}
-                {x.live ? `　现在生效的是「${x.live.item.name}」（后面开着的盖前面）` : '　现在都没开'}
+                「{x.key}」存在 {x.list.length} 项覆盖：{x.list.map((s) => `${s.item.name}（${s.ownerName}）`).join('、')}
+                {x.live ? `；当前生效：「${x.live.item.name}」` : '；当前均未启用'}
               </div>
             ))}
           </div>
         )}
 
-        {!attached.length ? <div className="small muted">还没有。点「挂我的内容…」把自己库里的东西挂上来。</div> : (
+        {!attached.length ? <div className="small muted">暂无共享内容，可点击「添加共享内容…」从个人资料库导入。</div> : (
           <div className="stack" style={{ gap: 4 }}>
             {attached.map((s) => {
               const cn = STATE_CN[s.state] ?? ['—', undefined];
@@ -121,9 +121,9 @@ export function CampaignHub({ c }: { c: Campaign }) {
                     {!mine && <Tag title={`${s.ownerName} 的库`}>{s.ownerName}</Tag>}
                   </span>
                   <Tag tone={cn[1]}>{cn[0]}</Tag>
-                  {dm && <button className="btn ghost sm" onClick={() => toggle(s)}>{s.state === 'off' ? '打开' : '关掉'}</button>}
+                  {dm && <button className="btn ghost sm" onClick={() => toggle(s)}>{s.state === 'off' ? '启用' : '停用'}</button>}
                   {mine && <button className="btn ghost sm" onClick={() => setEdit(s.item)}>编辑</button>}
-                  {mine && <button className="btn ghost sm danger" onClick={() => { if (confirm(`把「${s.item.name}」从「${c.name}」拿下来？（内容还在你的资料库里）`)) detach(s); }}>摘下</button>}
+                  {mine && <button className="btn ghost sm danger" onClick={() => { if (confirm(`从战役「${c.name}」移除「${s.item.name}」？该操作不会删除你资料库中的原条目。`)) detach(s); }}>移除</button>}
                 </div>
               );
             })}
@@ -131,9 +131,9 @@ export function CampaignHub({ c }: { c: Campaign }) {
         )}
         {err && <div className="dangerline small" style={{ marginTop: 4 }}>{err}</div>}
         <div className="row small" style={{ marginTop: 6 }}>
-          <span className="muted">生效的内容：{effectiveItems(hub).length} 条；你自己的卡还额外按你自己的资料库算。</span>
+          <span className="muted">当前已生效 {effectiveItems(hub).length} 条；个人角色卡同时应用个人资料库内容。</span>
           <span style={{ flex: 1 }} />
-          <button className="btn ghost sm" onClick={() => actions.go('data')}>打开我的资料库</button>
+          <button className="btn ghost sm" onClick={() => actions.go('data')}>管理个人资料库</button>
         </div>
       </div>
 
@@ -167,23 +167,23 @@ function AttachDialog({ cid, onClose }: { cid: string; onClose: () => void }) {
     try {
       if (on) {
         const state = await shareItem(cid, it.id);
-        setMsg(state === 'pending' ? `「${it.name}」覆盖了官方规则，挂上了，等 DM 点头。` : `「${it.name}」挂上了，团里的人立刻能用。`);
+        setMsg(state === 'pending' ? `已添加「${it.name}」，因覆盖官方规则，待 DM 启用后生效。` : `已添加「${it.name}」，已对战役生效。`);
       } else {
         await unshareItem(cid, it.id);
-        setMsg(`「${it.name}」拿下来了。`);
+        setMsg(`已移除「${it.name}」。`);
       }
     } catch (e) { setErr((e as Error).message); }
     setBusy('');
   };
 
   return (
-    <Dialog title="挂我的内容到这个战役" onClose={onClose} footer={<>
+    <Dialog title="添加共享内容到当前战役" onClose={onClose} footer={<>
       <span style={{ flex: 1 }} />
       <button className="btn" onClick={onClose}>关闭</button>
     </>}>
       <div className="stack" style={{ gap: 6 }}>
-        <div className="small muted">新内容挂上就生效；覆盖官方规则的挂上后要 DM 点头。</div>
-        {!items.length ? <div className="small muted">你的资料库还是空的。先去「资料库」页建一条，或者从人物卡「数据」页让 AI 补一条。</div>
+        <div className="small muted">新增内容自动生效；覆盖官方规则的内容需经 DM 启用。</div>
+        {!items.length ? <div className="small muted">个人资料库暂无内容，请先在「资料库」页创建条目。</div>
           : items.map((it) => {
             const s = attachedTo(it.id);
             return (
@@ -220,17 +220,17 @@ function BookPicker(p: { books: Book[]; chosen: string[]; onClose: () => void; o
   const toggle = (id: string) => setOn((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   return (
-    <Dialog title="启用哪些书" onClose={p.onClose} footer={<>
+    <Dialog title="选择启用书籍" onClose={p.onClose} footer={<>
       {err && <span className="dangerline small">{err}</span>}
       <span className="small muted" style={{ flex: 1 }}>已选 {on.size} 本</span>
       <button className="btn" onClick={p.onClose}>取消</button>
       <button className="btn primary" onClick={() => { p.onSave([...on]).catch((e: Error) => setErr(e.message)); }}>保存</button>
     </>}>
       <div className="row" style={{ marginBottom: 8 }}>
-        <input placeholder="搜书名 / 代号" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1 }} />
-        <label className="row small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />也列出帷幕、食谱这类</label>
+        <input placeholder="搜索书名或代号" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1 }} />
+        <label className="row small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />显示全部辅助书目</label>
       </div>
-      {!p.books.length && <div className="small muted">书目还没取到（5etools 的 books.json）。</div>}
+      {!p.books.length && <div className="small muted">书籍目录加载失败。</div>}
       <div className="stack" style={{ gap: 10, maxHeight: '60vh', overflow: 'auto' }}>
         {groups.map(([g, list]) => (
           <div key={g}>

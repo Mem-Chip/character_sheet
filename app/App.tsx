@@ -119,8 +119,8 @@ function MainApp() {
   const activePage = split && app.page === 'notes' ? lastMain.current : app.page;
   const pageContent = activePage === 'notes'
     ? <NotesPage />
-    : error ? <div className="page dangerline">规则数据装载失败：{error}</div>
-      : !engine ? <div className="page empty">正在装载规则数据…</div>
+    : error ? <div className="page dangerline">规则数据加载失败：{error}</div>
+      : !engine ? <div className="page empty">正在加载规则数据…</div>
         : activePage === 'library' ? <Library />
           : activePage === 'data' ? <DataPanel engine={engine} />
             : activePage === 'sheet' ? <SheetPage engine={engine} />
@@ -140,11 +140,11 @@ function MainApp() {
         <button
           className={'btn sm' + (split ? ' on' : '')}
           onClick={toggleSplit}
-          title="左右分屏：左边看人物卡 / 战斗，右边常驻备团资料，中间可拖动调节"
+          title="左右分屏：左侧显示人物卡或战斗，右侧固定显示备团资料，中间分隔线可拖动调整"
         >
           分屏
         </button>
-        {engine?.problems.length ? <span className="warnline" title={engine.problems.join('\n')}>数据有 {engine.problems.length} 处问题</span> : null}
+        {engine?.problems.length ? <span className="warnline" title={engine.problems.join('\n')}>规则数据存在 {engine.problems.length} 处异常</span> : null}
         <SettingsButton />
         <AccountButton />
       </header>
@@ -162,8 +162,8 @@ function MainApp() {
             className="split-handle"
             role="separator"
             aria-orientation="vertical"
-            aria-label="拖动调整分屏比例（双击恢复均分）"
-            title="拖动调整左右比例（双击恢复 50%）"
+            aria-label="拖动调整分屏比例，双击恢复默认"
+            title="拖动调整左右比例，双击恢复 50%"
             onPointerDown={startSplitDrag}
             onDoubleClick={resetSplit}
           />

@@ -35,7 +35,7 @@ export function CampaignsPage() {
     return (
       <div className="page">
         <Panel title="战役">
-          <p className="muted" style={{ margin: 0 }}>登录之后可以建团、用邀请码加入别人的团，把自己的卡带进去。右上角登录。</p>
+          <p className="muted" style={{ margin: 0 }}>登录后可创建战役或通过邀请码加入现有战役，并将角色卡关联至战役。请点击右上角「登录」。</p>
         </Panel>
       </div>
     );
@@ -49,8 +49,8 @@ export function CampaignsPage() {
       </div>
       <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
         <form className="row" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void act(() => api('POST', 'campaigns', { name })).then(() => setName('')); }}>
-          <input placeholder="新战役的名字" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 180 }} />
-          <button className="btn primary" disabled={!name.trim()}>建团（我当 DM）</button>
+          <input placeholder="输入战役名称" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 180 }} />
+          <button className="btn primary" disabled={!name.trim()}>创建战役</button>
         </form>
         <form className="row" onSubmit={(e) => { e.preventDefault(); if (code.trim()) void act(() => api('POST', 'campaigns/join', { code })).then(() => setCode('')); }}>
           <input placeholder="邀请码" value={code} onChange={(e) => setCode(e.target.value)} style={{ width: 110, textTransform: 'uppercase' }} />
@@ -58,8 +58,8 @@ export function CampaignsPage() {
         </form>
       </div>
       {err && <div className="dangerline small">{err}</div>}
-      {list === null ? <div className="empty">正在读取…</div>
-        : !list.length ? <div className="empty">还没有战役。建一个，或者向 DM 要邀请码。</div>
+      {list === null ? <div className="empty">正在读取数据…</div>
+        : !list.length ? <div className="empty">暂无战役，可创建新战役或通过邀请码加入。</div>
           : list.map((c) => <CampaignPanel key={c.id} c={c} act={act} />)}
     </div>
   );
@@ -80,7 +80,7 @@ function CampaignPanel({ c, act }: { c: Campaign; act: (fn: () => Promise<unknow
         <span className="row small">
           邀请码 <b style={{ letterSpacing: 1 }}>{c.code}</b>
           <button className="btn ghost sm" onClick={() => void navigator.clipboard?.writeText(c.code!)}>复制</button>
-          <button className="btn ghost sm" onClick={() => { if (confirm('换一个邀请码？旧的立刻失效。')) void act(() => api('PATCH', `campaigns/${c.id}`, { newCode: true })); }}>换一个</button>
+          <button className="btn ghost sm" onClick={() => { if (confirm('确认重置邀请码？重置后旧邀请码将立即失效。')) void act(() => api('PATCH', `campaigns/${c.id}`, { newCode: true })); }}>重置</button>
         </span>
       ) : undefined}
     >
@@ -96,7 +96,7 @@ function CampaignPanel({ c, act }: { c: Campaign; act: (fn: () => Promise<unknow
                     <button className="btn ghost sm" onClick={() => void act(() => api('POST', `campaigns/${c.id}/role`, { userId: m.id, role: m.role === 'dm' ? 'player' : 'dm' }))}>
                       {m.role === 'dm' ? '改为玩家' : '设为 DM'}
                     </button>
-                    <button className="btn ghost sm danger" onClick={() => { if (confirm(`请 ${m.name} 离开？他的卡会移出这个战役。`)) void act(() => api('POST', `campaigns/${c.id}/kick`, { userId: m.id })); }}>请离</button>
+                    <button className="btn ghost sm danger" onClick={() => { if (confirm(`移除成员「${m.name}」？该成员的角色卡将同步移出当前战役。`)) void act(() => api('POST', `campaigns/${c.id}/kick`, { userId: m.id })); }}>移除</button>
                   </>
                 )}
               </span>
@@ -105,8 +105,8 @@ function CampaignPanel({ c, act }: { c: Campaign; act: (fn: () => Promise<unknow
         </div>
 
         <div>
-          <div className="small faint" style={{ marginBottom: 4 }}>团里的角色</div>
-          {!c.cards.length ? <div className="small muted">还没有人把卡带进来。</div> : (
+          <div className="small faint" style={{ marginBottom: 4 }}>战役角色</div>
+          {!c.cards.length ? <div className="small muted">暂无角色加入当前战役。</div> : (
             <div className="stack" style={{ gap: 4 }}>
               {c.cards.map((k) => {
                 const dmBound = !!(app.cards[k.id]?.char.dmControlled ?? k.dmControlled);
@@ -118,7 +118,7 @@ function CampaignPanel({ c, act }: { c: Campaign; act: (fn: () => Promise<unknow
                     {(c.role === 'dm' || k.ownerId === me.id) && app.cards[k.id] && (
                       <button
                         className="btn ghost sm"
-                        title="开启后，该角色在战役遭遇中默认归 DM 控制，无需每次点 DM 代答"
+                        title="开启后，该角色在战役遭遇中默认由 DM 控制"
                         onClick={() => actions.update(k.id, (ch) => { ch.dmControlled = !ch.dmControlled; })}
                       >
                         {dmBound ? '解绑 DM' : '绑定 DM'}
@@ -132,28 +132,28 @@ function CampaignPanel({ c, act }: { c: Campaign; act: (fn: () => Promise<unknow
             </div>
           )}
           {c.role === 'dm' && c.cards.length > 0 && (
-            <div className="small muted" style={{ marginTop: 6 }}>队伍的卡已经同步到你的卡片库（标「来自 某某」）。战斗页「加角色」里直接选；战斗后写回会改到玩家的卡上。</div>
+            <div className="small muted" style={{ marginTop: 6 }}>战役角色已同步至卡片库，可在「战斗」页直接添加；战斗结束后可将状态写回原角色卡。</div>
           )}
         </div>
 
         <details>
-          <summary className="small faint" style={{ cursor: 'pointer' }}>资料（启用的书、挂上来的内容）</summary>
+          <summary className="small faint" style={{ cursor: 'pointer' }}>战役资料（启用书籍与共享内容）</summary>
           <div style={{ marginTop: 6 }}><CampaignHub c={c} /></div>
         </details>
 
         <div className="row">
           <select value={pick} onChange={(e) => setPick(e.target.value)} style={{ minWidth: 180 }}>
-            <option value="">把我的一张卡带进来…</option>
+            <option value="">选择角色加入战役…</option>
             {myCards.filter((k) => k.campaignId !== c.id).map((k) => (
-              <option key={k.id} value={k.id}>{k.char.name || '未命名'}{k.campaignId ? '（在别的战役里，会移过来）' : ''}</option>
+              <option key={k.id} value={k.id}>{k.char.name || '未命名'}{k.campaignId ? '（将从其他战役移入）' : ''}</option>
             ))}
           </select>
-          <button className="btn sm" disabled={!pick} onClick={() => { const id = pick; setPick(''); void act(() => api('PUT', `cards/${id}/campaign`, { campaignId: c.id })); }}>带进来</button>
-          {!myCards.length && <span className="small muted">（只有传到账户里的卡能带进战役）</span>}
+          <button className="btn sm" disabled={!pick} onClick={() => { const id = pick; setPick(''); void act(() => api('PUT', `cards/${id}/campaign`, { campaignId: c.id })); }}>加入战役</button>
+          {!myCards.length && <span className="small muted">（仅已同步至账户的角色卡可加入战役）</span>}
           <span style={{ flex: 1 }} />
           {isOwner
-            ? <button className="btn ghost sm danger" onClick={() => { if (confirm(`删除战役「${c.name}」？卡不会删，只是移出。`)) void act(() => api('DELETE', `campaigns/${c.id}`)); }}>删除战役</button>
-            : <button className="btn ghost sm danger" onClick={() => { if (confirm(`退出「${c.name}」？你的卡会移出这个战役。`)) void act(() => api('POST', `campaigns/${c.id}/leave`, {})); }}>退出战役</button>}
+            ? <button className="btn ghost sm danger" onClick={() => { if (confirm(`删除战役「${c.name}」？此操作将移出其中的角色，但不会删除人物卡本身。`)) void act(() => api('DELETE', `campaigns/${c.id}`)); }}>删除战役</button>
+            : <button className="btn ghost sm danger" onClick={() => { if (confirm(`退出战役「${c.name}」？你的角色卡将移出当前战役。`)) void act(() => api('POST', `campaigns/${c.id}/leave`, {})); }}>退出战役</button>}
         </div>
       </div>
     </Panel>

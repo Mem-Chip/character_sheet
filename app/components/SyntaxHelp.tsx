@@ -87,7 +87,7 @@ export function SyntaxHelp({ onClose }: { onClose: () => void }) {
   const modRows = Object.entries(MOD_FORMS).map(([kind, f]) => [kind, f.fields.map((x) => x.key).join(', '), f.label]);
   const grantRows = Object.entries(GRANT_FORMS).map(([kind, f]) => [kind, f.fields.map((x) => x.key).join(', '), f.label]);
   return (
-    <Dialog title="语法速查" onClose={onClose} footer={<button className="btn" onClick={onClose}>知道了</button>}>
+    <Dialog title="语法速查" onClose={onClose} footer={<button className="btn" onClick={onClose}>关闭</button>}>
       <div className="row" style={{ gap: 6, marginBottom: 8 }}>
         <button className={tab === 'sheet' ? 'btn sm primary' : 'btn sm'} onClick={() => setTab('sheet')}>卡面</button>
         <button className={tab === 'combat' ? 'btn sm primary' : 'btn sm'} onClick={() => setTab('combat')}>战斗</button>
@@ -97,9 +97,9 @@ export function SyntaxHelp({ onClose }: { onClose: () => void }) {
       {tab === 'sheet' && (
         <div className="stack">
           <div className="small bold">加值 / 改动（mods）</div>
-          <Table head={['kind', '字段', '干什么']} rows={modRows} />
+          <Table head={['kind', '字段', '说明']} rows={modRows} />
           <div className="small bold">授予（grants）</div>
-          <Table head={['kind', '字段', '干什么']} rows={grantRows} />
+          <Table head={['kind', '字段', '说明']} rows={grantRows} />
           <div className="small bold">次数池（resources）</div>
           <div className="small">
             <code>{'{"name":"回气","formula":"1","recovery":"short"}'}</code>
@@ -110,20 +110,20 @@ export function SyntaxHelp({ onClose }: { onClose: () => void }) {
           <div className="small">
             <code>{'{"id":"t","kind":"skill","count":1,"pool":"skill"}'}</code>
             ：kind 是选什么（skill / language / tool / feat / spell / cantrip / ability / classFeature），
-            count 是选几个，pool 是候选池。这一块目前请用「原始 JSON」编辑。
+            count 是选几个，pool 是候选池。该部分暂不支持表单编辑，请切换至 JSON 视图修改。
           </div>
         </div>
       )}
 
       {tab === 'combat' && (
         <div className="stack">
-          <div className="small bold">节点（动作的 root / 触发器的 do 里）</div>
-          <Table head={['kind', '字段', '干什么']} rows={NODES} />
-          <div className="small bold">触发器的时机（on）× 谁的能力（role）</div>
+          <div className="small bold">节点（用于动作的 root 或触发器的 do）</div>
+          <Table head={['kind', '字段', '说明']} rows={NODES} />
+          <div className="small bold">触发时机（on）与触发对象（role）</div>
           <Table head={['on', '含义']} rows={WINDOWS.map(([a, b]) => [a, b])} />
           <Table head={['role', '含义']} rows={ROLES.map(([a, b]) => [a, b])} />
-          <div className="small bold">窗口里的修改（modify）</div>
-          <Table head={['op', '字段', '干什么']} rows={MODIFY_OPS.map(([a, b, c]) => [a, b, c])} />
+          <div className="small bold">窗口修改操作（modify）</div>
+          <Table head={['op', '字段', '说明']} rows={MODIFY_OPS.map(([a, b, c]) => [a, b, c])} />
           <div className="small bold">代价（cost）</div>
           <Table head={['写法', '含义']} rows={COSTS.map(([a, b]) => [a, b])} />
         </div>
@@ -131,11 +131,11 @@ export function SyntaxHelp({ onClose }: { onClose: () => void }) {
 
       {tab === 'expr' && (
         <div className="stack">
-          <div className="small">表达式用在 <code>when</code>、<code>dc</code>、<code>dice</code>、<code>amount</code> 这些字段里，写法就是四则运算 + 下面这些名字和函数：</div>
+          <div className="small">表达式可用于 <code>when</code>、<code>dc</code>、<code>dice</code>、<code>amount</code> 等字段，支持四则运算及以下内置变量与函数：</div>
           <Table head={['写法', '含义']} rows={EXPRS.map(([a, b]) => [a, b])} />
           <div className="small muted">
-            判断不了的事情可以让引擎问人：<code>ask('这次伤害来自攻击吗？')</code> —— 三值逻辑，
-            答「是/否」后继续。复杂到家规都写不下的，就把整条写成 {'{ "automation": "manual" }'}，只给说明。
+            无法自动判定的条件可使用 <code>ask('这次伤害来自攻击吗？')</code> 在结算时询问玩家。
+            若规则过于复杂无法自动化，可设为 {'{ "automation": "manual" }'} 仅作文本说明。
           </div>
         </div>
       )}
