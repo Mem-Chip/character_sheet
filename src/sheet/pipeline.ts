@@ -377,6 +377,8 @@ export function createRules(): Pipeline {
     ctx.set('speed', speed, 'computed');
     const dv = Math.max(res.race?.darkvision || 0, ...ctx.pluck('darkvision').map((e) => e.value), 0);
     ctx.set('darkvision', dv, 'computed');
+    // 攻击动作里攻击几次：能力数据里的 attacks（额外攻击、饥渴魔刃…）取最大
+    ctx.set('attacksPerAction', Math.max(1, ...ctx.pluck('attacksPerAction').map((e) => Number(e.value) || 1)), 'computed');
     const senses: Record<string, number> = {};
     for (const e of ctx.pluck('sense')) senses[e.sense] = Math.max(senses[e.sense] || 0, e.value || 0);
     ctx.set('senses', senses, 'computed');

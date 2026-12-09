@@ -112,6 +112,7 @@ describe('德鲁伊：荒野形态', () => {
         sources: [
           'XPHB:德鲁伊:荒野形态:2',
           'XPHB:德鲁伊:月亮结社:3',
+          'XPHB:德鲁伊:月亮结社法术:3',
           'XPHB:德鲁伊:结社形态:3',
           'XPHB:spell:疗伤术',
           'XPHB:spell:火球术',
@@ -144,6 +145,16 @@ describe('德鲁伊：荒野形态', () => {
     dice.push(5, 5); // 2d8 + 4 = 14
     const cw = done(s.dispatch({ type: 'useAction', actor: 'd', action: 'XPHB:spell:疗伤术#cast', targets: ['d'], slotLevel: 1 }));
     expect(cw.status).toBe('done');
+  });
+
+  it('没有结社形态 / 月亮结社法术的德鲁伊：AC 就是野兽的，荒野形态下不能施展疗伤术（按能力数据，不按名字）', () => {
+    const { s } = setup([
+      druid({ level: 6, levels: { 德鲁伊: 6 }, sources: ['XPHB:德鲁伊:荒野形态:2', 'XPHB:spell:疗伤术'] }),
+      goblin(),
+    ]);
+    done(s.dispatch({ type: 'useAction', actor: 'd', action: 'XPHB:德鲁伊:荒野形态:2#enter', options: { form: makeView(BROWN_BEAR) } }));
+    expect(s.view('d').ac).toBe(11);
+    expect(s.dispatch({ type: 'useAction', actor: 'd', action: 'XPHB:spell:疗伤术#cast', targets: ['d'], slotLevel: 1 }).status).toBe('rejected');
   });
 
   it('18 级兽形施法：荒野形态下可施展任意法术', () => {

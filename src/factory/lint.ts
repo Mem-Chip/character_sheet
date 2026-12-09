@@ -17,7 +17,7 @@ type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.isArray(x);
 
 const KEYS = {
-  entry: ['name', 'text', 'global', 'actions', 'triggers', 'rollMods', 'auras', 'effects', 'automation', 'tags', 'resources'],
+  entry: ['name', 'text', 'global', 'actions', 'triggers', 'rollMods', 'auras', 'effects', 'automation', 'tags', 'resources', 'wildShape'],
   /** 条目自己声明的资源池（人物卡那边还没有的），见说明书 §5 */
   resourceDecl: ['id', 'name', 'formula', 'recovery'],
   action: ['id', 'name', 'activation', 'trigger', 'cost', 'requires', 'targeting', 'concentration', 'root', 'tags', 'text'],

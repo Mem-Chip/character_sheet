@@ -45,6 +45,13 @@
    },
    {
     "cls": "战士",
+    "kind": "attacks",
+    "level": 5,
+    "name": "额外攻击",
+    "source": "XPHB"
+   },
+   {
+    "cls": "战士",
     "kind": "note",
     "level": 3,
     "name": "精通重击",
@@ -282,6 +289,7 @@
     "twoHanded": true
    }
   ],
+  "attacksPerAction": 2,
   "base:cha": 10,
   "base:con": 14,
   "base:dex": 12,

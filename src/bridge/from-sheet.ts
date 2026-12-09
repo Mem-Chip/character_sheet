@@ -56,8 +56,6 @@ function classTableRow(char: CharData): Record<string, string | number> {
   return out;
 }
 
-const EXTRA_ATTACK: Record<string, number> = { 额外攻击: 2, '额外攻击（二）': 3, '额外攻击（三）': 4 };
-
 /** 规则条目键：职业特性 `<来源>:<职业>:<名字>:<等级>`，其余 `<来源>:<名字>`，家规 `HR:<id>` */
 export function sourceKeys(env: SheetEnv, char: CharData): string[] {
   const keys: string[] = [];
@@ -240,9 +238,8 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
     };
   });
 
-  const featureNames = new Set((sheet.features || []).map((f: Json) => f.name));
-  let attacksPerAction = 1;
-  for (const [nm, n] of Object.entries(EXTRA_ATTACK)) if (featureNames.has(nm)) attacksPerAction = Math.max(attacksPerAction, n);
+  // 攻击动作里攻击几次：人物卡按能力数据（mod kind `attacks`）算好的
+  const attacksPerAction = Math.max(1, Number(sheet.attacksPerAction) || 1);
 
   const slots: Record<number, number> = {};
   (sc.slots || []).forEach((n: number, i: number) => { if (n) slots[i + 1] = n; });

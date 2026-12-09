@@ -1,7 +1,7 @@
 /** 战斗页的对话框：等待中的决定、加角色、加怪物、荒野形态 / 魔宠、召唤物、遭遇设置 */
 import { useEffect, useMemo, useState } from 'react';
 import { crNum, parseMonster } from '../../../src/bridge/from-monster';
-import type { Decision, Session, Settings, ViewInit } from '../../../src/combat';
+import { wildShapeRules, type Decision, type Session, type Settings, type ViewInit } from '../../../src/combat';
 import { Dialog, Field, NumInput } from '../../components/ui';
 import { useMonsterAi, withMonsterAi } from '../../lib/ai';
 import { combat, useCombat, type CombatUi, type DiceMode, type FormPick } from '../../lib/combat';
@@ -512,9 +512,12 @@ const crFmt = (n: number) => (n === 0.125 ? '1/8' : n === 0.25 ? '1/4' : n === 0
 export function WildShapeDialog({ s, pick, loadMonsters, onClose }: { s: Session; pick: FormPick; loadMonsters?: () => Promise<unknown[]>; onClose: () => void }) {
   const v = s.view(pick.actor);
   const lv = v.levels['德鲁伊'] ?? v.level ?? 1;
-  const moon = v.sources.some((x) => x.includes(':月亮结社:'));
+  // 结社形态这类改写写在能力数据里（条目的 wildShape）：最高挑战等级、临时生命值倍数、AC 下限
+  const rules = wildShapeRules(s.ctx, s.state.combatants[pick.actor].base);
   const isFamiliar = pick.kind === 'familiar';
-  const maxCr = isFamiliar ? 0 : moon ? Math.max(1, Math.floor(lv / 3)) : lv < 4 ? 0.25 : lv < 8 ? 0.5 : 1;
+  const maxCr = isFamiliar ? 0 : rules.crDivisor ? Math.max(1, Math.floor(lv / rules.crDivisor)) : lv < 4 ? 0.25 : lv < 8 ? 0.5 : 1;
+  const hpMult = rules.tempHpMult ?? 1;
+  const acFloor = rules.acFloors.length ? Math.max(...rules.acFloors.map((f) => f.base + v.mod[f.ability])) : null;
   const canFly = isFamiliar || lv >= 8;
 
   const [monsters, setMonsters] = useState<any[] | null>(null);
@@ -578,7 +581,7 @@ export function WildShapeDialog({ s, pick, loadMonsters, onClose }: { s: Session
       <div className="tiny faint" style={{ marginBottom: 6 }}>
         {isFamiliar
           ? '2024 规则：寻获魔宠 / 荒野伙伴可选择挑战等级 0 的野兽，召唤后生物类型为妖精（或天界 / 邪魔），先攻紧随你之后。'
-          : `德鲁伊 ${lv} 级${moon ? '（月亮结社）' : ''} · 上限 CR ${crFmt(maxCr)}${canFly ? ' · 可选飞行野兽' : ' · 8 级前不能选有飞行速度的野兽'} · 临时生命值 +${moon ? lv * 3 : lv}${moon ? ` · AC 至少 ${13 + v.mod.wis}` : ''}`}
+          : `德鲁伊 ${lv} 级 · 上限 CR ${crFmt(maxCr)}${canFly ? ' · 可选飞行野兽' : ' · 8 级前不能选有飞行速度的野兽'} · 临时生命值 +${lv * hpMult}${acFloor !== null ? ` · AC 至少 ${acFloor}` : ''}`}
       </div>
       {/* 角色卡上勾选的「已知形态」：和卡面（建卡页的荒野形态面板）对上，优先列出来 */}
       {(v.knownForms ?? []).length > 0 && (
@@ -641,11 +644,11 @@ export function WildShapeDialog({ s, pick, loadMonsters, onClose }: { s: Session
               <div className="serif" style={{ fontSize: 18 }}>{currentView.name}</div>
               <div className="tiny faint">{currentView.size ?? '中型'} {isFamiliar ? '妖精（魔宠）' : (currentView.type ?? '野兽')}</div>
               <div className="row" style={{ gap: 14, margin: '6px 0' }}>
-                <span>AC <b>{!isFamiliar && moon ? Math.max(currentView.ac ?? 10, 13 + v.mod.wis) : (currentView.ac ?? 10)}</b></span>
+                <span>AC <b>{!isFamiliar && acFloor !== null ? Math.max(currentView.ac ?? 10, acFloor) : (currentView.ac ?? 10)}</b></span>
                 {isFamiliar ? (
                   <span>生命值 <b>{currentView.hpMax ?? 1}</b></span>
                 ) : (
-                  <span>临时生命值 <b>+{moon ? lv * 3 : lv}</b>（保留自身生命值）</span>
+                  <span>临时生命值 <b>+{lv * hpMult}</b>（保留自身生命值）</span>
                 )}
                 <span>速度 <b>{currentView.speed ?? 30}</b> 尺</span>
               </div>

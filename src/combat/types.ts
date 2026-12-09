@@ -695,6 +695,14 @@ export interface Entry {
   resources?: Array<{ id: string; name?: string; formula: ExprSrc; recovery: 'short' | 'long' }>;
   automation?: 'full' | 'partial' | 'manual';
   tags?: string[];
+  /**
+   * 荒野形态的规则改写：持有这条能力的德鲁伊变形后生效。
+   * acBase + acAbility = 形态 AC 至少是这么多（结社形态：13 + 感知调整值）；
+   * spells = 变形期间还能施展的法术（名字），'all' = 都能（兽形施法）；
+   * crDivisor = 能变的野兽最高挑战等级 = 德鲁伊等级 ÷ 它（结社形态 3）；tempHpMult = 变形时临时生命值是德鲁伊等级的几倍（只给选形态的界面显示用，
+   * 实际给多少写在荒野形态那条的数据里）
+   */
+  wildShape?: { acBase?: number; acAbility?: Ability; spells?: string[] | 'all'; crDivisor?: number; tempHpMult?: number };
 }
 
 /* ============================================================================

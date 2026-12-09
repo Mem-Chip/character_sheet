@@ -3,7 +3,7 @@ import { applyDamagePacket, applyHeal, grantTempHp, maxDiceFor, normType, rollCo
 import { controllerOf, d20Test, rollValue } from './d20';
 import { newCastPlan, type CastPlan } from './castplan';
 import { currentAction, logTurn, markAction, resultOf, spellMetaOf, type ActionInstance } from './instance';
-import { activeTemplates, applyEffect, conditionsInNodes, effectImplies, effectiveView, effectsOf, endConcentration, endEffect, findEffect, skillBonus, startConcentration, templateOf as templateOfEffect } from './effects';
+import { activeTemplates, applyEffect, conditionsInNodes, effectImplies, effectiveView, effectsOf, endConcentration, wildShapeRules, endEffect, findEffect, skillBonus, startConcentration, templateOf as templateOfEffect } from './effects';
 import { makeEnv, nameOf, type ScopeData } from './scope';
 import { entryOf } from './collect';
 import { placeSummon, placeZone, relocateZone, shove } from './space';
@@ -1703,21 +1703,14 @@ export function actionCosts(action: Action, asReaction = false): Cost[] {
   return costs;
 }
 
-const MOON_SPELLS = new Set(['疗伤术', '月华之光', '点点星芒', '咒唤兽群', '月光涌泉', '群体疗伤术']);
-
-const hasSourceName = (sources: string[], name: string) =>
-  sources.some((s) => s === name || s.includes(`:${name}:`) || s.endsWith(`:${name}`) || s.endsWith(`#${name}`));
-
 function cannotCastSpell(tx: Tx, owner: Id, action: Action): boolean {
   const blockers = activeTemplates(tx, owner).filter((a) => a.tpl.flags?.cannot?.includes('castSpells'));
   if (!blockers.length) return false;
   if (blockers.some((a) => !a.effect.form && !(a.tpl.tags ?? []).includes('wildshape'))) return true;
-  const v = effectiveView(tx, owner);
-  if ((v.levels['德鲁伊'] ?? 0) >= 18 || hasSourceName(v.sources, '兽形施法')) return false;
-  if (MOON_SPELLS.has(action.name) && (hasSourceName(v.sources, '月亮结社法术') || hasSourceName(v.sources, '结社形态'))) {
-    return false;
-  }
-  return true;
+  // 变形期间还能施展的：能力数据里 wildShape.spells 写了的（月亮结社法术、18 级兽形施法 = 全部）
+  const c = tx.state.combatants[owner];
+  const ok = wildShapeRules(tx, c.base).spells;
+  return !(ok === 'all' || ok.has(action.name));
 }
 
 /**

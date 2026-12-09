@@ -118,6 +118,21 @@ describe.skipIf(!hasLocalData())('真实角色卡进战斗', () => {
     expect(v.resources).not.toHaveProperty('祈唤');      // 「已知祈唤数」不是可消耗的资源
   });
 
+  it('攻击动作里攻击几次按能力数据算：战士 5 / 11 / 20 级 2 / 3 / 4 次；饥渴魔刃 2 次、再加灭世魔刃 3 次', async () => {
+    const per = async (c: CharData) => viewFromSheet(env, c, await env.compute(c)).attacksPerAction;
+    const fighter = (level: number) => fixture('fighter5-plate', { classes: [{ name: '战士', level, subclass: '勇士' }] });
+    expect(await per(fighter(4))).toBe(1);
+    expect(await per(fighter(5))).toBe(2);
+    expect(await per(fighter(11))).toBe(3);
+    expect(await per(fighter(20))).toBe(4);
+    const warlock = (level: number, picks: string[]) => fixture('warlock2-invocations', {
+      classes: [{ name: '魔契师', level, subclass: '' }],
+      decisions: { 'XPHB:魔契师:魔契师:0#opt-EI': ['刃之魔契', ...picks] },
+    });
+    expect(await per(warlock(5, ['饥渴魔刃']))).toBe(2);
+    expect(await per(warlock(12, ['饥渴魔刃', '灭世魔刃']))).toBe(3);
+  });
+
   it('子职给的始终准备法术（奉献之誓的誓约法术）进战斗', async () => {
     const char = fixture('paladin6');
     const v = viewFromSheet(env, char, await env.compute(char));

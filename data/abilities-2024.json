@@ -515,6 +515,11 @@
     {
      "kind": "note",
      "note": "你可以将额外攻击中的一次，替换为施展你的施法时间为动作的法师戏法"
+    },
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
     }
    ],
    "grants": [],
@@ -1146,6 +1151,11 @@
     {
      "kind": "note",
      "note": "在自己的回合执行攻击动作时，可以发动两次攻击而非一次"
+    },
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
     }
    ],
    "grants": [],
@@ -1256,6 +1266,11 @@
     {
      "kind": "note",
      "note": "在自己的回合执行攻击动作时，可以发动两次攻击而非一次"
+    },
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
     }
    ],
    "grants": [],
@@ -1597,6 +1612,11 @@
     {
      "kind": "note",
      "note": "在自己的回合执行攻击动作时，可以发动两次攻击而非一次"
+    },
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
     }
    ],
    "grants": [],
@@ -1999,6 +2019,11 @@
     {
      "kind": "note",
      "note": "在自己的回合执行攻击动作时，可发动两次攻击而非一次"
+    },
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
     }
    ],
    "grants": [],
@@ -2660,6 +2685,11 @@
     {
      "kind": "note",
      "note": "饥渴魔刃祈唤为你提供的额外攻击次数变为两次而非一次"
+    },
+    {
+     "kind": "attacks",
+     "value": 3,
+     "note": "攻击动作里攻击 3 次"
     }
    ],
    "grants": [],
@@ -6082,7 +6112,13 @@
    "confidence": "high"
   },
   "XPHB:饥渴魔刃": {
-   "mods": [],
+   "mods": [
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
+    }
+   ],
    "grants": [
     {
      "kind": "feat",
@@ -6345,6 +6381,11 @@
     {
      "kind": "note",
      "note": "当你在自己的回合执行攻击动作时，你可以发动两次攻击而非一次"
+    },
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
     }
    ],
    "grants": [],
@@ -6357,6 +6398,11 @@
     {
      "kind": "note",
      "note": "你在自己回合内执行攻击动作时，可以发动四次攻击而非一次"
+    },
+    {
+     "kind": "attacks",
+     "value": 4,
+     "note": "攻击动作里攻击 4 次"
     }
    ],
    "grants": [],
@@ -7878,6 +7924,11 @@
     {
      "kind": "note",
      "note": "在自己的回合执行攻击动作时，可以发动两次攻击而非一次"
+    },
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
     }
    ],
    "grants": [],
@@ -9612,6 +9663,11 @@
     {
      "kind": "note",
      "note": "自己回合内执行攻击动作时，可以发动三次攻击而非一次"
+    },
+    {
+     "kind": "attacks",
+     "value": 3,
+     "note": "攻击动作里攻击 3 次"
     }
    ],
    "grants": [],
@@ -12299,6 +12355,97 @@
     }
    ],
    "confidence": "ai"
+  },
+  "EFA:奇械师:额外攻击:5": {
+   "mods": [
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
+    }
+   ],
+   "grants": [],
+   "choices": [],
+   "resources": [],
+   "confidence": "high"
+  },
+  "TCE:奇械师:额外攻击:5": {
+   "mods": [
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
+    }
+   ],
+   "grants": [],
+   "choices": [],
+   "resources": [],
+   "confidence": "high"
+  },
+  "FRHoF:法师:额外攻击:6": {
+   "mods": [
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
+    }
+   ],
+   "grants": [],
+   "choices": [],
+   "resources": [],
+   "confidence": "high"
+  },
+  "TCE:法师:额外攻击:6": {
+   "mods": [
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
+    }
+   ],
+   "grants": [],
+   "choices": [],
+   "resources": [],
+   "confidence": "high"
+  },
+  "XGE:吟游诗人:额外攻击:6": {
+   "mods": [
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
+    }
+   ],
+   "grants": [],
+   "choices": [],
+   "resources": [],
+   "confidence": "high"
+  },
+  "TCE:武者协力者:额外攻击:6": {
+   "mods": [
+    {
+     "kind": "attacks",
+     "value": 2,
+     "note": "额外攻击：攻击动作里攻击两次"
+    }
+   ],
+   "grants": [],
+   "choices": [],
+   "resources": [],
+   "confidence": "high"
+  },
+  "TCE:武者协力者:额外攻击增效:15": {
+   "mods": [
+    {
+     "kind": "attacks",
+     "value": 3,
+     "note": "攻击动作里攻击 3 次"
+    }
+   ],
+   "grants": [],
+   "choices": [],
+   "resources": [],
+   "confidence": "high"
   }
  }
 }

@@ -186,6 +186,7 @@ export const MOD_KIND_DOC: Record<string, { doc: string; keys: string[]; fields:
   resist: { doc: '伤害抗性', keys: ['values'], fields: '`values: [\'火焰\', \'寒冷\']`（伤害类型用中文）' },
   immune: { doc: '伤害免疫', keys: ['values'], fields: '`values: [\'毒素\']`' },
   darkvision: { doc: '黑暗视觉', keys: ['value'], fields: '`value: 120`（尺）' },
+  attacks: { doc: '攻击动作里攻击几次（额外攻击）：几条都有时取最大', keys: ['value'], fields: '`value: 2`（额外攻击 = 2，战士 11 级 = 3，20 级 = 4）' },
   saveProf: { doc: '豁免熟练', keys: ['values'], fields: '`values: [\'con\', \'wis\']`（属性缩写）' },
   skillBonus: { doc: '特定技能加值', keys: ['skill', 'bonus'], fields: '`skill: \'察觉\'`、`bonus: 2`' },
   note: { doc: '只作展示，不改数值（会出现在「能力一览」里）', keys: ['note'], fields: '`note: \'文字\'`' },
@@ -251,6 +252,7 @@ function registerDefaultKinds(book: AbilityBook): void {
   reg('resist', (ctx, m) => { for (const d of m.values || []) ctx.addEffect({ kind: 'resist', damage: d, source: m.note }); });
   reg('immune', (ctx, m) => { for (const d of m.values || []) ctx.addEffect({ kind: 'immune', damage: d, source: m.note }); });
   reg('darkvision', (ctx, m) => { ctx.addEffect({ kind: 'darkvision', value: m.value ?? 60, source: m.note }); });
+  reg('attacks', (ctx, m) => { ctx.addEffect({ kind: 'attacksPerAction', value: Number(m.value) || 1, source: m.note }); });
   reg('saveProf', (ctx, m) => { for (const a of m.values || []) ctx.addEffect({ kind: 'saveProf', ability: a, source: m.note }); });
   reg('skillBonus', (ctx, m) => { ctx.addEffect({ kind: 'skillBonus', skill: m.skill, value: m.bonus, source: m.note }); });
   // 只作展示的备注：数据里写了一堆 `{ kind: 'note', note: '…' }`，以前这里是空实现，卡上一句都看不到

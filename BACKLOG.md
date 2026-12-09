@@ -23,6 +23,10 @@
   协助动作加了 2024 的「稳定伤势」（感知（医药）DC 10，新节点 `stabilize` + `stabilized` 窗口）；奥法殡葬师「晓亡之理」、散塔林会暴徒「家人至上」改成自动
   （家人至上：比你先掷先攻的盟友不会补上优势）。界面上只看了加角色时补 id，没在战斗里实际点过「协助 → 稳定伤势」和归档两摞药水。
 
+- **额外攻击、月亮结社改成写在能力数据里**（不再按特性名字认）：人物卡新 mod `attacks`（`data/abilities-2024.json`，各职业的额外攻击、饥渴魔刃 / 灭世魔刃、奇械师 / 武者协力者等），
+  算出 `sheet.attacksPerAction` 带进战斗；荒野形态的改写是条目顶层 `wildShape`（`data/dyn/features.json` 的结社形态 / 月亮结社法术 / 兽形施法：AC 下限、变形中能施的法术、最高 CR），
+  引擎（`effects.ts` 的 `wildShapeRules`）和选形态的弹窗都读它。圣武士 6 在本地遭遇里点过（攻击动作 2 次）；选形态弹窗没在界面上点过（示例卡里没有德鲁伊）。
+
 - **装备槽 + 徒手打击**（`src/sheet/slots.ts`、`app/pages/SheetItems.tsx`、`tests/sheet/slots.test.ts`、`tests/combat/unarmed-oa.test.ts`）：
   槽位：右手、左手（双手武器占两只）、头部、手部、脚部、身体、腿部、随身（不限件数），可加自定义槽（`char.customSlots`）。
   老卡只有 `equipped` 的按种类自动放（护甲 → 身体、盾牌 → 左手、近战武器先上手），放不下的算背包；起始装备不再靠手写名单。
@@ -98,8 +102,6 @@
 
 ## 小的（一个 worktree 一两天能做完）
 
-- **挂账第 5 步剩下的：特性按名字认**（CARD-LIVE.md §六）：物品已经按装备 id 写回了；还剩额外攻击（`from-sheet.ts` 的 `EXTRA_ATTACK`）、
-  月亮结社（`effects.ts` 的 `mergeWildShape`、`exec.ts` 的 `MOON_SPELLS`）按特性名字认，要改成写在能力数据里。名字是 5etools 的正式译名，目前没认错过。
 - **魅惑的社交检定优势**：魅惑源对被魅惑者的社交检定有优势。检定（`/check`、掷骰按钮）不带「对谁」，引擎不知道是对谁掷的，所以没做；要做得先让检定能选对象。（恐慌不能靠近、擒抱拖人已经做了）
 - **龙息术的喷吐用错了 DC**：喷吐动作给了被施法的盟友，DC 写的是 `self.spell.dc`（喷吐者自己的），应该是施法者的。
   其他写成「给别人用」的法术也要查一遍（AI 数据里大多没写 grants）。在哪：`data/dyn/spells.json` 的 `XPHB:spell:龙息术`。
@@ -146,28 +148,10 @@
   - **剩下几个大类也做了一轮**（[round6/README.md](datafy/manual-audit/round6/README.md)）：92 条**全部处理完**（55 条一次通过 + 35 条复核意见逐条修 + 2 条在手写文件里单独同步），10 条从 partial 升到 full；
     顺手修了「`damageTaken` 只开窗口不发事件」——效应的 `endsOn: [{ event: 'damageTaken' }]` 以前从来没生效过（数据里约 26 处）。
   - 检查器已经补上：`reach` / `melee` / `ranged` / `finesse` 写数字会报、`attack != null` 会报（改用 `ask('这次伤害来自一次攻击吗？')`）。
-  - **还剩下的**：审查报告里还有 **约 433 条**没铺到（都在**别的**类别里：condition 63、timing 61、resource 56、other 49、reactModify 44、move 40、choice 29、item 26…），
-    另有 80 条属于「暂时不做」（视线 / 传送 / 三维 / 困难地形）。这 433 条里很多要新引擎概念（移出战场、改变体型、链式跳跃、阻挡弹道、生命骰池…），一次做不完，按类别一轮一轮来。
-- **`flags.cannot: ['provoke']` 活到回合结束**：应该只管「这次移动」，数据现在要配 `endsOn: moved` 才对（散兵战术踩过）。在哪：`src/combat/effects.ts`（disengaged）。（同一条里「窗口里花反应不扣」是误报，见下面第三轮第 7 条）
+  - **这份清单已经过时**：之后按 [datafy/engine-gaps.md](datafy/engine-gaps.md) 一批批补引擎、redo-gaps 重写过，剩下的引擎缺口以 engine-gaps.md 和下面 redo-gaps 那条为准，不再按 433 条的清单铺。
 - **区域的界面操作**：引擎已经有 `moveZone` 命令（玩家能挪 / 撤自己放下的，服务器查过），地图上还不能拖区域、不能编辑区域、DM 对话框没有 `while` / 预设。在哪：`app/pages/combat/MapView.tsx`、`ZoneDialog.tsx`。
-- **还没改成新区域写法的数据**：炽焰法球「撞进生物空间」那次豁免还是手动动作（区域挪过去压到周围 5 尺的人不算）、自然庇护、黑暗术 / 云雾术（遮蔽要视线机制）、埋骨墓地、扩散孢子等；`data/dyn/ai/` 里写着「区域不能移动 / 请手动拖」的条目按 `src/factory/spec.ts` 第 32 条重写。
-- **第三轮复核又挖出的引擎语义缺口**（写召唤数据时踩到的）：
-  1. ✅ **已修**：独立存续的召唤物原来「按召唤者」互相顶替，第二次召唤任何独立召唤物都会误删前一只（坐骑 + 魔宠不能共存）。
-     现在按**组**顶替：缺省是这次动作（同一道法术再施展一次 = 换一只），跨条目同一效果的写 `group: 'steed'`（寻获坐骑 / 信实坐骑）。见 `tests/combat/summon-replace.test.ts`。
-  2. ✅ **已修**：`spellCast` 窗口原来拿不到目标（`target` 落在施法者身上）。现在 `target` = 被施法的那个、`attacker` = 施法者，
-     `event.targets` 是全部目标；`role: 'target'` 因此可用（「当有人对你施法时」写得出来了）。见 `tests/combat/window-scope.test.ts`。
-     注意：原来靠旧语义写 `when: 'target.side != self.side'` 的数据要改成 `attacker.side`（现有数据里没人这么写，只有测试里有）。
-  3. ✅ **已修**：`maxDice` 治疗骰也看被治疗的人身上的（永生者赠礼这类），见 `src/combat/damage.ts` 的 `maxDiceFor`。
-  4. ℹ️ **不是 bug，是约定**：`reducedTo0` 里 `self` = 挂这条能力的人、`target` = 倒下的那个（和别的窗口一致）；
-     数据写 `self.hp` 读到的是能力拥有者。已用 `tests/combat/window-scope.test.ts` 把语义钉住，写数据时照它来。
-  5. ✅ **已修**：区域里的 `applyEffect` 每个触发点挂一份 —— 现在**状态（condition）刷新而不是叠**（区域每回合触发、同一道法术再施加都只有一份）；
-     非状态的效应照旧可以共存（祝福术两份：取最近的，golden #12 就是这么设计的）。见 `tests/combat/effect-stack.test.ts`。
-  6. ✅ **已修**：条目顶层 `resources` 声明的池子不进战斗（`Entry` 类型里压根没这个字段，引擎也从不读）。
-     现在 `effectiveView` 会把条目声明的池子并进参与者的资源池（上限按 `formula` 在战斗作用域里求值），`cost: [{ resource }]` 可以花了。见 `tests/combat/entry-resources.test.ts`。
-  7. ✅ **复核那条是误报**：`leftReach` 这类窗口里数据写 `cost: [{ economy: 'reaction' }]` **是会扣的**（`fire()` 走 `payCosts`），扣完就不再触发。
-     已加 `tests/combat/window-cost.test.ts` 钉住；如果数据里没扣，多半是写成了 `activation: 'none'` 的动作而不是触发器。
-  在哪：`src/combat/exec.ts`（summon / applyEffect）、`src/combat/effects.ts`（`effectiveView` / 状态刷新）、`src/combat/damage.ts`（`maxDiceFor`）、`src/combat/types.ts`（`Entry.resources`、`summonGroup`）、`src/combat/triggers.ts`。
-- **自定义整个职业 / 自定义种族「建卡时能选到」**：账户资料库（[LIBRARY.md](LIBRARY.md)）现在支持特性、法术、物品、专长、可选特性、子职的数据化；整个职业（等级表、特性表、施法进度）和自定义种族要接静态层的职业表 / 种族候选，工程量大，先搁着。
+- **还没改成新区域写法的数据**：炽焰法球「撞进生物空间」那次豁免还是手动动作（区域挪过去压到周围 5 尺的人不算）、黑暗术 / 云雾术（遮蔽要视线机制）、埋骨墓地、扩散孢子等；`data/dyn/ai/` 里写着「区域不能移动 / 请手动拖」的条目按 `src/factory/spec.ts` 第 32 条重写。
+- **自定义整个职业「建卡时能选到」**：账户资料库（[LIBRARY.md](LIBRARY.md)）现在支持特性、法术、物品、专长、可选特性、子职的数据化，自定义种族也能在建卡时选了；整个职业（等级表、特性表、施法进度）要接静态层的职业表，工程量大，先搁着。
   在哪：`src/sheet/`（`class-state.ts` 的职业表、`source.ts` 的候选过滤）、`app/lib/library.ts` 的 `pickable`。
 - **易伤（vulnerability）在卡面数据里表达不出来**：`mods` 里只有 `resist` 和 `immune`（`immune` 是这轮补的），
   伤害易伤只有战斗侧的 statics 支持，人物卡不算它。在哪：`src/sheet/abilities.ts`（注册 mod kind）、`src/sheet/pipeline.ts`（把 `vuln` 也 pluck 出来写进 sheet）。

@@ -1,4 +1,4 @@
-import { run, runBool, runInt, Unknown, type Question } from '../expr';
+import { run, runBool, runInt, Unknown, type Ability, type Question } from '../expr';
 import { kill, normType } from './damage';
 import { runNodes } from './exec';
 import { zonesOfConcentration } from './space';
@@ -211,9 +211,9 @@ export function proficiencyOf(v: CombatantView, kind: string, ability?: string, 
  * - 保留德鲁伊的 HP、生命骰、智力/感知/魅力、熟练加值、职业特性与语言
  * - 替换为野兽的体型、速度、力量/敏捷/体质、AC、天生攻击、抗性/免疫/易伤
  * - 豁免与技能：保留德鲁伊原有熟练（用德鲁伊 PB + 合并后属性调整值），同时获得野兽的熟练；若野兽面板加值更高则取野兽加值
- * - 月亮结社（结社形态）：AC = max(野兽 AC, 13 + 感知调整值)
+ * - 能力数据里的 wildShape 规则（rules）：结社形态 AC = max(野兽 AC, 13 + 感知调整值)
  */
-export function mergeWildShape(base: CombatantView, form: CombatantView): CombatantView {
+export function mergeWildShape(base: CombatantView, form: CombatantView, rules: WildShapeRules = NO_WILD_RULES): CombatantView {
   const score = {
     str: form.score.str,
     dex: form.score.dex,
@@ -249,8 +249,7 @@ export function mergeWildShape(base: CombatantView, form: CombatantView): Combat
     skill[en] = merged;
     skill[cn] = merged;
   }
-  const hasMoonCircle = base.sources.some((s) => s === '结社形态' || s.includes(':结社形态:') || s.endsWith('#结社形态'));
-  const ac = hasMoonCircle ? Math.max(form.ac, 13 + mod.wis) : form.ac;
+  const ac = Math.max(form.ac, ...rules.acFloors.map((f) => f.base + mod[f.ability]));
   const entries = (base.entries || form.entries) ? { ...(base.entries ?? {}), ...(form.entries ?? {}) } : undefined;
   const notes = [...(form.notes ?? []), ...(base.notes ?? [])];
 
@@ -286,6 +285,28 @@ const computing = new Set<string>();
 
 /** 条目的动态声明是否生效（`automation: 'manual'` = 这一条由人裁定，引擎不碰） */
 export const live = (e: Entry | undefined): e is Entry => !!e && e.automation !== 'manual';
+
+/** 一个人的能力里写的荒野形态规则（条目的 wildShape）合在一起：AC 下限（取高）、变形期间能施展的法术 */
+export interface WildShapeRules { acFloors: Array<{ base: number; ability: Ability }>; spells: Set<string> | 'all'; crDivisor?: number; tempHpMult?: number }
+const NO_WILD_RULES: WildShapeRules = { acFloors: [], spells: new Set() };
+
+/**
+ * 只看这个人自带的能力（规则书 + 他自带的条目），不看效应和临时授予：
+ * 合并变形数据时还在算 effectiveView，这里不能再回头调它。
+ */
+export function wildShapeRules(tx: Pick<Tx, 'rules'>, base: CombatantView): WildShapeRules {
+  const out: WildShapeRules = { acFloors: [], spells: new Set() };
+  for (const key of base.sources) {
+    const w = (tx.rules.entry(key) ?? base.entries?.[key])?.wildShape;
+    if (!w) continue;
+    if (w.crDivisor) out.crDivisor = Math.min(out.crDivisor ?? Infinity, w.crDivisor);
+    if (w.tempHpMult) out.tempHpMult = Math.max(out.tempHpMult ?? 1, w.tempHpMult);
+    if (w.acBase !== undefined) out.acFloors.push({ base: w.acBase, ability: w.acAbility ?? 'wis' });
+    if (w.spells === 'all') out.spells = 'all';
+    else if (w.spells && out.spells !== 'all') for (const n of w.spells) out.spells.add(n);
+  }
+  return out;
+}
 
 /** 某个参与者身上的条目：临时授予的优先（覆盖），然后是规则书，最后是他自带的（怪物数据卡、自动生成的物品动作） */
 export function entryOf(tx: Tx, id: Id, key: string): Entry | undefined {
@@ -414,7 +435,7 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
   const c = tx.state.combatants[id];
   if (!c) throw new Error(`没有参与者 ${id}`);
   const formEffect = effectsOf(tx, id).find((e) => !e.suppressed && e.form);
-  const startView = formEffect?.form ? mergeWildShape(c.base, formEffect.form) : c.base;
+  const startView = formEffect?.form ? mergeWildShape(c.base, formEffect.form, wildShapeRules(tx, c.base)) : c.base;
   if (computing.has(id)) return startView;
   let cache = viewCache.get(tx);
   if (!cache) viewCache.set(tx, (cache = new Map()));
