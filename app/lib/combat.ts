@@ -86,7 +86,7 @@ export interface Aim {
   /** 范围法术：在地图上放模板，圈里的人自动选中；self = 从施法者身上出发 */
   area?: { area: Area; self: boolean };
   /** 范围定下来的格子和形状（留下区域的法术要用） */
-  placed?: { cells: string[]; tpl: Record<string, unknown> };
+  placed?: { cells: string[]; tpl: Record<string, unknown>; origin?: { x: number; y: number } };
 }
 
 /** 标点 / 分享的测距（不存，广播完过几秒就淡出） */
@@ -151,6 +151,8 @@ export interface MapState {
   vision?: { on: boolean; epoch?: number };
   /** 光照（开着视线才生效）：环境光 + 光源（id → 摆在地图上的 x / y，或带在参与者身上的 on；id 是 `on:<参与者>`） */
   light?: { ambient?: 'bright' | 'dim' | 'dark'; sources?: Record<string, { x?: number; y?: number; on?: string; bright: number; dim: number; name?: string }> };
+  /** 自动算掩护（攻击、敏捷豁免） */
+  cover?: boolean;
 }
 interface RemoteState {
   /** 开遭遇时抄进来的本团房规 */

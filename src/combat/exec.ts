@@ -9,6 +9,7 @@ import { entryOf } from './collect';
 import { placeSummon, placeZone, relocateZone, shove } from './space';
 import { blockedEconomy, fireWindow } from './triggers';
 import { Rejected, type Tx } from './tx';
+import { COVER_CN, type CoverLevel } from './cover';
 import { makeCombatant, makeView } from './view';
 import type { Action, ActionMod, ActiveEffect, AttackInfo, AttackRow, Combatant, CombatantView, Cost, Duration, EffectId, Entry, Id, Modify, Node, TargetPick, Zone } from './types';
 import { entryKeyOf, isSpellKey, splitRef, subOf } from '../keys';
@@ -67,8 +68,8 @@ export interface ExecCtx {
   zone?: string;
   /** 在区域的 while 里：挂的效应一律随区域 */
   zoneWhile?: boolean;
-  /** 范围法术选的格子（zone 节点用） */
-  area?: { cells: string[]; tpl?: Record<string, unknown> };
+  /** 范围法术选的格子（zone 节点用）；origin = 范围的原点（格子坐标，算掩护用） */
+  area?: { cells: string[]; tpl?: Record<string, unknown>; origin?: { x: number; y: number } };
   /** 当前在豁免的哪个分支里（伤害包据此知道「成功减半」，反射闪避用） */
   save?: { ability: string; success: boolean; half: boolean };
   /** 荒野形态 / 召唤动作从 UI 传入的生物面板 */
@@ -1094,8 +1095,17 @@ function runAttack(tx: Tx, n: Extract<Node, { kind: 'attack' }>, ctx: ExecCtx): 
   const attack: AttackInfo = { ...DEFAULT_ATTACK, ...(n.attack ?? {}) };
   const bonus = ctx.cast?.attackBonus ?? num(tx, ctx, n.bonus ?? 'self.spell.atk', '攻击加值');
   const acBefore = effectiveView(tx, target).ac;
+  // 掩护（地图开着自动掩护时）：全身掩护打不到 —— 这次动作还没打到过谁就整个退回（换个目标），打到一半的算落空
+  const cov = coverOf(tx, ctx.self, target);
+  if (cov === 'total') {
+    const inst0 = currentAction(tx);
+    if (!inst0 || !Object.keys(inst0.results).length) throw new Rejected(`${nameOf(tx, target)} 在全身掩护后面，打不到`);
+    tx.emit('attackMissed', { attacker: ctx.self, target, label: ctx.actionName, total: null, vs: null, why: '全身掩护，打不到' }, ctx.cause);
+    return;
+  }
   const r = d20Test(tx, {
     roller: ctx.self, kind: 'attack', attack, target, bonus, vs: acBefore,
+    ...(cov ? { cover: { bonus: cov, label: COVER_CN[cov], owner: target } } : {}),
     critRange: n.critRange !== undefined ? num(tx, ctx, n.critRange, '重击范围') : undefined,
     label: `${ctx.actionName} 攻击检定`, cause: ctx.cause,
   });
@@ -1203,6 +1213,11 @@ function runAttack(tx: Tx, n: Extract<Node, { kind: 'attack' }>, ctx: ExecCtx): 
   });
 }
 
+/** 地图算的掩护（没开自动掩护、不在地图上 = 0） */
+function coverOf(tx: Tx, from: Id | { x: number; y: number }, target: Id): CoverLevel {
+  return tx.spatial?.cover?.(from, target) ?? 0;
+}
+
 /* ------------------------------ 豁免 ------------------------------ */
 
 function runSave(tx: Tx, n: Extract<Node, { kind: 'save' }>, ctx: ExecCtx): void {
@@ -1220,10 +1235,17 @@ function runSave(tx: Tx, n: Extract<Node, { kind: 'save' }>, ctx: ExecCtx): void
     runNodes(tx, (n.onSuccess ?? []).filter((x) => x.kind !== 'damage'), { ...ctx, target, cause: seq, dc, save: { ability, success: true, half: false } });
     return;
   }
+  // 掩护只管敏捷豁免：范围效果从原点算，指定目标的从施法者算；区域里每回合的、触发的不算（没有方向）
+  const cov = ability === 'dex' && !ctx.zone && !n.ignoreCover ? coverOf(tx, ctx.area?.origin ?? ctx.self, target) : 0;
+  if (cov === 'total') {
+    tx.emit('note', { text: `${nameOf(tx, target)} 在全身掩护后面，不受「${ctx.actionName}」影响`, owner: ctx.self, target }, ctx.cause);
+    return;
+  }
   const forced = tx.emit('saveForced', { actor: ctx.self, target, ability, dc, label: ctx.actionName }, ctx.cause);
   fireWindow(tx, { event: 'saveForced', window: 'after', actor: ctx.self, target, scope: {}, cause: forced });
   const r = d20Test(tx, {
     roller: target, kind: 'save', ability, bonus: tv.save[ability], vs: dc, against: conditionsInNodes(tx, n.onFail, ctx.entryKey),
+    ...(cov ? { cover: { bonus: cov, label: COVER_CN[cov], owner: target } } : {}),
     label: `${ABIL_CN[ability]}豁免（${ctx.actionName}）`, cause: forced,
   });
   const ok = r.outcome === 'success';

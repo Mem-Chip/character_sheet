@@ -34,7 +34,7 @@ const NODE_KINDS = new Set([
   'resource', 'economy', 'choose', 'if', 'forEach', 'repeat', 'move', 'note', 'number', 'modify', 'zone', 'moveZone', 'summon',
   'mark', 'runBranch', 'refund', 'restore', 'chooseTargets', 'allocate', 'retype', 'trimDamage', 'repeatAction', 'contest', 'reveal', 'transferEffect', 'hitDie', 'table', 'restoreSlot', 'stabilize',
 ]);
-const ROLL_OPS = new Set(['adv', 'disadv', 'noAdv', 'add', 'addDice', 'autoFail', 'autoSucceed', 'critRange', 'autoCritOnHit', 'minD20', 'minDie', 'targetAdd', 'maxDice', 'dieSize']);
+const ROLL_OPS = new Set(['adv', 'disadv', 'noAdv', 'add', 'addDice', 'autoFail', 'autoSucceed', 'critRange', 'autoCritOnHit', 'minD20', 'minDie', 'targetAdd', 'maxDice', 'dieSize', 'ignoreCover']);
 const MODIFY_OPS = new Set(['reroll', 'addToRoll', 'setD20', 'reduceDamage', 'halveDamage', 'doubleDamage', 'setHp', 'cancel', 'evasion', 'succeed', 'redirect', 'absorb', 'clearAdv', 'cancelUnlessSave', 'unlessSave', 'setDc', 'setAttackBonus', 'setDamageType', 'rerollDamage', 'adv', 'disadv']);
 const STATIC_KINDS = new Set(['ac', 'speed', 'hpMax', 'speedSet', 'spellDc', 'resist', 'resistAll', 'immune', 'vuln', 'conditionImmune', 'loseResist']);
 

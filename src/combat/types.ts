@@ -42,7 +42,9 @@ export type RollOp =
   /** 不能获得优势（序列意识、飘忽不定：who: 'against' 时别人打你没有优势） */
   | 'noAdv'
   /** 伤害：第一项（武器 / 法术本身的）伤害骰换成 value 面，比原来小就不换（武艺骰：徒手打击用 d6 / d8…） */
-  | 'dieSize';
+  | 'dieSize'
+  /** 无视半身掩护和四分之三掩护（神射手、法术狙击手）：地图自动算的掩护这次不算 */
+  | 'ignoreCover';
 
 export interface RollMod {
   on: RollFilter;
@@ -441,7 +443,8 @@ export interface TargetPick {
 export type Node =
   | { kind: 'attack'; bonus?: ExprSrc; attack?: Partial<AttackInfo>; critRange?: ExprSrc; onHit?: Node[]; onMiss?: Node[] }
   /** ability 写成数组 = 由目标选择（引擎替目标选加值高的那个，例如擒抱：力量或敏捷）；to: 'attacker' = 迫使攻击者豁免（庇护术、不破威仪） */
-  | { kind: 'save'; to?: NodeTarget; ability: Ability | Ability[]; dc: ExprSrc; onFail?: Node[]; onSuccess?: Node[] }
+  /** ignoreCover：目标不能从半身 / 四分之三掩护得到好处（圣火术）；地图自动算掩护时敏捷豁免才看它 */
+  | { kind: 'save'; to?: NodeTarget; ability: Ability | Ability[]; dc: ExprSrc; onFail?: Node[]; onSuccess?: Node[]; ignoreCover?: boolean }
   | { kind: 'check'; ability: Ability; skill?: string; dc: ExprSrc; onFail?: Node[]; onSuccess?: Node[] }
   /**
    * **对抗检定**：自己掷 ability（skill）检定，目标掷 vs 里的（写数组 = 目标挑加值高的），自己高于对方才算赢（打平算没赢）。
@@ -1013,7 +1016,7 @@ export type Command =
   | { type: 'nextTurn' }
   | { type: 'endCombat' }
   /** area：范围法术选的那些格子（"x,y"）和画图用的形状 —— 留下区域的法术（zone 节点）用 */
-  | { type: 'useAction'; actor: Id; action: string; targets?: Id[]; slotLevel?: number; options?: Record<string, unknown>; force?: boolean; area?: { cells: string[]; tpl?: Record<string, unknown> } }
+  | { type: 'useAction'; actor: Id; action: string; targets?: Id[]; slotLevel?: number; options?: Record<string, unknown>; force?: boolean; area?: { cells: string[]; tpl?: Record<string, unknown>; origin?: { x: number; y: number } } }
   | { type: 'roll'; roller: Id; kind: RollKind; ability?: Ability; skill?: string; dc?: number; label?: string }
   | { type: 'applyEffect'; to: Id; template?: string; inline?: EffectTemplate; name?: string; duration?: Duration; source?: Id | null; form?: CombatantView }
   | { type: 'removeEffect'; id: EffectId }

@@ -517,7 +517,8 @@ export class Session {
     const diagonal = positions ? this.ctx.diagonal?.() : undefined;
     const vision = positions ? this.ctx.vision?.() : undefined;
     const light = vision ? this.ctx.light?.() ?? null : null;
-    return this.run({ cmd, by, tape: [], answers: {}, overrides: [], ...(positions ? { positions } : {}), ...(diagonal && diagonal !== '5' ? { diagonal } : {}), ...(vision ? { vision: true as const } : {}), ...(light ? { light } : {}) });
+    const cover = positions ? this.ctx.cover?.() : undefined;
+    return this.run({ cmd, by, tape: [], answers: {}, overrides: [], ...(positions ? { positions } : {}), ...(diagonal && diagonal !== '5' ? { diagonal } : {}), ...(vision ? { vision: true as const } : {}), ...(light ? { light } : {}), ...(cover ? { cover: true as const } : {}) });
   }
 
   /** 回答当前的决定。实体骰的回答是骰面（number[][]），会写进磁带 */

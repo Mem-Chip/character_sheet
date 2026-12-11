@@ -34,6 +34,8 @@ export interface RollRequest {
   against?: string[];
   /** 这次检定是不是法术引起的（法术攻击、法术逼的豁免）：不给就按攻击性质 / 当前动作推。roll.spell、RollFilter.spell 读它 */
   spell?: boolean;
+  /** 地图算出来的掩护：攻击 = 目标 AC 加这么多，豁免 = 豁免加这么多（被 ignoreCover 盖掉就不算） */
+  cover?: { bonus: number; label: string; owner: Id };
   label: string;
   cause: number | null;
 }
@@ -229,6 +231,7 @@ export function d20Test(tx: Tx, req: RollRequest): RollResult {
   let critRange = Math.min(20, req.critRange ?? 20);
   const extraDice: Array<{ label: string; dice: Dice }> = [];
   const autoCritOnHit: string[] = [];
+  let ignoreCover = false;
   for (const { d, value } of active) {
     const m = d.item;
     const show = value instanceof Dice ? value.toString() : value !== undefined ? String(value) : undefined;
@@ -252,7 +255,16 @@ export function d20Test(tx: Tx, req: RollRequest): RollResult {
       case 'targetAdd': if (typeof value === 'number') targetAdd += value; break;
       case 'autoCritOnHit': autoCritOnHit.push(m.label); break;
       case 'minDie': break; // 伤害用
+      case 'ignoreCover':
+        // 没有掩护时不列在回执上（神射手每次远程攻击都会带上它）
+        if (req.cover) ignoreCover = true; else mods.pop();
+        break;
     }
+  }
+  // 掩护（地图自动算的）：攻击加在目标 AC 上，豁免加在豁免上
+  if (req.cover && !ignoreCover) {
+    if (req.kind === 'attack') targetAdd += req.cover.bonus; else flat += req.cover.bonus;
+    mods.push({ op: req.kind === 'attack' ? 'targetAdd' : 'add', label: req.cover.label, value: '+' + req.cover.bonus, owner: req.cover.owner, from: 'rule:cover' });
   }
   if (noAdv) adv = false;
   const cancelled = adv && disadv;

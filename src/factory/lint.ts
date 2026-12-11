@@ -61,7 +61,7 @@ void keysInSync;
 
 const NODE_KEYS = {
   attack: ['bonus', 'attack', 'critRange', 'onHit', 'onMiss'],
-  save: ['ability', 'dc', 'to', 'onFail', 'onSuccess'],
+  save: ['ability', 'dc', 'to', 'onFail', 'onSuccess', 'ignoreCover'],
   check: ['ability', 'skill', 'dc', 'onFail', 'onSuccess'],
   contest: ['ability', 'skill', 'vs', 'onWin', 'onLose'],
   reveal: ['what'],

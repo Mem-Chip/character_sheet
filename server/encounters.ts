@@ -71,6 +71,8 @@ export interface MapState {
    * bright / dim 是尺（dim = 明亮之外再多亮多远）
    */
   light?: { ambient?: 'bright' | 'dim' | 'dark'; sources?: Record<string, LightSrc & { name?: string }> };
+  /** 自动算掩护：攻击、敏捷豁免按墙和中间的生物给半身 / 四分之三 / 全身掩护 */
+  cover?: boolean;
 }
 const MAX_LIGHTS = 200;
 /** 地图的光照 → 引擎记在操作上的那份（环境明亮 = 不用记） */
@@ -201,6 +203,7 @@ export function createEncounters(d: Deps) {
       diagonal: () => measureOf(e.map.grid),
       vision: () => !!e.map.vision?.on,
       light: () => lightInputOf(e.map),
+      cover: () => !!e.map.cover,
     };
   }
 
@@ -673,6 +676,11 @@ export function createEncounters(d: Deps) {
         const v = (m.vision ??= { on: false });
         if (b.on != null) v.on = !!b.on;
         if (b.reset) v.epoch = (v.epoch ?? 0) + 1;
+        return null;
+      }
+      case 'cover': {
+        if (!dm) return '只有 DM 能改掩护设置';
+        m.cover = !!b.on;
         return null;
       }
       case 'light': {

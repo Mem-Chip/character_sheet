@@ -443,7 +443,12 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (cellHit(t, map.grid, tk.x + i, tk.y + j)) return true;
     return false;
   }).map(([id]) => id);
-  const fix = (t: Tpl) => { setFixed(t); combat.aimSet(caught(t), { cells: coveredCells(t, map.grid).map((c) => `${c.x},${c.y}`), tpl: t as unknown as Record<string, unknown> }); };
+  const fix = (t: Tpl) => {
+    setFixed(t);
+    // 原点（格子坐标）：引擎按它算范围效果的掩护
+    const o = tplOrigin(t);
+    combat.aimSet(caught(t), { cells: coveredCells(t, map.grid).map((c) => `${c.x},${c.y}`), tpl: t as unknown as Record<string, unknown>, origin: { x: (o.x - map.grid.ox) / g, y: (o.y - map.grid.oy) / g } });
+  };
   // 换了动作：模板重来；不用选方向的贴身范围（光环、身边一圈）直接定下来
   useEffect(() => {
     setFixed(null);
@@ -1107,6 +1112,14 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
               <div className="tiny muted">开着时，「能不能看见」按墙自动判断，不再问；目盲、隐形的照旧问。</div>
             </>
           )}
+          <div className="map-opts-head" style={{ marginTop: 6 }}><b>掩护</b></div>
+          <label className="map-opts-row tiny" title="攻击和敏捷豁免按墙、门、窗和中间的生物自动给半身（+2）、四分之三（+5）或全身掩护（打不到）">
+            <input type="checkbox" checked={!!map.cover} onChange={(e) => {
+              const on = e.target.checked;
+              combat.patchMap((m) => { m.cover = on; });
+              void combat.map({ action: 'cover', on });
+            }} /> 自动算掩护
+          </label>
         </ToolPanel>
       )}
       {tool === 'terrain' && dm && (

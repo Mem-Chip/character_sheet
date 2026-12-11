@@ -304,6 +304,7 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
 进来（含区域出现、被挪过来）就挂上，离开或区域消失时自动摘掉，不用写 duration。
 **有豁免、离开就解除**的（蛛网术「束缚直到离开蛛网」）：照常写在 do 的 \`onFail\` 里，\`applyEffect\` 加 \`whileInZone: true\`。
 **困难地形**：zone 上写 \`difficult: true\`（走进这些格子每格多花 5 尺移动力，被推拉不算）；只是困难地形、没有别的效果的区域可以不写 on / do。
+**掩护**：地图开着「自动算掩护」时引擎按墙和中间的生物给攻击、敏捷豁免加掩护（半身 +2、四分之三 +5、全身打不到），数据里不用写掩护的 note。「无视半身 / 四分之三掩护」的写 rollMods \`op: 'ignoreCover'\`（神射手：\`on: { kind: 'attack', attack: { ranged: true, weapon: true } }\`）；「目标得不到掩护的好处」的豁免写 save 节点的 \`ignoreCover: true\`（圣火术）。
 **光照**：zone 上写 \`light\`：\`magicDark\` = 魔法黑暗（黑暗术：光照不亮、黑暗视觉看不穿）、\`dark\` = 普通黑暗、\`bright\` / \`dim\` = 把这片照亮（昼明术）。地图开着视线时引擎按它判断「能不能看见」（\`canSee\`），不用再写 note 说「引擎不处理光照」。
 「困难地形不多花移动力」的效应写 \`flags: { ignores: ['difficultTerrain'] }\`。
 原文是「**完全位于**区域内」的（沉默术、哈达之欲的目盲）写 \`fully: true\`：棋子占的每一格都在区域里才算，缺省占到一格就算。
