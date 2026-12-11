@@ -143,6 +143,20 @@ describe('区域法术：真的结算（真数据 + 一场小遭遇）', () => {
     expect(s.peek((tx) => grantedActions(tx, 'w'))).not.toContain('XPHB:spell:龙息术#use');
   });
 
+  it('龙息术：盟友喷吐用施法者的 DC，升环伤害按施法环阶（3 环 = 4d6）', () => {
+    const { s, dice } = scene(['XPHB:spell:龙息术']);
+    const r = s.dispatch({ type: 'useAction', actor: 'w', action: 'XPHB:spell:龙息术#cast', targets: ['g'], slotLevel: 3 });
+    if (r.status === 'pending') done(s.decide('2')); else done(r);
+    done(s.dispatch({ type: 'nextTurn' }));
+    dice.push(1, 2, 2, 2, 2, 20);                   // 豁免 d20=1 失败；4d6 = 8；施法者挨打的专注检定 20
+    let b = s.dispatch({ type: 'useAction', actor: 'g', action: 'XPHB:spell:龙息术#use', targets: ['w'] });
+    if (b.status === 'pending') b = s.decide('2');   // 火焰
+    done(b);
+    const save = evs(s, 'd20Rolled').filter((e) => e.kind === 'save' && e.roller === 'w' && e.ability === 'dex').at(-1);
+    expect(save?.vs).toBe(15);
+    expect(s.state.combatants.w.live.hp).toBe(20 - 8);
+  });
+
   it('蛛网术：走进去豁免失败被束缚；蛛网挪走（离开蛛网）束缚自动解除', () => {
     const { s, dice, sync } = scene(['XPHB:spell:蛛网术']);
     cast(s, 'XPHB:spell:蛛网术', ['6,0', '7,0']);

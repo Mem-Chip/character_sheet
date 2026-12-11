@@ -76,13 +76,16 @@ describe.skipIf(!hasLocalData())('真实角色卡进战斗', () => {
 
   it('动态条目里花的资源，在拥有它的测试角色身上都有对应的资源池（id 对得上、上限算得出来）', async () => {
     const rules = new RuleBook([aiBooks, aiFeatures, aiSpells, ...FILES] as unknown as RuleFile[]);   // 手写 + AI 生成的都查
-    const spends = (x: unknown, out: Set<string>): Set<string> => {
-      if (Array.isArray(x)) x.forEach((y) => spends(y, out));
+    // 只在有某项能力时才走的分支（`when: "self.hasSource('…')"`，疾风连击里生杀予夺的选项）：没有那项能力就不查
+    const spends = (x: unknown, out: Set<string>, has: string[] = []): Set<string> => {
+      if (Array.isArray(x)) x.forEach((y) => spends(y, out, has));
       else if (x && typeof x === 'object') {
         const o = x as Record<string, unknown>;
+        const gates = typeof o.when === 'string' ? [...o.when.matchAll(/hasSource\('([^']+)'\)/g)].map((m) => m[1]) : [];
+        if (gates.some((g) => g.includes(':') && !has.includes(g))) return out;
         if (typeof o.resource === 'string') out.add(o.resource);
         if (o.kind === 'resource' && typeof o.id === 'string') out.add(o.id);
-        Object.values(o).forEach((y) => spends(y, out));
+        Object.values(o).forEach((y) => spends(y, out, has));
       } else if (typeof x === 'string') {
         for (const m of x.matchAll(/resource\('([^']+)'\)/g)) out.add(m[1]);
       }
@@ -95,7 +98,7 @@ describe.skipIf(!hasLocalData())('真实角色卡进战斗', () => {
       for (const key of v.sources) {
         const e = rules.entry(key);
         if (!e || e.global) continue;
-        for (const r of spends(e, new Set())) {
+        for (const r of spends(e, new Set(), v.sources)) {
           expect(Object.keys(v.resources), `${id} 的「${key}」要花「${r}」`).toContain(r);
           checked++;
         }

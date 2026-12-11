@@ -8,7 +8,7 @@
  * 纯逻辑，浏览器和 Node 共用。
  */
 import { RuleBook, auditRuleBook, type Entry, type RuleFile } from '../combat';
-import type { Action, ActionMod, AttackInfo, Aura, Duration, EffectTemplate, Flags, Modify, Node, RollFilter, RollMod, Trigger, WeaponMod } from '../combat/types';
+import type { Action, ActionMod, AttackInfo, Aura, Duration, EffectTemplate, Flags, Modify, Node, RollFilter, RollMod, TempWeapon, Trigger, WeaponMod } from '../combat/types';
 
 /** 联合类型里 tag 为 K 的那几种合起来有哪些字段（分配律：每一种各自取 keyof） */
 type FieldsOf<U, Tag extends string, K> = U extends Record<Tag, K> ? Exclude<keyof U, Tag> : never;
@@ -22,11 +22,11 @@ const KEYS = {
   resourceDecl: ['id', 'name', 'formula', 'recovery'],
   action: ['id', 'name', 'activation', 'trigger', 'cost', 'requires', 'targeting', 'concentration', 'root', 'tags', 'text'],
   triggerSpec: ['on', 'role', 'window', 'deferTo', 'when', 'aim'],
-  trigger: ['id', 'on', 'role', 'window', 'deferTo', 'when', 'aim', 'optional', 'limit', 'cost', 'do', 'modify', 'label'],
+  trigger: ['id', 'on', 'role', 'window', 'deferTo', 'when', 'aim', 'optional', 'limit', 'limitGroup', 'cost', 'do', 'modify', 'label'],
   rollMod: ['on', 'who', 'when', 'op', 'value', 'label', 'mark'],
   rollFilter: ['kind', 'ability', 'skill', 'attack', 'spell', 'part'],
   attackFilter: ['melee', 'ranged', 'weapon', 'spell'],
-  template: ['name', 'duration', 'statics', 'rollMods', 'triggers', 'aura', 'flags', 'actionMods', 'weaponMods', 'implies', 'suppresses', 'stackKey', 'stack', 'deathAtLevel', 'onApply', 'onEnd', 'grants', 'tags', 'text'],
+  template: ['name', 'duration', 'statics', 'rollMods', 'triggers', 'aura', 'flags', 'actionMods', 'weaponMods', 'weaponAdds', 'implies', 'suppresses', 'stackKey', 'stack', 'deathAtLevel', 'onApply', 'onEnd', 'grants', 'tags', 'text'],
   duration: ['instant', 'rounds', 'minutes', 'hours', 'days', 'until', 'max', 'saveEnds', 'endsOn', 'manual'],
   until: ['at', 'of', 'nth'],
   saveEnds: ['ability', 'dc', 'at'],
@@ -40,6 +40,7 @@ const KEYS = {
   area: ['shape', 'radius', 'size', 'length', 'width'],
   attackInfo: ['melee', 'ranged', 'weapon', 'spell', 'unarmed', 'finesse', 'reach', 'ability', 'damageType', 'item', 'mastery', 'props', 'magic', 'weaponRef'],
   weaponMod: ['weapon', 'melee', 'ranged', 'names', 'bonus', 'attackBonus', 'damageBonus', 'die', 'ability', 'damageType', 'extra', 'magic'],
+  weaponAdd: ['id', 'name', 'dice', 'damageType', 'ability', 'bonus', 'melee', 'ranged', 'range', 'long', 'props', 'extra', 'magic'],
 } as const;
 
 // 同上：清单要和 types.ts 里对应的类型一致（多了 / 少了字段，typecheck 报在这里）
@@ -53,7 +54,8 @@ type KeysDrift =
   | Clean<Diff<Flags, typeof KEYS.flags>> | Clean<Diff<Aura, typeof KEYS.aura>>
   | Clean<Diff<Trigger, typeof KEYS.trigger>> | Clean<Diff<Action, typeof KEYS.action>>
   | Clean<Diff<AttackInfo, typeof KEYS.attackInfo>> | Clean<Diff<ActionMod, typeof KEYS.actionMod>>
-  | Clean<Diff<NonNullable<ActionMod['on']>, typeof KEYS.actionModOn>> | Clean<Diff<WeaponMod, typeof KEYS.weaponMod>>;
+  | Clean<Diff<NonNullable<ActionMod['on']>, typeof KEYS.actionModOn>> | Clean<Diff<WeaponMod, typeof KEYS.weaponMod>>
+  | Clean<Diff<TempWeapon, typeof KEYS.weaponAdd>>;
 const keysInSync: [KeysDrift] extends [never] ? true : KeysDrift = true;
 void keysInSync;
 
@@ -218,6 +220,11 @@ export function lintShape(entry: unknown): string[] {
       if (mo.activation === undefined && mo.rangeMult === undefined && mo.rangeBonus === undefined && mo.touchRange === undefined) out.push(`${a}：没说要改什么（activation / rangeMult / rangeBonus / touchRange 至少写一个）`);
     });
     list(o.weaponMods, `${at}.weaponMods`, (m, a) => { keys(m, KEYS.weaponMod, a); });
+    list(o.weaponAdds, `${at}.weaponAdds`, (m, a) => {
+      keys(m, KEYS.weaponAdd, a);
+      const w = m as Obj;
+      if (!w.name || !w.dice || !w.damageType) out.push(`${a}：要写 name、dice、damageType`);
+    });
     nodes(o.onApply, `${at}.onApply`);
     nodes(o.onEnd, `${at}.onEnd`);
   };

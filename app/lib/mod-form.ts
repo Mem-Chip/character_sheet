@@ -48,6 +48,7 @@ export const MOD_FORMS: Record<string, KindForm> = {
   moveSpeed: { label: '移动模式', hint: '飞行 / 游泳 / 攀爬速度', fields: [{ key: 'mode', label: '模式', type: 'select', options: ['fly:飞行', 'swim:游泳', 'climb:攀爬'] }, { key: 'value', label: '速度（尺）', type: 'number' }] },
   resist: { label: '伤害抗性', hint: '受到该类型伤害减半', fields: [listOf('values', '伤害类型', DAMAGE_TYPES)] },
   immune: { label: '伤害免疫', hint: '该类型伤害为 0', fields: [listOf('values', '伤害类型', DAMAGE_TYPES)] },
+  vuln: { label: '伤害易伤', hint: '受到该类型伤害加倍', fields: [listOf('values', '伤害类型', DAMAGE_TYPES)] },
   conditionImmune: { label: '状态免疫', hint: '免疫该状态', fields: [listOf('values', '状态', CONDITION_IMMUNE)] },
   saveProf: { label: '豁免熟练', hint: '某属性的豁免加熟练加值', fields: [listOf('values', '属性', ABILITY_OPTIONS)] },
   saveBonus: { label: '豁免加值', hint: '豁免额外加值', fields: [{ key: 'value', label: '加值', type: 'number' }, { key: 'ability', label: '限定属性（可选）', type: 'select', options: ABILITY_OPTIONS }] },

@@ -268,7 +268,7 @@ const pickSheet = (s: Json): Json => ({
   ac: s.ac, hpMax: s.hpMax, speed: s.speed, initiative: s.initiative, pb: s.pb,
   resources: (s.resources || []).map((r: Json) => `${r.name ?? r.id}:${r.max ?? ''}`),
   skills: Object.entries(s.skills || {}).filter(([, v]) => v).map(([k]) => k),
-  saves: s.saves, senses: s.senses, resist: s.resist, immune: s.immune,
+  saves: s.saves, senses: s.senses, resist: s.resist, immune: s.immune, vuln: s.vuln,
   armorProf: s.armorProf, weaponProf: s.weaponProf, spellDC: s.spellDC, spellAtk: s.spellAtk,
 });
 

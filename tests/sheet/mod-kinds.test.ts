@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MOD_KIND_DOC, type CharData } from '../../src/sheet';
+import { viewFromSheet } from '../../src/bridge/from-sheet';
 import { createNodeEnv } from '../../src/sheet/node-env';
 import { hasLocalData } from '../../src/sheet/node-provider';
 
@@ -28,5 +29,15 @@ describe.skipIf(!hasLocalData())('mod kind 表与注册表', () => {
     const sheet = await env.compute(fighter());
     env.homelib.user = () => [];
     expect(sheet.immune).toContain('毒素');
+  });
+
+  it('伤害易伤进卡，也带进战斗（参与者的 vuln）', async () => {
+    const env = await createNodeEnv();
+    env.homelib.user = () => [{ id: 'hr-vul001', name: '惧光', text: '', mods: [{ kind: 'vuln', values: ['光耀'] }] }];
+    const char = fighter();
+    const sheet = await env.compute(char);
+    env.homelib.user = () => [];
+    expect(sheet.vuln).toEqual(['光耀']);
+    expect(viewFromSheet(env, char, sheet).vuln).toEqual(['光耀']);
   });
 });

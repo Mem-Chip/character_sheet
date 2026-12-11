@@ -292,7 +292,7 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
     spell: sc.dc != null && spellAbility ? { dc: sc.dc, atk: sc.atk, mod: mod[spellAbility], ability: spellAbility } : null,
     resist: [...new Set((sheet.resist || []).map((x: string) => normType(x)))] as string[],
     immune: [...new Set((sheet.immune || []).map((x: string) => normType(x)))] as string[],
-    vuln: [],
+    vuln: [...new Set((sheet.vuln || []).map((x: string) => normType(x)))] as string[],
     conditionImmune: sheet.conditionImmune || [],
     attacks,
     attacksPerAction,

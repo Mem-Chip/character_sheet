@@ -3417,8 +3417,8 @@
   },
   "XPHB:spell:龙息术": {
    "name": "龙息术",
-   "automation": "partial",
-   "text": "专注至多 1 分钟。触碰一名自愿生物，使其可用动作呼出 15 尺锥状龙息，区域内生物敏捷豁免失败受 3d6（升环每环+1d6）对应属性伤害，成功半数。施加给盟友时需由盟友使用，升环额外伤害需手动调整。",
+   "automation": "full",
+   "text": "专注至多 1 分钟。触碰一名自愿生物，使其可用动作呼出 15 尺锥状龙息，区域内生物敏捷豁免失败受 3d6（升环每环+1d6）所选类型伤害，成功减半。豁免 DC 用施法者的（施法时记下），升环伤害也按施法环阶。",
    "actions": [
     {
      "id": "cast",
@@ -3447,7 +3447,11 @@
       {
        "kind": "applyEffect",
        "to": "target",
-       "template": "龙息术"
+       "template": "龙息术",
+       "state": {
+        "dc": "self.spell.dc",
+        "lv": "slot.level"
+       }
       }
      ]
     },
@@ -3482,12 +3486,12 @@
             {
              "kind": "save",
              "ability": "dex",
-             "dc": "self.spell.dc",
+             "dc": "self.effect('龙息术').state.dc",
              "onFail": [
               {
                "kind": "damage",
                "id": "d_acid",
-               "dice": "3d6",
+               "dice": "(self.effect('龙息术').state.lv + 1)d6",
                "type": "强酸"
               }
              ],
@@ -3513,12 +3517,12 @@
             {
              "kind": "save",
              "ability": "dex",
-             "dc": "self.spell.dc",
+             "dc": "self.effect('龙息术').state.dc",
              "onFail": [
               {
                "kind": "damage",
                "id": "d_cold",
-               "dice": "3d6",
+               "dice": "(self.effect('龙息术').state.lv + 1)d6",
                "type": "寒冷"
               }
              ],
@@ -3544,12 +3548,12 @@
             {
              "kind": "save",
              "ability": "dex",
-             "dc": "self.spell.dc",
+             "dc": "self.effect('龙息术').state.dc",
              "onFail": [
               {
                "kind": "damage",
                "id": "d_fire",
-               "dice": "3d6",
+               "dice": "(self.effect('龙息术').state.lv + 1)d6",
                "type": "火焰"
               }
              ],
@@ -3575,12 +3579,12 @@
             {
              "kind": "save",
              "ability": "dex",
-             "dc": "self.spell.dc",
+             "dc": "self.effect('龙息术').state.dc",
              "onFail": [
               {
                "kind": "damage",
                "id": "d_lightning",
-               "dice": "3d6",
+               "dice": "(self.effect('龙息术').state.lv + 1)d6",
                "type": "闪电"
               }
              ],
@@ -3606,12 +3610,12 @@
             {
              "kind": "save",
              "ability": "dex",
-             "dc": "self.spell.dc",
+             "dc": "self.effect('龙息术').state.dc",
              "onFail": [
               {
                "kind": "damage",
                "id": "d_poison",
-               "dice": "3d6",
+               "dice": "(self.effect('龙息术').state.lv + 1)d6",
                "type": "毒素"
               }
              ],
@@ -3717,6 +3721,90 @@
      ]
     }
    ]
+  },
+  "XGE:spell:幽影刃": {
+   "name": "幽影刃",
+   "automation": "partial",
+   "text": "附赠动作把幽影织成手中的剑，专注至多 1 分钟：攻击栏多出「幽影刃」一行（熟练的简易近战武器，灵巧、轻型、投掷 20/60 尺），命中 2d8 心灵伤害 + 力量或敏捷调整值；3～4 环 3d8、5～6 环 4d8、7 环及以上 5d8。和普通武器一样走攻击动作（额外攻击、借机攻击都能用）。要人处理的：攻击微光或黑暗中的目标有优势（引擎不算光照）；松手 / 投掷后在回合结束时消散，附赠动作召回。",
+   "actions": [
+    {
+     "id": "cast",
+     "name": "幽影刃",
+     "activation": "bonus",
+     "tags": [
+      "spell",
+      "magical"
+     ],
+     "cost": [
+      {
+       "slot": {
+        "min": 2
+       }
+      }
+     ],
+     "concentration": {
+      "minutes": 1
+     },
+     "targeting": {
+      "type": "self"
+     },
+     "root": [
+      {
+       "kind": "applyEffect",
+       "to": "self",
+       "template": "幽影刃（在手）",
+       "state": {
+        "n": "min(5, 1 + ceil(slot.level / 2))"
+       }
+      }
+     ]
+    },
+    {
+     "id": "recall",
+     "name": "幽影刃：召回",
+     "activation": "bonus",
+     "tags": [
+      "spell",
+      "magical"
+     ],
+     "requires": "self.hasEffect('幽影刃（在手）')",
+     "targeting": {
+      "type": "self"
+     },
+     "root": [
+      {
+       "kind": "note",
+       "text": "以附赠动作让消散的幽影刃重新出现在你手中（法术持续期间可用）。"
+      }
+     ]
+    }
+   ],
+   "effects": {
+    "幽影刃（在手）": {
+     "tags": [
+      "magical",
+      "spell"
+     ],
+     "text": "手中有一把幽影之剑（攻击栏的「幽影刃」）。",
+     "weaponAdds": [
+      {
+       "id": "blade",
+       "name": "幽影刃",
+       "dice": "(effect.state.n)d8",
+       "damageType": "心灵",
+       "ability": "finesse",
+       "melee": true,
+       "range": 20,
+       "long": 60,
+       "props": [
+        "灵巧",
+        "轻型",
+        "投掷"
+       ]
+      }
+     ]
+    }
+   }
   }
  }
 }

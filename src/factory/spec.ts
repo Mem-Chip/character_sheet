@@ -244,6 +244,7 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
 - **恢复法术位**（\`restoreSlot\`）：\`{ kind: 'restoreSlot', max: '5' }\` = 恢复一个不超过 5 环的已用法术位（几环都用过时让人挑），\`level\` = 正好这一环，\`n\` = 几个。秘法回复、振奋魔法用它。
 - **稳定伤势**（\`stabilize\`）：\`{ kind: 'stabilize', to: 'target' }\` = 0 生命值的人伤势稳定（不再做死亡豁免）。之后开 \`stabilized\` 窗口（actor = 稳定别人的人，target = 被稳定的人），「稳定一名生物时……」写成这个窗口的触发器；协助动作的稳定伤势选项就是 \`check\`（感知（医药）DC 10）成功后 \`stabilize\`。
 - **荒野形态的改写**（条目顶层 \`wildShape\`）：持有这条能力的德鲁伊变形后生效。\`acBase: 13, acAbility: 'wis'\` = 形态 AC 至少 13 + 感知调整值；\`spells: ['疗伤术', …]\` = 变形期间还能施展这些法术（\`'all'\` = 都能）；\`crDivisor: 3\` = 最高挑战等级为德鲁伊等级 ÷ 3；\`tempHpMult\` 只给界面显示（实际给的临时生命值写在荒野形态那条的动作里）。
+- **几条触发器共用「每回合一次」**：都写 \`limit: 'oncePerTurn'\` 和同一个 \`limitGroup: '夺命之手'\`（夺命之手和生杀予夺的免费夺命之手）。同一个弹窗里按单选画，用掉一个另一个这回合就不再问。
 - **力竭减一级**：\`{ kind: 'removeEffect', match: { name: '力竭' }, from: 'target', levels: '1' }\`（按等级累加的效应只降几级，降到 0 才移除）。
 - **恢复资源**（\`restore\`）：让某人的一项资源恢复几次，不超过上限：\`{ kind: 'restore', resource: '英雄激励', to: 'target' }\`（给别人英雄激励就这么写，不要再写「请在人物卡上手动记录」）；\`n\` 缺省 1。
 
@@ -268,6 +269,10 @@ ${WINDOWS.map((r) => `| ${r.join(' | ')} |`).join('\n')}
   \`[{ weapon: 'effect.state.weapon', bonus: '1' }]\`（施法时用 \`choose\` 的 \`pool: { from: 'attacks' }\` 挑武器、\`var\` 记下，再放进 applyEffect 的 \`state\`）；
   橡棍术 \`[{ names: ['木棒', '长棍'], ability: 'spell', die: "cond(level >= 11, '1d12', cond(level >= 5, '1d10', '1d8'))" }]\`；
   元素武器 \`[{ weapon: 'effect.state.weapon', bonus: '1', extra: [{ dice: '1d4', type: '火焰' }] }]\`。字段：bonus（攻击和伤害都加）/ attackBonus / damageBonus / die / ability / damageType / extra / magic。
+- **凭空变出一把武器**（幽影刃这类：攻击栏要多一行）：效应的 \`weaponAdds\`：
+  \`[{ name: '幽影刃', dice: '(effect.state.n)d8', damageType: '心灵', ability: 'finesse', melee: true, range: 20, long: 60, props: ['灵巧', '轻型', '投掷'] }]\`，
+  施法时把骰数按环阶算好放进 applyEffect 的 \`state\`。属性调整值自动加；攻击加值缺省熟练 + 调整值；ability 写 'finesse'（力敏取高）或 'spell'（施法属性）。
+  不要再写一个 \`economy: 'attack'\` 的「XX：攻击」动作来模拟。
   攻击里能读 \`attack.weaponRef\`（\`weapon:<id>\`，和 choose 的 \`pool: { from: 'attacks' }\` 挑出来的值一样：「只对那把武器生效」写 \`attack.weaponRef == effect.state.weapon\`，不要按武器名猜）、\`attack.props\`（武器词条：轻型 重型 双手 多用 投掷 灵巧 触及 弹药 装填）和 \`attack.magic\`：双持「用轻型武器」写 \`includes(attack.props, '轻型')\`。
 - **对另一目标再来一次** \`repeatAction\`：结算期间（命中 / 失手窗口里）对挑中的目标再执行一次这次动作，不再付代价。要配记号限制次数，不然会一直跳。
 - **把一次攻击换成施展戏法**（战争魔法、额外攻击换戏法）：写一个动作 \`activation: 'none'\`、\`cost: [{ economy: 'attack' }]\`、\`targeting: { type: 'creature', count: 1 }\`，

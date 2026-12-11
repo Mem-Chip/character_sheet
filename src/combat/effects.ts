@@ -5,7 +5,7 @@ import { zonesOfConcentration } from './space';
 import { makeEnv, nameOf } from './scope';
 import { fireWindow } from './triggers';
 import type { Tx } from './tx';
-import type { ActiveEffect, AttackRow, Aura, CombatantView, Duration, EffectId, EffectTemplate, Entry, GameEvent, Id, Node, StaticMod, WeaponMod } from './types';
+import type { ActiveEffect, AttackRow, Aura, CombatantView, Duration, EffectId, EffectTemplate, Entry, GameEvent, Id, Node, StaticMod, TempWeapon, WeaponMod } from './types';
 import { entryKeyOf, subOf } from '../keys';
 
 /**
@@ -379,6 +379,27 @@ function addFlat(dmg: string, d: number): string {
   return n === 0 ? head : `${head} ${n > 0 ? '+' : '-'} ${Math.abs(n)}`;
 }
 
+/** 效应变出来的临时武器 → 一行攻击（见 types.ts 的 TempWeapon）；骰子算不出来（问号）就先不列 */
+function tempWeaponRow(tx: Tx, id: Id, v: CombatantView, w: TempWeapon, effect: ActiveEffect): AttackRow | null {
+  const env = makeEnv(tx, { self: id, source: effect.source, effect });
+  const ability: Ability = w.ability === 'spell' ? (v.spell?.ability ?? 'str')
+    : w.ability === 'finesse' ? (v.mod.dex >= v.mod.str ? 'dex' : 'str')
+    : w.ability ?? 'str';
+  const dice = run(w.dice, env);
+  if (dice instanceof Unknown || dice == null) return null;
+  let bonus = v.pb + v.mod[ability];
+  if (w.bonus !== undefined) { const b = runInt(w.bonus, env); if (!(b instanceof Unknown)) bonus = b; }
+  const melee = w.melee ?? !w.ranged;
+  return {
+    id: `temp:${effect.id}:${w.id ?? w.name}`,
+    name: w.name, bonus, damage: addFlat(String(dice), v.mod[ability]), damageType: normType(w.damageType),
+    melee, ranged: !!w.ranged, finesse: w.ability === 'finesse' || !!w.props?.includes('灵巧'), ability,
+    ...(w.range ? { range: w.range } : {}), ...(w.long ? { long: w.long } : {}),
+    ...(w.props?.length ? { props: w.props } : {}), ...(w.extra?.length ? { extra: w.extra } : {}),
+    magic: w.magic ?? true, held: true,
+  };
+}
+
 /** 把效应的 weaponMods 叠到一行攻击上（见 types.ts 的 WeaponMod） */
 function moddedWeapon(tx: Tx, id: Id, v: CombatantView, row: AttackRow, list: Array<{ m: WeaponMod; effect: ActiveEffect }>): AttackRow {
   let r = row;
@@ -454,6 +475,13 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
     // 战斗中拔出 / 收起过的武器
     const wield = c.live.wield;
     if (wield && Object.keys(wield).length) v.attacks = v.attacks.map((a) => (a.id in wield ? { ...a, held: wield[a.id] } : a));
+    // 凭空变出来的武器（幽影刃）：先加行，下面的 weaponMods 对它也生效
+    for (const a of activeTemplates(tx, id)) {
+      for (const w of a.tpl.weaponAdds ?? []) {
+        const row = tempWeaponRow(tx, id, v, w, a.effect);
+        if (row) v.attacks = [...v.attacks, row];
+      }
+    }
     // 临时改武器（魔化武器、橡棍术、元素武器）
     const wmods = activeTemplates(tx, id).flatMap((a) => (a.tpl.weaponMods ?? []).map((m) => ({ m, effect: a.effect })));
     if (wmods.length) v.attacks = v.attacks.map((row) => moddedWeapon(tx, id, v, row, wmods));

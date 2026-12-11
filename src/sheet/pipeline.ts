@@ -167,6 +167,7 @@ export function createRules(): Pipeline {
       // 抗性 / 免疫 / 状态免疫（带条件的写法是对象，不算）
       for (const d of e.resist || []) if (typeof d === 'string') ctx.addEffect({ kind: 'resist', damage: d, source: src });
       for (const d of e.immune || []) if (typeof d === 'string') ctx.addEffect({ kind: 'immune', damage: d, source: src });
+      for (const d of e.vulnerable || []) if (typeof d === 'string') ctx.addEffect({ kind: 'vuln', damage: d, source: src });
       for (const d of e.conditionImmune || []) if (typeof d === 'string') ctx.addEffect({ kind: 'conditionImmune', value: d, source: src });
       // 速度：固定值 / 等于步行速度；「翻倍」是要启动的（速度之靴），不算。
       // 要启动才有的也不算（飞翼之靴花充能、飞翼斗篷用动作变出翅膀、药水喝了才有）：5etools 的数据不分常驻还是启动，这里按原文猜
@@ -464,6 +465,8 @@ export function createRules(): Pipeline {
     ctx.set('resist', [...res2], 'computed');
     const imm = [...new Set(ctx.pluck('immune').map((e) => e.damage).filter(Boolean))];
     if (imm.length) ctx.set('immune', imm, 'computed');
+    const vul = [...new Set(ctx.pluck('vuln').map((e) => e.damage).filter(Boolean))];
+    if (vul.length) ctx.set('vuln', vul, 'computed');
     const langs = new Set<string>(c.languages || []);
     const tools = new Set<string>(c.tools || []);
     for (const e of ctx.pluck('language')) langs.add(e.value);

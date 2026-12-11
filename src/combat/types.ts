@@ -144,6 +144,8 @@ export interface EffectTemplate {
   actionMods?: ActionMod[];
   /** 临时改持有者的武器（魔化武器、橡棍术、元素武器） */
   weaponMods?: WeaponMod[];
+  /** 凭空变出一把武器（幽影刃）：持有者的攻击栏多一行，效应结束就没了 */
+  weaponAdds?: TempWeapon[];
   /** 隐含的状态（全键）：随本效应一起存在、一起结束 */
   implies?: string[];
   /**
@@ -285,6 +287,8 @@ export interface Trigger extends TriggerSpec {
   id: string;
   optional?: boolean;
   limit?: 'oncePerTurn' | 'oncePerRound' | { resource: string };
+  /** 几条触发器共用一个「每回合 / 每轮一次」（夺命之手和生杀予夺的免费夺命之手）：写同一个名字 */
+  limitGroup?: string;
   cost?: Cost[];
   do?: Node[];
   modify?: Modify[];
@@ -372,6 +376,31 @@ export interface WeaponMod {
   damageType?: string;
   /** 命中时另外的伤害（元素武器 1d4 火焰） */
   extra?: Array<{ dice: string; type: string }>;
+  magic?: boolean;
+}
+
+/**
+ * **凭空出现的临时武器**（效应的 `weaponAdds`）：攻击栏多一行，和普通武器一样走攻击动作（额外攻击、借机攻击、weaponMods 都认）。
+ * dice 是伤害骰（表达式，可以读 `effect.state.*`：施法时按环阶记下的骰数），属性调整值自动加上；
+ * ability：'finesse' = 力量 / 敏捷取高，'spell' = 施法属性；攻击加值缺省 = 熟练加值 + 那项调整值（视为熟练）。
+ */
+export interface TempWeapon {
+  id?: string;
+  name: string;
+  dice: ExprSrc;
+  damageType: string;
+  ability?: Ability | 'finesse' | 'spell';
+  /** 攻击加值另算（缺省熟练 + 调整值） */
+  bonus?: ExprSrc;
+  melee?: boolean;
+  ranged?: boolean;
+  /** 投掷 / 远程射程（尺）；近战武器写了就是能投掷 */
+  range?: number;
+  long?: number;
+  /** 武器词条（中文：灵巧、轻型、投掷…） */
+  props?: string[];
+  extra?: Array<{ dice: string; type: string }>;
+  /** 缺省 true（法术变出来的都算魔法武器） */
   magic?: boolean;
 }
 

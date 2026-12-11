@@ -143,7 +143,7 @@ function collect(tx: Tx, spec: WindowSpec, done: Set<string>): TriggerCand[] {
         if (g instanceof Unknown) gateQs = [...g.questions];
       }
       consider({
-        key: limitKey({ from: d.effect ? `${d.from}@${d.effect.id}` : d.from, id: t.id }),
+        key: t.limitGroup ? `group:${t.limitGroup}` : limitKey({ from: d.effect ? `${d.from}@${d.effect.id}` : d.from, id: t.id }),
         owner, source: d.source, effect: d.effect, from: d.from,
         label: t.label ?? t.id, trigger: t, optional: !!t.optional, cost,
       }, t, gateQs);
@@ -296,7 +296,9 @@ export function fireWindow(tx: Tx, spec: WindowSpec): TriggerCand[] {
         options: list.map((c, i) => ({
           id: String(i),
           // 同一个人、都要花反应（或都要花附赠动作…）的几项：一次只用得了一个，界面按单选画
-          ...(tx.state.round !== null && economyOf(c.cost) ? { group: `${c.owner}:${economyOf(c.cost)}` } : {}),
+          // 共用一个「每回合一次」的几项（limitGroup）同理
+          ...(c.trigger?.limitGroup && c.trigger.limit ? { group: `${c.owner}:limit:${c.trigger.limitGroup}` }
+            : tx.state.round !== null && economyOf(c.cost) ? { group: `${c.owner}:${economyOf(c.cost)}` } : {}),
           label: `${nameOf(tx, c.owner)}：${c.label}`,
           detail: [
             c.cost.length ? `代价：${c.cost.map((k) => describeCost(k, effectiveView(tx, c.owner).resourceNames ?? {})).join('、')}` : '',
@@ -311,6 +313,7 @@ export function fireWindow(tx: Tx, spec: WindowSpec): TriggerCand[] {
         // 选了 = 玩家确认了前提
         for (const q of c.questions) tx.qAnswers.set(q.id, { value: true, scope: q.scope });
         if (!canPay(tx, c.owner, c.cost)) return;   // 同一决定里先选的可能已经用掉了反应
+        if (limitUsed(tx, c.owner, c.trigger?.limit, c.key)) return;   // 共用次数的另一项刚用掉
         fire(tx, spec, c);
         fired.push(c);
         any = true;

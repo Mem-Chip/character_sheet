@@ -266,6 +266,67 @@ describe('圣武士', () => {
   });
 });
 
+describe('武僧：疾风连击里换掉徒手打击', () => {
+  const mercy = (): Who => monk({
+    level: 11, levels: { 武僧: 11 }, pb: 4, resources: { 功力: 11, 'life-death-gift': 2 },
+    sources: ['XPHB:武僧:武艺:1', 'XPHB:武僧:疾风连击:2', 'XPHB:武僧:予命之手:3', 'XPHB:武僧:夺命之手:3', 'XPHB:武僧:生杀予夺:11'],
+  });
+
+  it('生杀予夺：三次都换成予命之手（花 1 次生杀予夺、1 点功力，不再打）', () => {
+    const { s, dice } = setup([{ ...mercy(), hp: 10 }, goblin('g', { hpMax: 100, ac: 13 })]);
+    done(s.dispatch({ type: 'startCombat', order: ['m', 'g'] }));
+    const d = pending(s.dispatch({ type: 'useAction', actor: 'm', action: 'XPHB:武僧:疾风连击:2#use', targets: ['g'] }));
+    expect(d.options.map((o) => o.label)).toHaveLength(4);
+    dice.push(4, 4, 4);
+    done(s.decide(d.options.find((o) => o.label.includes('三次都换'))!.id));
+    expect(s.state.combatants.m.live.hp).toBe(10 + 3 * (4 + 2));
+    expect(s.state.combatants.m.live.resourcesUsed).toMatchObject({ 功力: 1, 'life-death-gift': 1 });
+    expect(evs(s, 'd20Rolled').filter((r) => r.kind === 'attack')).toHaveLength(0);
+    expect(dice.left()).toBe(0);
+  });
+
+  it('没有生杀予夺的只能换一次', () => {
+    const { s } = setup([monk({ sources: ['XPHB:武僧:武艺:1', 'XPHB:武僧:疾风连击:2', 'XPHB:武僧:予命之手:3'] }), goblin()]);
+    done(s.dispatch({ type: 'startCombat', order: ['m', 'g'] }));
+    const d = pending(s.dispatch({ type: 'useAction', actor: 'm', action: 'XPHB:武僧:疾风连击:2#use', targets: ['g'] }));
+    expect(d.options.map((o) => o.label)).toEqual(['不换', expect.stringContaining('换一次')]);
+  });
+
+  it('夺命之手和生杀予夺的免费夺命之手共用每回合一次：同一个弹窗里单选，下一次命中不再问', () => {
+    const { s, dice } = setup([mercy(), goblin('g', { hpMax: 100, ac: 13 })]);
+    done(s.dispatch({ type: 'startCombat', order: ['m', 'g'] }));
+    let r = s.dispatch({ type: 'useAction', actor: 'm', action: 'XPHB:武僧:疾风连击:2#use', targets: ['g'] });
+    dice.push(15, 5);   // 第一下命中
+    r = s.decide(pending(r).options.find((o) => o.label === '不换')!.id);
+    const harm = pending(r);
+    const labels = harm.options.map((o) => o.label);
+    expect(labels.some((l) => l.includes('夺命之手：额外'))).toBe(true);
+    expect(labels.some((l) => l.includes('生杀予夺'))).toBe(true);
+    expect(new Set(harm.options.map((o) => o.group)).size).toBe(1);   // 同一组 = 单选
+    dice.push(6, 15, 5, 15, 5);   // 免费夺命之手 6；第二、三下都命中
+    done(s.decide(harm.options.map((o) => o.id)));   // 两个都勾也只生效一个
+    expect(evs(s, 'triggerFired').filter((e) => /夺命之手/.test(e.label))).toHaveLength(1);
+    expect(dice.left()).toBe(0);
+  });
+
+  it('AU 精通秘法战斗风格：两次徒手打击换成一道 1～2 环术士法术（照常花法术位），剩下一次照打', () => {
+    const { s, dice } = setup([monk({
+      level: 17, levels: { 武僧: 17 }, pb: 6, score: { dex: 16, wis: 14, cha: 16 }, slots: { 1: 2 },
+      spell: { dc: 15, atk: 7, mod: 3, ability: 'cha' },
+      sources: ['XPHB:武僧:武艺:1', 'XPHB:武僧:疾风连击:2', 'AU:武僧:精通秘法战斗风格:17', 'XPHB:spell:冰刃'],
+    }), goblin('g', { hpMax: 100, ac: 13 })]);
+    done(s.dispatch({ type: 'startCombat', order: ['m', 'g'] }));
+    const d = pending(s.dispatch({ type: 'useAction', actor: 'm', action: 'XPHB:武僧:疾风连击:2#use', targets: ['g'] }));
+    dice.push(1, 20, 3, 3, 3, 3, 1);   // 冰刃攻击 1 落空；爆开：豁免 20、伤害骰；剩下那一下徒手打击 1
+    let r = s.decide(d.options.find((o) => o.label.includes('精通秘法'))!.id);
+    for (let i = 0; i < 4 && r.status === 'pending'; i++) r = s.decide(r.decision.options?.[0]?.id ?? '0');
+    done(r);
+    expect(s.state.combatants.m.live.slotsUsed?.[1]).toBe(1);
+    // 冰刃的法术攻击 + 剩下的一次徒手打击
+    expect(evs(s, 'd20Rolled').filter((x) => x.kind === 'attack').map((x) => x.spell)).toEqual([true, false]);
+  });
+});
+
 describe('武僧', () => {
   it('疾风连击 + 震慑拳：两下徒手打击；第一下命中后震慑，第二下因震慑有优势；震慑拳每回合一次', () => {
     const { s, dice } = setup([monk(), goblin('g', { hpMax: 100, ac: 13 })]);

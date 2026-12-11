@@ -23,6 +23,13 @@
   协助动作加了 2024 的「稳定伤势」（感知（医药）DC 10，新节点 `stabilize` + `stabilized` 窗口）；奥法殡葬师「晓亡之理」、散塔林会暴徒「家人至上」改成自动
   （家人至上：比你先掷先攻的盟友不会补上优势）。界面上只看了加角色时补 id，没在战斗里实际点过「协助 → 稳定伤势」和归档两摞药水。
 
+- **龙息术 DC、易伤、疾风连击换打击、临时武器**（`tests/combat/zone-data.test.ts`、`features.test.ts`、`engine-gaps-2.test.ts`、`tests/sheet/mod-kinds.test.ts`）：
+  龙息术施法时把施法者的 DC 和环阶记在效应上，盟友喷吐用它（升环伤害也自动了）。人物卡新 mod `vuln`（伤害易伤，物品的 `vulnerable` 也认），卡面「熟练与感官」有免疫 / 易伤时多一行，带进战斗。
+  疾风连击开头的选项：生杀予夺（11 级）花一次把两次 / 三次都换成予命之手；AU 精通秘法战斗风格把两次换成一道 1～2 环术士法术（`castFrom`，照常花法术位，目标就是疾风连击选的那个）。
+  触发器新字段 `limitGroup`：几条共用「每回合一次」（夺命之手和生杀予夺的免费夺命之手，同一弹窗里单选）。
+  效应新字段 `weaponAdds`：凭空变出一把武器，攻击栏多一行（幽影刃改成用它，额外攻击、借机攻击都认）。
+  法术反制早就是反应里取消法术了（BACKLOG 那条过时，删了）。都只跑了测试，界面上没点过（幽影刃那一行、卡面易伤）。
+
 - **额外攻击、月亮结社改成写在能力数据里**（不再按特性名字认）：人物卡新 mod `attacks`（`data/abilities-2024.json`，各职业的额外攻击、饥渴魔刃 / 灭世魔刃、奇械师 / 武者协力者等），
   算出 `sheet.attacksPerAction` 带进战斗；荒野形态的改写是条目顶层 `wildShape`（`data/dyn/features.json` 的结社形态 / 月亮结社法术 / 兽形施法：AC 下限、变形中能施的法术、最高 CR），
   引擎（`effects.ts` 的 `wildShapeRules`）和选形态的弹窗都读它。圣武士 6 在本地遭遇里点过（攻击动作 2 次）；选形态弹窗没在界面上点过（示例卡里没有德鲁伊）。
@@ -103,8 +110,6 @@
 ## 小的（一个 worktree 一两天能做完）
 
 - **魅惑的社交检定优势**：魅惑源对被魅惑者的社交检定有优势。检定（`/check`、掷骰按钮）不带「对谁」，引擎不知道是对谁掷的，所以没做；要做得先让检定能选对象。（恐慌不能靠近、擒抱拖人已经做了）
-- **龙息术的喷吐用错了 DC**：喷吐动作给了被施法的盟友，DC 写的是 `self.spell.dc`（喷吐者自己的），应该是施法者的。
-  其他写成「给别人用」的法术也要查一遍（AI 数据里大多没写 grants）。在哪：`data/dyn/spells.json` 的 `XPHB:spell:龙息术`。
 ## 中的
 
 界面重排的依据见 [UX-SCENARIOS.md](UX-SCENARIOS.md)（按使用场景列操作、对照现状，末尾有排好先后的改动表）。
@@ -122,20 +127,14 @@
 - **房规系统重新梳理**：现在的操作流程不直观（卡上的家规、账户资料库、挂到战役、遭遇里「更新本团规则」几处各管一段）。
   先从需求分析起：谁在什么时候想改什么、改完在哪生效，再定交互。在哪：[LIBRARY.md](LIBRARY.md)、`app/pages/SheetData.tsx`、`DataPanel.tsx`、`CampaignHub.tsx`。
 
-- **疾风连击里换徒手打击的剩下两条**（数据，引擎够用）：予命之手已经做了（疾风连击开头问换不换，`data/dyn/features.json`）；
-  还剩 11 级生杀予夺（每一次都能换成予命之手、命中附带免费夺命之手）、AU 精通秘法战斗风格（两次换一道 1～2 环术士法术）。照疾风连击里那个 choose 的写法加选项就行。
 - **批量 AI 数据化**：从启用的书里勾一批条目，排队跑单条的 AI 循环，失败的列出来、可以重试；结果进账户资料库（或某个战役）。
   在哪：`app/lib/ai.ts`（`partsJobForKey`、`checkParts`）、`src/factory/ai.ts`、`app/pages/CampaignHub.tsx`（战役页「资料」）。
-- **凭空出现的临时武器**（幽影刃、灵体武器那种：法术变出一把新武器，要多一行攻击）：武器附魔已经有了（效应的 `weaponMods`：魔化武器、橡棍术、元素武器），
-  新增攻击行还没有。现在只能用 `grantAction` 授予一个写死的攻击动作。在哪：`src/combat/effects.ts`（`moddedWeapon` 旁边加一种「加一行」）。
 - **数据重写 redo-gaps 的收尾**（[datafy/redo-gaps/README.md](datafy/redo-gaps/README.md) 末尾「结果」）：缓着的 2 条已经修好合并；
   写的代理记下的引擎缺口在 `datafy/redo-gaps/notes/`；恢复指定环阶法术位（`restoreSlot`）、减一级力竭（`removeEffect` 的 `levels`）、射程 +N 尺（`actionMods` 的 `rangeBonus`）已经补了，
   还剩进入灵光的时机、以魔宠为中心的灵光、召唤敌对生物、检测「用了诗人激励骰」…，下一轮补引擎时从这里挑。
 - **英雄激励重骰：战役遭遇里没实测**：日志点骰子重骰（`Session.rerollDie`、服务器 `rerollDie` 操作）本地遭遇点过；战役遭遇（玩家只能用自己角色的激励、实体骰填点数）要两个账号试一遍。
 - **物件当目标**（门、箱子，有 AC 和生命值）。在哪：`makeView`（`src/combat/view.ts`）、目标选择。
 - **困难地形还缺的**：底图本身（不是法术区域）的困难地形只能靠 DM 画一块「困难地形」区域。
-- **打断施法的数据**（法术反制这类，审查报告 6 条）：引擎已经有了 —— `spellCast` 的 before 窗口里 `modify: [{ op: 'cancel', refundSlot }]` 能让法术失效（`src/combat/exec.ts` 施法流程）；
-  但数据没跟上：`data/dyn/ai/spells.json` 的法术反制还是豁免失败只写一句 note，要改成反应触发器在 before 窗口里 cancel。
 - **按手动审查报告重新数据化**：`datafy/manual-audit/` 那次审查（830 条：21 条当年就能写、50 条本来就不用自动化、760 条卡在接口上）已经过时 —— 之后引擎补了 `summon`、`zone`、`leftReach`、反应里的 `modify`、`evasion` / `halveDamage` / `cancel`、`redirect` / `absorb`、`maxDice` 等，那批里约 250 条现在能写了。
   - **这一大类已经收口**（[round2](datafy/manual-audit/round2/README.md) 53 条、[round3](datafy/manual-audit/round3/README.md) 40 条、[round4](datafy/manual-audit/round4/README.md) 26 + 9 条，共 **128 条**）：
     流程是「子代理写 → 每个自检（结构 + 审计 + 小遭遇试算）→ 另派代理独立复核（拿 5etools 原文逐条比）→ 只合并复核通过的 → 剩下的带证据修完」。
@@ -153,8 +152,6 @@
 - **还没改成新区域写法的数据**：炽焰法球「撞进生物空间」那次豁免还是手动动作（区域挪过去压到周围 5 尺的人不算）、黑暗术 / 云雾术（遮蔽要视线机制）、埋骨墓地、扩散孢子等；`data/dyn/ai/` 里写着「区域不能移动 / 请手动拖」的条目按 `src/factory/spec.ts` 第 32 条重写。
 - **自定义整个职业「建卡时能选到」**：账户资料库（[LIBRARY.md](LIBRARY.md)）现在支持特性、法术、物品、专长、可选特性、子职的数据化，自定义种族也能在建卡时选了；整个职业（等级表、特性表、施法进度）要接静态层的职业表，工程量大，先搁着。
   在哪：`src/sheet/`（`class-state.ts` 的职业表、`source.ts` 的候选过滤）、`app/lib/library.ts` 的 `pickable`。
-- **易伤（vulnerability）在卡面数据里表达不出来**：`mods` 里只有 `resist` 和 `immune`（`immune` 是这轮补的），
-  伤害易伤只有战斗侧的 statics 支持，人物卡不算它。在哪：`src/sheet/abilities.ts`（注册 mod kind）、`src/sheet/pipeline.ts`（把 `vuln` 也 pluck 出来写进 sheet）。
 
 ## 大块，暂时不做
 

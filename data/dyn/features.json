@@ -938,7 +938,7 @@
      "id": "use",
      "name": "疾风连击",
      "activation": "bonus",
-     "text": "消耗 1 点功力，以附赠动作进行两次徒手打击（10 级起三次），都打选中的那个目标。有予命之手（慈悲之道）的，开头会问要不要把其中一次换成予命之手（不花功力）。要分给两个目标时，第二下请手动处理。",
+     "text": "消耗 1 点功力，以附赠动作进行两次徒手打击（10 级起三次），都打选中的那个目标。有予命之手（慈悲之道）的，开头会问要不要把其中一次换成予命之手（不花功力）；有生杀予夺（11 级）的还可以花一次生杀予夺把更多次（直到全部）换掉。要分给两个目标时，第二下请手动处理。（AU 精通秘法战斗风格：开头也可以选把两次换成一道 1～2 环术士法术，照常花法术位，目标就是疾风连击选的那个。）",
      "requires": "turn.isMine",
      "cost": [
       {
@@ -956,16 +956,16 @@
      "root": [
       {
        "kind": "choose",
-       "prompt": "疾风连击：把其中一次徒手打击换成予命之手吗？（不花功力）",
+       "prompt": "疾风连击：要把徒手打击换掉吗？",
        "var": "hh",
        "options": [
         {
          "label": "不换",
-         "value": "no"
+         "value": "0"
         },
         {
-         "label": "换：治疗触及范围内的一个生物（可以是自己）",
-         "value": "yes",
+         "label": "换一次：治疗触及范围内的一个生物（可以是自己）",
+         "value": "1",
          "when": "self.hasSource('XPHB:武僧:予命之手:3')",
          "do": [
           {
@@ -985,12 +985,104 @@
            ]
           }
          ]
+        },
+        {
+         "label": "生杀予夺：换两次（花 1 次生杀予夺）",
+         "value": "2",
+         "when": "self.hasSource('XPHB:武僧:予命之手:3') && self.hasSource('XPHB:武僧:生杀予夺:11') && self.resource('life-death-gift') >= 1",
+         "do": [
+          {
+           "kind": "resource",
+           "id": "life-death-gift",
+           "delta": "-1"
+          },
+          {
+           "kind": "repeat",
+           "n": "2",
+           "do": [
+            {
+             "kind": "chooseTargets",
+             "prompt": "予命之手：治疗谁",
+             "min": "1",
+             "from": "allies",
+             "within": {
+              "ft": "5"
+             },
+             "do": [
+              {
+               "kind": "heal",
+               "amount": "classTable('武艺') + self.mod.wis",
+               "to": "target"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "label": "生杀予夺：三次都换（花 1 次生杀予夺）",
+         "value": "3",
+         "when": "self.hasSource('XPHB:武僧:予命之手:3') && self.hasSource('XPHB:武僧:生杀予夺:11') && self.resource('life-death-gift') >= 1 && self.levelOf('武僧') >= 10",
+         "do": [
+          {
+           "kind": "resource",
+           "id": "life-death-gift",
+           "delta": "-1"
+          },
+          {
+           "kind": "repeat",
+           "n": "3",
+           "do": [
+            {
+             "kind": "chooseTargets",
+             "prompt": "予命之手：治疗谁",
+             "min": "1",
+             "from": "allies",
+             "within": {
+              "ft": "5"
+             },
+             "do": [
+              {
+               "kind": "heal",
+               "amount": "classTable('武艺') + self.mod.wis",
+               "to": "target"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "label": "精通秘法：两次徒手打击换成施展一道 1～2 环术士法术（施法时间为动作）",
+         "value": "arc",
+         "when": "self.hasSource('AU:武僧:精通秘法战斗风格:17')",
+         "do": [
+          {
+           "kind": "choose",
+           "prompt": "精通秘法：施展哪道法术",
+           "var": "arc",
+           "pool": {
+            "from": "ownSpells",
+            "minLevel": "1",
+            "maxLevel": "2",
+            "castTime": "action",
+            "list": "术士"
+           }
+          },
+          {
+           "kind": "castFrom",
+           "fromVar": "arc",
+           "to": "target"
+          }
+         ]
         }
        ]
       },
       {
        "kind": "repeat",
-       "n": "2 + min(1, floor(self.levelOf('武僧') / 10)) - cond(vars.hh == 'yes', 1, 0)",
+       "n": "2 + min(1, floor(self.levelOf('武僧') / 10)) - cond(vars.hh == '3', 3, cond(vars.hh == '2' || vars.hh == 'arc', 2, cond(vars.hh == '1', 1, 0)))",
        "do": [
         {
          "kind": "attack",
@@ -3481,6 +3573,71 @@
    "wildShape": {
     "spells": "all"
    }
+  },
+  "XPHB:武僧:生杀予夺:11": {
+   "name": "生杀予夺",
+   "automation": "full",
+   "text": "次数等于感知调整值（最少一次），长休恢复。疾风连击里把多次徒手打击换成予命之手：在疾风连击开头选（花一次）。疾风连击的徒手打击命中时，可以花一次免费用夺命之手（不花功力，仍然每回合只能用一次夺命之手）。",
+   "triggers": [
+    {
+     "id": "free-harm",
+     "label": "生杀予夺：免费夺命之手（不花功力）",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "limit": "oncePerTurn",
+     "when": "action.name == '疾风连击' && attack.unarmed",
+     "cost": [
+      {
+       "resource": "life-death-gift"
+      }
+     ],
+     "do": [
+      {
+       "kind": "addDamage",
+       "dice": "classTable('武艺') + self.mod.wis",
+       "type": "黯蚀"
+      }
+     ],
+     "limitGroup": "夺命之手"
+    }
+   ]
+  },
+  "XPHB:武僧:夺命之手:3": {
+   "name": "夺命之手",
+   "automation": "full",
+   "text": "徒手打击命中时，可以花 1 点功力额外造成一枚武艺骰 + 感知调整值的黯蚀伤害。每回合一次（和生杀予夺的免费夺命之手共用）。",
+   "triggers": [
+    {
+     "id": "harm",
+     "label": "夺命之手：额外暗蚀伤害",
+     "on": "attackHit",
+     "role": "actor",
+     "window": "before",
+     "optional": true,
+     "limit": "oncePerTurn",
+     "when": "attack.unarmed",
+     "cost": [
+      {
+       "resource": "功力"
+      }
+     ],
+     "do": [
+      {
+       "kind": "addDamage",
+       "dice": "classTable('武艺') + self.mod.wis",
+       "type": "黯蚀"
+      }
+     ],
+     "limitGroup": "夺命之手"
+    }
+   ]
+  },
+  "AU:武僧:精通秘法战斗风格:17": {
+   "name": "精通秘法战斗风格",
+   "automation": "full",
+   "text": "使用疾风连击时，可以把两次徒手打击换成施展一道施法时间为动作、1～2 环的术士法术（算在同一个附赠动作里，照常花法术位）。在疾风连击开头选；法术的目标就是疾风连击选的那个目标。"
   }
  }
 }

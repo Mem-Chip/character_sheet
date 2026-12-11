@@ -756,6 +756,8 @@ function Profs({ sheet }: Props) {
       {line('工具', sheet.tools || [])}
       {line('语言', sheet.languages || [])}
       {line('抗性', sheet.resist || [])}
+      {sheet.immune?.length > 0 && line('免疫', sheet.immune)}
+      {sheet.vuln?.length > 0 && line('易伤', sheet.vuln)}
       {line('感官', senses)}
     </Panel>
   );

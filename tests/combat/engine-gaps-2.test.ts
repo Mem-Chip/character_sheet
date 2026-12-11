@@ -198,6 +198,21 @@ describe('武器改写（weaponMods）', () => {
   });
 });
 
+describe('凭空出现的临时武器（weaponAdds）', () => {
+  it('幽影刃（真数据）：3 环施展攻击栏多一行 3d8 心灵、灵巧取敏捷；用它攻击；专注结束这一行就没了', () => {
+    const { s, dice } = setup([fighter({ score: { str: 10, dex: 16 }, pb: 2, slots: { 3: 1 }, spell: { dc: 13, atk: 5, mod: 3, ability: 'int' }, sources: ['XGE:spell:幽影刃'] }), goblin('g', { hpMax: 50, ac: 10 })]);
+    done(s.dispatch({ type: 'startCombat', order: ['f', 'g'] }));
+    done(s.dispatch({ type: 'useAction', actor: 'f', action: 'XGE:spell:幽影刃#cast', targets: ['f'], slotLevel: 3 }));
+    const row = s.peek((tx) => effectiveView(tx, 'f').attacks).find((a) => a.name === '幽影刃')!;
+    expect(row).toMatchObject({ bonus: 5, damage: '3d8 + 3', damageType: '心灵', ability: 'dex', finesse: true, magic: true, range: 20, long: 60 });
+    dice.push(15, 4, 4, 4);
+    done(s.dispatch({ type: 'useAction', actor: 'f', action: `weapon:${row.id}`, targets: ['g'] }));
+    expect(s.state.combatants.g.live.hp).toBe(50 - (12 + 3));
+    done(s.dispatch({ type: 'endConcentration', id: 'f' }));
+    expect(s.peek((tx) => effectiveView(tx, 'f').attacks).some((a) => a.name === '幽影刃')).toBe(false);
+  });
+});
+
 describe('免费移动（move 节点 mode: walk）', () => {
   it('给盟友一笔不花自己移动力、不引借机攻击的移动', () => {
     const positions = { current: { f: { x: 0, y: 0, s: 1 }, a: { x: 1, y: 0, s: 1 }, g: { x: 2, y: 0, s: 1 } } as Positions };
