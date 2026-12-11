@@ -9,6 +9,7 @@ import type { Engine } from '../../lib/engine';
 import { getApp, actions } from '../../lib/store';
 import { termOfEffect, termOfKey } from '../../lib/terms';
 import { Term } from '../../components/Term';
+import { NumInput } from '../../components/ui';
 import { avatarOf, cropAvatarFile, effectLabel, type Namer } from './shared';
 import { isConditionKey, nameOfKey } from '../../../src/keys';
 
@@ -55,6 +56,7 @@ export function TokenMenu({ s, ui, engine, name }: { s: Session; ui: CombatUi; e
   const r = ui.remote;
   const dm = !r || r.role === 'dm';
   const onMap = !!r?.map.tokens[m.id];
+  const z = r?.map.tokens[m.id]?.z ?? 0;
   const mine = combat.canControl(m.id);
   const effects = Object.values(s.state.effects).filter((e) => e.bearer === m.id);
   const conditions = engine.rules.keys().filter(isConditionKey);
@@ -146,6 +148,16 @@ export function TokenMenu({ s, ui, engine, name }: { s: Session; ui: CombatUi; e
               </button>
             );
           })}
+        </div>
+      )}
+      {/* 离地高度：飞着、悬在空中、站在高处（只影响距离怎么量，不扣移动力）；选中棋子后 PageUp / PageDown 也能调 */}
+      {r && onMap && (dm || mine) && (
+        <div className="ctx-elev" title="离地高度（尺）：距离按立体算。选中棋子后按 PageUp / PageDown 每次调 5 尺">
+          <span>离地高度</span>
+          <button className="btn ghost sm" onClick={() => combat.setElevation(m.id, z - 5)} aria-label="降低 5 尺">−</button>
+          <NumInput value={z} min={-500} max={5000} onChange={(n) => combat.setElevation(m.id, n)} />
+          <button className="btn ghost sm" onClick={() => combat.setElevation(m.id, z + 5)} aria-label="升高 5 尺">+</button>
+          <span className="faint">尺</span>
         </div>
       )}
       {r && onMap && (dm || mine) && (

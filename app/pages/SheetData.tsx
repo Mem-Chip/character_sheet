@@ -4,10 +4,10 @@
  * 一项能力有三层：原文（5etools）、卡面数据（人物卡怎么算：加值、授予、选择、资源）、
  * 战斗数据（战斗里怎么动）。这里把三层并排摆出来，标出谁写的（手写 / AI 未审 / 没有）。
  *
- * 改动都存成这张卡的家规（char.homerules）：
- * - 「用家规覆盖」：同一个键的官方卡面数据换成你的版本（covers = 条目键）；
- * - 「从规则库添加」：5etools 里任何专长、可选特性、物品、法术，没数据化也能加到卡上，
- *   至少能看原文、记次数（资源池进人物卡和战斗）。
+ * 改一项能力 =「覆盖规则」：和资料库「新建」走同一个编辑器（LibraryEditor），存进自己的资料库；
+ * 卡在战役里就顺手放进这个战役（覆盖规则对所有成员生效，玩家放的要 DM 启用），不在战役里就给这张卡勾上。
+ * 「资料库内容」列出这张卡可以勾的：在战役里 = 战役放进来的新资源；不在 = 自己资料库里的全部。
+ * 老的卡上家规（char.homerules，自定义种族也是它）照旧能编辑、移除。
  */
 import { useMemo, useState } from 'react';
 import { HR_SOURCE, sourceKeyOf, type HomeRuleEntry, type Json, type SourceSpec } from '../../src/sheet';
@@ -16,11 +16,10 @@ import { Term } from '../components/Term';
 import { termOfKey } from '../lib/terms';
 import { Field, Panel, Tag } from '../components/ui';
 import type { Engine } from '../lib/engine';
-import { attachableOfItems, cardCampaign, combatFor, effectiveItems, newItemId, saveLibraryItem, shareItem, useHub, useLibrary, type LibraryItem } from '../lib/library';
-import { AiDatafy } from '../components/AiDatafy';
+import { cardCampaign, combatFor, effectiveItems, newItemId, newPartId, personalPicksOf, pickablesOf, saveLibraryItem, shareItem, useHub, useLibrary, type LibraryItem } from '../lib/library';
 import { ModsEditor } from '../components/ModsEditor';
-import { kindOfKey } from '../../src/library';
-import { partsFromAnswer, partsJobForKey } from '../lib/ai';
+import { LibraryEditor } from '../components/LibraryEditor';
+import { kindOfKey, modeOf } from '../../src/library';
 import { actions, stripDerived, useApp } from '../lib/store';
 import { useSync } from '../lib/sync';
 
@@ -73,6 +72,18 @@ function coveredSpec(char: Json, s: SourceSpec): SourceSpec | null {
   return { source: p[0], name: p.slice(1).join(':'), kind: 'feat' };
 }
 
+/** 5etools 原文 → 纯文字（给编辑器的「说明」）：{@tag 文字|出处} 只留文字，列表、小节一行一条 */
+const plainText = (x: unknown): string => {
+  if (typeof x === 'string') return x.replace(/\{@\w+ ([^|}]*)[^}]*\}/g, '$1');
+  if (Array.isArray(x)) return x.map(plainText).filter(Boolean).join('\n');
+  if (x && typeof x === 'object') {
+    const o = x as Json;
+    const body = plainText(o.entries ?? o.items ?? o.entry ?? '');
+    return o.name ? `${o.name}：${body}` : body;
+  }
+  return '';
+};
+
 const hasCardData = (a: Json) => !!a && ['mods', 'grants', 'choices', 'resources'].some((k) => (a[k] || []).length);
 const isAiCard = (a: Json) => !!a && (a.confidence === 'ai' || (a.resources || []).some((r: Json) => r.by === 'ai'));
 
@@ -86,13 +97,14 @@ export function SheetData(p: Props) {
   const hub = useHub(cid);
   const sync = useSync();
   const [msg, setMsg] = useState('');
-  const [ai, setAi] = useState<{ s: SourceSpec; key: string; card: Json; existing?: LibraryItem } | null>(null);
+  /** 正在改的那条（覆盖规则）：已有的就是我库里那条，没有就是新草稿 */
+  const [edit, setEdit] = useState<LibraryItem | null>(null);
   /** 生效内容（我的库 + 这个战役开着的）里给这条能力补的战斗数据 */
   const hubCombatOf = (key: string) => combatFor(key, hub);
   const campIds = new Set(effectiveItems(hub).flatMap((it) => (it.parts ?? []).map((x) => x.id)));
-  // 可选内容 = 我的库里「选了才生效」的 + 本团生效的（同一条只列一次）
+  // 资料库内容：在战役里 = 战役放进来的新资源（覆盖规则自动生效，不用勾）；不在战役里 = 自己资料库里的全部（都要勾）
   const myItems = useLibrary();
-  const pickables = attachableOfItems(myItems).filter((x, i, a) => a.findIndex((y) => y.part.id === x.part.id) === i);
+  const pickables = (cid ? pickablesOf(hub) : personalPicksOf(myItems)).filter((x, i, a) => a.findIndex((y) => y.part.id === x.part.id) === i);
   const picked: string[] = char.hrPicked || [];
   const togglePick = (hrId: string) => actions.update(p.id, (c) => {
     const cur: string[] = c.hrPicked || [];
@@ -109,13 +121,33 @@ export function SheetData(p: Props) {
   };
   const removeHr = (hrId: string) => actions.update(p.id, (c) => { c.homerules = (c.homerules || []).filter((x: HomeRuleEntry) => x.id !== hrId); });
 
-  /** 从官方数据起一条覆盖它的家规 */
-  const startCover = (s: SourceSpec, card: Json) => {
-    const base = clean(card || {}) as Json;
-    setEditing({
-      ...engine.env.abilities.hrBlank(), name: s.name, covers: sourceKeyOf(s),
-      text: `覆盖「${s.name}」`, mods: base.mods || [], grants: base.grants || [], choices: base.choices || [], resources: base.resources || [],
+  /** 改这一项能力：我库里已经有覆盖它的就打开那条，没有就起一份草稿（覆盖规则，键 = 这项能力的键） */
+  const startEdit = (s: SourceSpec, key: string) => {
+    const mine = myItems.find((it) => (it.parts ?? []).some((x) => x.key === key));
+    if (mine) { setEdit(mine); return; }
+    setEdit({
+      id: newItemId(), kind: kindOfKey(key), mode: 'rule', name: s.name,
+      text: plainText(originalEntries(engine, char, s)),
+      ref: { kind: kindOfKey(key), source: s.source, name: s.name, ...(s.cls ? { cls: s.cls } : {}), ...(s.level !== undefined ? { level: s.level } : {}) },
+      parts: [{ id: newPartId(), key, name: s.name }],
+      by: 'hand', reviewed: true,
     });
+  };
+  /** 存进资料库；在战役里就放进这个战役，不在就给这张卡勾上（不然自己的卡不套用） */
+  const saveEdit = async (it: LibraryItem): Promise<string[]> => {
+    const problems = await saveLibraryItem(it);
+    if (problems.length) return problems;
+    if (cid) {
+      const state = await shareItem(cid, it.id);
+      setMsg(state === 'pending' ? `「${it.name}」已存进你的资料库并放进本战役，等 DM 启用后生效。` : `「${it.name}」已存进你的资料库，本战役已生效。`);
+    } else {
+      actions.update(p.id, (c) => {
+        const cur: string[] = c.hrPicked || [];
+        c.hrPicked = [...new Set([...cur, ...it.parts.map((x) => x.id)])];
+      });
+      setMsg(`「${it.name}」已存进你的资料库，这张卡已套用。`);
+    }
+    return [];
   };
 
   return (
@@ -189,8 +221,8 @@ export function SheetData(p: Props) {
                             <button className="btn ghost sm danger" onClick={() => { if (confirm('删除此条家规并恢复官方规则数据？')) removeHr(hr.id); }}>恢复官方数据</button>
                           </>
                           : null)}
-                        {!isHr && sync.user && (!combat || combat.automation === 'manual' || hubC) && (
-                          <button className="btn sm" onClick={() => setAi({ s, key, card, existing: hubC?.from === 'mine' ? hubC.item : undefined })}>{hubC ? '使用 AI 重新生成…' : '使用 AI 生成规则数据…'}</button>
+                        {!isHr && sync.user && (
+                          <button className="btn sm" onClick={() => startEdit(s, key)} title="在资料库里写一条覆盖它的规则（可以用 AI 生成数据）">{hubC?.from === 'mine' ? '编辑我改的版本…' : '改这条规则…'}</button>
                         )}
                       </div>
                     </td></tr>
@@ -205,12 +237,13 @@ export function SheetData(p: Props) {
       {msg && <div className="small ok">{msg}</div>}
 
       {pickables.length > 0 && (
-        <Panel title="可选内容" aside={<span className="small muted">勾选后对当前角色生效</span>}>
+        <Panel title="资料库内容" aside={<span className="small muted">{cid ? '本战役放进来的新资源，勾上加到这张卡' : '你资料库里的内容，勾上才对这张卡生效'}</span>}>
           <div className="stack" style={{ gap: 4 }}>
             {pickables.map(({ part, item }) => (
               <label key={part.id} className="row small" style={{ gap: 6, alignItems: 'flex-start' }}>
                 <input type="checkbox" checked={picked.includes(part.id)} onChange={() => togglePick(part.id)} />
                 <span className="serif" style={{ minWidth: 100 }}>{part.name || item.name}</span>
+                <Tag tone={modeOf(item) === 'new' ? 'accent' : 'warn'}>{modeOf(item) === 'new' ? '新资源' : part.key && !part.key.startsWith('HR:') ? '覆盖' : '家规'}</Tag>
                 <span className="muted">{(part.text ?? item.text ?? '').slice(0, 120)}{(part.text ?? item.text ?? '').length > 120 ? '…' : ''}</span>
               </label>
             ))}
@@ -219,40 +252,11 @@ export function SheetData(p: Props) {
       )}
 
 
-      {ai && (
-        <AiDatafy
-          title={`使用 AI 生成「${ai.s.name}」规则数据`}
-          initial={ai.existing ? {
-            parts: ai.existing.parts.map((p) => ({
-              key: p.key, name: p.name, text: p.text, sheet: p.sheet, combat: p.combat?.entry ?? p.combat,
-            })),
-          } : undefined}
-          saveLabel="保存至我的资料库"
-          mode="both"
-          prepare={() => partsJobForKey(engine, cid, { key: ai.key, name: ai.s.name, text: '', smokeChar: stripDerived(p.char) })}
-          onSave={async (a, by) => {
-            const parts = partsFromAnswer(a, { key: ai.key, existing: ai.existing });
-            if (!parts.length) return ['AI 未返回有效规则数据。'];
-            const item: LibraryItem = {
-              id: ai.existing?.id ?? newItemId(),
-              kind: ai.existing?.kind ?? kindOfKey(ai.key),
-              name: ai.existing?.name ?? ai.s.name,
-              text: ai.existing?.text ?? `为「${ai.s.name}」生成的规则数据`,
-              parts, by, reviewed: false,
-            };
-            const problems = await saveLibraryItem(item);
-            if (problems.length) return problems;
-            if (cid) {
-              const state = await shareItem(cid, item.id);
-              setMsg(state === 'pending'
-                ? `「${item.name}」已保存至你的资料库。该条目覆盖官方规则，已提交至当前战役，待 DM 启用。`
-                : `「${item.name}」已保存至你的资料库，当前战役成员可直接使用。`);
-            } else {
-              setMsg(`「${item.name}」已保存至你的资料库，可在个人角色中选用。`);
-            }
-            return [];
-          }}
-          onClose={() => setAi(null)}
+      {edit && (
+        <LibraryEditor
+          item={edit} engine={engine} cid={cid}
+          onClose={() => setEdit(null)}
+          onSave={saveEdit}
         />
       )}
 
@@ -262,23 +266,6 @@ export function SheetData(p: Props) {
 }
 
 function FragmentRow({ children }: { children: React.ReactNode }) { return <>{children}</>; }
-
-/* ───────────── 从规则库添加 ───────────── */
-
-interface LibItem { kind: string; name: string; source: string; entries: Json[] }
-
-function libraryOf(engine: Engine): LibItem[] {
-  const d = engine.env.store.data;
-  const out: LibItem[] = [];
-  const add = (kind: string, list: Json[] | undefined) => {
-    for (const x of list || []) if (x?.name) out.push({ kind, name: x.name, source: x.source || '', entries: x.entries || [] });
-  };
-  add('feat', d.feats?.feat);
-  add('optfeature', d.optionalfeatures?.optionalfeature);
-  add('item', d.items?.item);
-  add('spell', engine.env.store.spellsAll);
-  return out;
-}
 
 /* ───────────── 家规编辑器 ───────────── */
 

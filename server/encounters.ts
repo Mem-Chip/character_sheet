@@ -53,7 +53,8 @@ export interface MapState {
   bgs: MapImage[];
   strokes: Stroke[];
   /** 参与者 id → 格子坐标（占的左上角那一格） */
-  tokens: Record<string, { x: number; y: number }>;
+  /** 棋子：格子坐标；z = 离地高度（尺，没有 = 在地面） */
+  tokens: Record<string, { x: number; y: number; z?: number }>;
   /** 参与者 id → 自定义立绘头像 dataURL */
   avatars?: Record<string, string>;
   shapes: Shape[];
@@ -175,7 +176,7 @@ export function createEncounters(d: Deps) {
         const out: Positions = {};
         for (const [id, t] of Object.entries(e.map.tokens)) {
           const c = st.combatants[id];
-          if (c) out[id] = { x: t.x, y: t.y, s: footprint(e.session!.view(id).size) };
+          if (c) out[id] = { x: t.x, y: t.y, s: footprint(e.session!.view(id).size), ...(t.z ? { z: t.z } : {}) };
         }
         return Object.keys(out).length ? out : null;
       },
@@ -426,7 +427,8 @@ export function createEncounters(d: Deps) {
         if (!dm && ownerOf(e, id) !== u.id) return '只能移动自己的棋子';
         const from = m.tokens[id];
         if (b.x == null) { delete m.tokens[id]; return null; }
-        const to = { x: coord(b.x), y: coord(b.y) };
+        // 挪棋子不改高度（飞着的还在空中）
+        const to = { x: coord(b.x), y: coord(b.y), ...(from?.z ? { z: from.z } : {}) };
         const st = e.session.state;
         const turn = !!from && st.round !== null && st.order[st.turnIndex] === id && (from.x !== to.x || from.y !== to.y);
         // 回合中，轮到的人移动：扣移动力（不够就不让走）。DM 按住 Shift 拖 = 不扣（推开、传送之类）
@@ -448,13 +450,24 @@ export function createEncounters(d: Deps) {
         }
         return null;
       }
+      case 'elev': {
+        // 离地高度（尺）：飞着、悬在空中、站在高处。只影响距离怎么量，不扣移动力
+        const id = String(b.id ?? '');
+        if (!e.session.state.combatants[id]) return '没有这个参与者';
+        if (!dm && ownerOf(e, id) !== u.id) return '只能调整自己的棋子';
+        const t = m.tokens[id];
+        if (!t) return '棋子不在地图上';
+        const z = num(b.z, -500, 5000);
+        if (z) t.z = z; else delete t.z;
+        return null;
+      }
       case 'teleport': {
         // 传送：直接把棋子放过去 —— **不扣移动力、不引发借机攻击、不进轨迹**（王车易位、任意门这类）
         const id = String(b.id ?? '');
         if (!e.session.state.combatants[id]) return '没有这个参与者';
         if (!dm && ownerOf(e, id) !== u.id) return '只能移动自己的棋子';
-        const to = { x: coord(b.x), y: coord(b.y) };
         const from = m.tokens[id];
+        const to = { x: coord(b.x), y: coord(b.y), ...(from?.z ? { z: from.z } : {}) };
         // 距离上限（尺）：给了就查，超了不许传（免得手滑传半个地图）
         if (b.maxFt != null && from) {
           const max = num(b.maxFt, 0, 1000);

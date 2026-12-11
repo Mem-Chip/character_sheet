@@ -14,7 +14,7 @@
  * - 棋子：点一下选中，右键设为目标；能控制的才拖得动，松手吸附到格子，拖的时候显示走了多少尺。选中后方向键一格一格走。
  * - 改动先在本地生效（乐观更新），再发给服务器；服务器广播回来的地图为准。
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { cellsOf, difficultExtra, footprint, gridFeet, lineCells, measureOf, pathFeet, reachOf, type Session } from '../../../src/combat';
 import { ZoneDialog } from './ZoneDialog';
 import { cellHit, coveredCells, directional, snapHalf, snapLen, spellTpl, tplLabel, tplOrigin, tplPath, type Tpl } from '../../lib/area';
@@ -25,12 +25,21 @@ import { avatarOf, effectLabel } from './shared';
 import { hoverTerm, leaveTerm } from '../../components/Term';
 import { termOfEffect } from '../../lib/terms';
 import { NumInput } from '../../components/ui';
+import { ThinScroll } from '../../components/ThinScroll';
 import { combat, type CombatUi, type MapState, type Remote } from '../../lib/combat';
 import type { Namer } from './shared';
 import { isCondition } from '../../../src/keys';
 
 type Tool = 'move' | 'measure' | 'shape' | 'pen' | 'erase' | 'fog' | 'terrain' | 'bg';
 const TOOL_CN: Record<Tool, string> = { move: '移动', measure: '测距', shape: '形状', pen: '画笔', erase: '橡皮', fog: '迷雾', terrain: '地形', bg: '底图' };
+/** 工具条按用途分组：常用 / 标注 / 布置（DM）；视图类（适应、网格）放最下面 */
+const TOOL_GROUPS: Array<{ name: string; tools: Tool[]; dm?: boolean }> = [
+  { name: '常用', tools: ['move', 'measure', 'pen'] },
+  { name: '标注', tools: ['shape', 'erase'] },
+  { name: '布置', tools: ['fog', 'terrain', 'bg'], dm: true },
+];
+/** 选项面板的标题 */
+const TOOL_TITLE: Record<Tool, string> = { move: '移动', measure: '测距', shape: '形状', pen: '画笔', erase: '橡皮', fog: '战争迷雾', terrain: '困难地形', bg: '底图' };
 const TOOL_TIP: Record<Tool, string> = {
   move: '拖动棋子移动；拖动空白处平移视图', measure: '测量两点距离（仅自己可见）；拖动时按 Q 添加折点',
   shape: '放置方形、圆形或锥形范围标记（所有成员可见）', pen: '自由绘制标记（所有成员可见）', erase: '擦除绘制的线条与形状',
@@ -175,11 +184,13 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   // 方向键：选中的棋子（自己能控制的）走一格，和拖过去一格一样算移动；DM 按住 Shift = 纯摆位置。
   // 上一步服务器还没回话就不接下一步（按住不放时不会抢跑）
   const stepRef = useRef<(dx: number, dy: number, free: boolean) => void>(() => {});
+  const elevRef = useRef<(dz: number) => void>(() => {});
   useEffect(() => {
     const DIR: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
     const walk = (e: KeyboardEvent) => {
       const d = DIR[e.key];
-      if (!d || e.ctrlKey || e.altKey || e.metaKey) return;
+      const up = e.key === 'PageUp' ? 5 : e.key === 'PageDown' ? -5 : 0;
+      if ((!d && !up) || e.ctrlKey || e.altKey || e.metaKey) return;
       const el = e.target;
       if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable)) return;
       // 焦点在备团抽屉 / 分屏 / 固定预览里时，方向键留给备团面板（翻节 / 滚动），不走棋子
@@ -187,6 +198,8 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       // 开着对话框（弹窗里的单选、下拉也用方向键）时不走
       if (!selRef.current || document.querySelector('.overlay')) return;
       e.preventDefault();
+      // PageUp / PageDown：选中的棋子升高 / 降低 5 尺
+      if (up) { elevRef.current(up); return; }
       stepRef.current(d[0], d[1], e.shiftKey);
     };
     window.addEventListener('keydown', walk);
@@ -504,10 +517,16 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   /** free：DM 按住 Shift 放下 = 不扣移动力。服务器拒绝了（移动力不够）就退回原位 */
   const placeToken = (id: string, x: number, y: number, free = false) => {
     const prev = map.tokens[id];
-    combat.patchMap((m) => { m.tokens[id] = { x, y }; });
+    combat.patchMap((m) => { m.tokens[id] = { x, y, ...(prev?.z ? { z: prev.z } : {}) }; });
     return combat.map({ action: 'token', id, x, y, free: free || undefined }).then((ok) => {
       if (!ok) combat.patchMap((m) => { if (prev) m.tokens[id] = prev; else delete m.tokens[id]; });
     });
+  };
+  elevRef.current = (dz) => {
+    const id = selRef.current;
+    const t = id ? map.tokens[id] : null;
+    if (!id || !t || !combat.canControl(id)) return;
+    combat.setElevation(id, (t.z ?? 0) + dz);
   };
   const stepping = useRef(false);
   stepRef.current = (dx, dy, free) => {
@@ -703,17 +722,29 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     return d;
   }, [st.terrain, roughDrag, roughAdd, map.grid.ox, map.grid.oy, g]);
 
+  /** 移动工具面板：选中的形状（可以设为区域）、地图上的区域清单 */
+  const selShapeOn = !!selShape && (map.shapes ?? []).some((x) => x.id === selShape);
+  const zoneList = Object.values(st.zones ?? {});
   const hint = `滚轮缩放 · 拖动空白处或按住空格平移 · 放置形状/范围法术时按住 Shift 吸附网格 · 点击棋子选中，方向键移动，右键打开菜单，Delete 移出地图，Esc 取消选中 · 双击地图标点 · 测距时按 Q 添加折点、Ctrl 分享 · DM 按住 Shift 拖动棋子不消耗移动力 · ${freeMove ? '自由移动：棋子不吸附格子，按直线量距离，拖动时按住 Alt 吸附格子' : `每格 5 尺（斜向${diagonal === '5' ? '计 5 尺' : '交替计 5/10 尺'}）`}`;
   return (
     <div className="map-root">
+      {/* 左边工具条：按用途分组；放不下时按钮先变矮、组名收成分隔线，再不够才滚（细滚动条） */}
       <div className="hud map-rail" title={hint}>
-        {(['move', 'measure', 'shape', 'pen', 'erase', ...(dm ? ['fog', 'terrain', 'bg'] : [])] as Tool[]).map((t) => (
-          <button key={t} className={tool === t ? 'on' : ''} onClick={() => { setTool(t); if (t !== 'bg') setSelBg(null); }} title={TOOL_TIP[t]}>{TOOL_CN[t]}</button>
-        ))}
-        <hr />
-        <button onClick={fit} title="缩放以适应整个地图">适应</button>
-        {dm && <button className={setup ? 'on' : ''} onClick={() => setSetup(!setup)} title="配置地图尺寸、网格对齐、底色与斜向移动规则">网格</button>}
+        <ThinScroll bodyClass="map-rail-body">
+          {TOOL_GROUPS.filter((gp) => dm || !gp.dm).map((gp) => (
+            <Fragment key={gp.name}>
+              <div className="map-rail-grp">{gp.name}</div>
+              {gp.tools.map((t) => (
+                <button key={t} className={tool === t ? 'on' : ''} onClick={() => { setTool(t); if (t !== 'bg') setSelBg(null); }} title={TOOL_TIP[t]}>{TOOL_CN[t]}</button>
+              ))}
+            </Fragment>
+          ))}
+          <div className="map-rail-grp">视图</div>
+          <button onClick={fit} title="缩放以适应整个地图">适应</button>
+          {dm && <button className={setup ? 'on' : ''} onClick={() => setSetup(!setup)} title="配置地图尺寸、网格对齐、底色与斜向移动规则">网格</button>}
+        </ThinScroll>
       </div>
+      {/* 工具条右边：当前工具的选项面板，和传送、摆棋子这类临时提示 */}
       <div className="map-fly">
       {ui.tp && (
         <div className="hud map-bar" style={{ gap: 8 }}>
@@ -722,46 +753,58 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
           <button className="btn sm ghost" onClick={() => combat.cancelTeleport()}>取消（Esc）</button>
         </div>
       )}
+      {dm && tool === 'move' && (selShapeOn || zoneList.length > 0) && (
+        <ToolPanel title={TOOL_TITLE.move} hint="区域可以直接拖动整体挪位，右键区域可编辑。">
+          {selShapeOn && (
+            <div className="map-opts-row">
+              <span className="lbl">选中的形状</span>
+              <button className="btn sm" onClick={() => setZoneOf(selShape)} title="将该形状转换为持续地形区域（支持进出或回合触发伤害/状态）">设为区域…</button>
+            </div>
+          )}
+          {zoneList.length > 0 && (
+            <div className="stack" style={{ gap: 2 }}>
+              <span className="lbl">区域</span>
+              {zoneList.map((z) => (
+                <div key={z.id} className="map-opts-row">
+                  <span className="tiny" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={z.name}>{z.name}</span>
+                  <button className="btn ghost sm" onClick={() => setZoneEdit(z.id)}>编辑</button>
+                  <button
+                    className="btn ghost sm danger"
+                    onClick={() => { if (confirm(`删除区域「${z.name}」？`)) combat.dispatch({ type: 'removeZone', id: z.id }); }}
+                  >删除</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </ToolPanel>
+      )}
+      {tool === 'measure' && (
+        <ToolPanel title={TOOL_TITLE.measure} hint="拖动测量距离，只有你看得到。拖动时按 Q 添加折点，按 Ctrl 分享给所有人。" />
+      )}
       {tool === 'shape' && (
-        <div className="hud map-bar">
-          {(['rect', 'circle', 'cone'] as ShapeKind[]).map((k) => <button key={k} className={'btn sm' + (k === shapeKind ? ' on' : '')} onClick={() => setShapeKind(k)}>{SHAPE_CN[k]}</button>)}
-          <span style={{ width: 4 }} />
-          <ColorPick color={color} onChange={setColor} />
-          <span style={{ width: 4 }} />
-          <span className="tiny faint">{shapeKind === 'rect' ? '从一角拖到对角' : shapeKind === 'circle' ? '从圆心往外拖' : '从顶点往外拖'}</span>
-        </div>
+        <ToolPanel title={TOOL_TITLE.shape} hint={shapeKind === 'rect' ? '从一角拖到对角。所有人可见，按住 Shift 吸附网格。' : shapeKind === 'circle' ? '从圆心往外拖。所有人可见，按住 Shift 吸附网格。' : '从顶点往外拖。所有人可见，按住 Shift 吸附网格。'}>
+          <div className="map-opts-row">
+            {(['rect', 'circle', 'cone'] as ShapeKind[]).map((k) => <button key={k} className={'btn sm' + (k === shapeKind ? ' on' : '')} onClick={() => setShapeKind(k)}>{SHAPE_CN[k]}</button>)}
+          </div>
+          <div className="map-opts-row"><ColorPick color={color} onChange={setColor} /></div>
+        </ToolPanel>
       )}
       {tool === 'pen' && (
-        <div className="hud map-bar">
-          <ColorPick color={color} onChange={setColor} />
-          <span style={{ width: 4 }} />
-          {WIDTHS.map((w) => <button key={w} className={'btn sm' + (w === width ? ' on' : '')} onClick={() => setWidth(w)}>{w === 3 ? '细' : w === 6 ? '中' : '粗'}</button>)}
-          <span style={{ width: 4 }} />
-          <button className="btn ghost sm" onClick={() => { if (confirm('清除你绘制的所有线条与形状？')) void combat.map({ action: 'clear', mine: true }); }}>清除我的绘制</button>
-          {dm && <button className="btn ghost sm danger" onClick={() => { if (confirm('清除所有成员绘制的线条与形状？')) void combat.map({ action: 'clear' }); }}>全部清除</button>}
-        </div>
+        <ToolPanel title={TOOL_TITLE.pen} hint="所有人可见。要擦掉，用「橡皮」。">
+          <div className="map-opts-row"><ColorPick color={color} onChange={setColor} /></div>
+          <div className="map-opts-row">
+            <span className="lbl">粗细</span>
+            {WIDTHS.map((w) => <button key={w} className={'btn sm' + (w === width ? ' on' : '')} onClick={() => setWidth(w)}>{w === 3 ? '细' : w === 6 ? '中' : '粗'}</button>)}
+          </div>
+        </ToolPanel>
       )}
-      {dm && tool === 'move' && selShape && (map.shapes ?? []).some((x) => x.id === selShape) && (
-        <div className="hud map-bar">
-          <span className="tiny faint">已选中形状</span>
-          <button className="btn sm" onClick={() => setZoneOf(selShape)} title="将该形状转换为持续地形区域（支持进出或回合触发伤害/状态）">设为区域…</button>
-        </div>
-      )}
-      {/* 地图上的持续区域：名字标签太小/可能被挡住，这里给一份清单（编辑 / 删除）；地图上也能直接拖、右键编辑 */}
-      {dm && Object.keys(st.zones ?? {}).length > 0 && (
-        <div className="hud map-bar" style={{ flexWrap: 'wrap' }}>
-          <span className="tiny faint">区域：</span>
-          {Object.values(st.zones ?? {}).map((z) => (
-            <span key={z.id} className="row" style={{ gap: 4, alignItems: 'center' }}>
-              <span className="tiny">{z.name}</span>
-              <button className="btn ghost sm" onClick={() => setZoneEdit(z.id)}>编辑</button>
-              <button
-                className="btn ghost sm danger"
-                onClick={() => { if (confirm(`删除区域「${z.name}」？`)) combat.dispatch({ type: 'removeZone', id: z.id }); }}
-              >删除</button>
-            </span>
-          ))}
-        </div>
+      {tool === 'erase' && (
+        <ToolPanel title={TOOL_TITLE.erase} hint={`按住拖动经过线条或形状即可擦除。${dm ? '' : '只能擦掉自己画的。'}`}>
+          <div className="map-opts-row">
+            <button className="btn ghost sm" onClick={() => { if (confirm('清除你绘制的所有线条与形状？')) void combat.map({ action: 'clear', mine: true }); }}>擦掉我画的</button>
+            {dm && <button className="btn ghost sm danger" onClick={() => { if (confirm('清除所有成员绘制的线条与形状？')) void combat.map({ action: 'clear' }); }}>全部擦掉</button>}
+          </div>
+        </ToolPanel>
       )}
       {zoneOf && (() => {
         const sh = (map.shapes ?? []).find((x) => x.id === zoneOf);
@@ -783,56 +826,67 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
         <ZoneDialog zone={st.zones[zoneEdit]} round={st.round} onClose={() => setZoneEdit(null)} onDone={() => setZoneEdit(null)} />
       )}
       {tool === 'fog' && dm && (
-        <div className="hud map-bar" style={{ flexWrap: 'wrap' }}>
-          <label className="tiny row" style={{ gap: 4 }}>
+        <ToolPanel
+          title={TOOL_TITLE.fog}
+          hint={map.fog?.on ? '按住拖动刷格子。你看到的是半透明的，玩家看到的是全黑，迷雾里的敌人也看不到。' : '没开：勾上「开启迷雾」后，玩家默认看不到整张地图。'}
+        >
+          <label className="map-opts-row tiny">
             <input type="checkbox" checked={!!map.fog?.on} onChange={(e) => {
               const on = e.target.checked;
               combat.patchMap((m) => { m.fog = { on, open: m.fog?.open ?? [] }; });
               void combat.map({ action: 'fog', on });
             }} /> 开启迷雾
           </label>
-          <span style={{ width: 4 }} />
-          <button className={'btn sm' + (fogOpen ? ' on' : '')} onClick={() => setFogOpen(true)}>揭开</button>
-          <button className={'btn sm' + (!fogOpen ? ' on' : '')} onClick={() => setFogOpen(false)}>遮盖</button>
-          <span style={{ width: 4 }} />
-          {FOG_SIZES.map((n) => <button key={n} className={'btn sm' + (n === fogSize ? ' on' : '')} onClick={() => setFogSize(n)} title={`笔刷 ${n}×${n} 格`}>{n} 格</button>)}
-          <span style={{ width: 4 }} />
-          <button className="btn ghost sm" onClick={() => {
-            if (!confirm('将整张地图覆盖战争迷雾？')) return;
-            combat.patchMap((m) => { m.fog = { on: true, open: [] }; });
-            void combat.map({ action: 'fog', on: true, all: 'hide' });
-          }}>全部遮盖</button>
-          <button className="btn ghost sm" onClick={() => {
-            const open: string[] = [];
-            for (let y = 0; y < map.grid.rows; y++) for (let x = 0; x < map.grid.cols; x++) open.push(`${x},${y}`);
-            combat.patchMap((m) => { m.fog = { on: m.fog?.on ?? true, open }; });
-            void combat.map({ action: 'fog', all: 'open' });
-          }}>全部揭开</button>
-          <span className="tiny faint">{map.fog?.on ? '按住拖动刷涂格子。DM 视角为半透明，玩家视角为全黑且隐藏迷雾中的敌方棋子。' : '未启用：勾选「开启迷雾」后，玩家视角将默认遮盖整张地图。'}</span>
-        </div>
+          <div className="map-opts-row">
+            <button className={'btn sm' + (fogOpen ? ' on' : '')} onClick={() => setFogOpen(true)}>揭开</button>
+            <button className={'btn sm' + (!fogOpen ? ' on' : '')} onClick={() => setFogOpen(false)}>遮盖</button>
+          </div>
+          <div className="map-opts-row">
+            <span className="lbl">笔刷</span>
+            {FOG_SIZES.map((n) => <button key={n} className={'btn sm' + (n === fogSize ? ' on' : '')} onClick={() => setFogSize(n)} title={`笔刷 ${n}×${n} 格`}>{n} 格</button>)}
+          </div>
+          <div className="map-opts-row">
+            <button className="btn ghost sm" onClick={() => {
+              if (!confirm('将整张地图覆盖战争迷雾？')) return;
+              combat.patchMap((m) => { m.fog = { on: true, open: [] }; });
+              void combat.map({ action: 'fog', on: true, all: 'hide' });
+            }}>全部遮盖</button>
+            <button className="btn ghost sm" onClick={() => {
+              const open: string[] = [];
+              for (let y = 0; y < map.grid.rows; y++) for (let x = 0; x < map.grid.cols; x++) open.push(`${x},${y}`);
+              combat.patchMap((m) => { m.fog = { on: m.fog?.on ?? true, open }; });
+              void combat.map({ action: 'fog', all: 'open' });
+            }}>全部揭开</button>
+          </div>
+        </ToolPanel>
       )}
       {tool === 'terrain' && dm && (
-        <div className="hud map-bar" style={{ flexWrap: 'wrap' }}>
-          <button className={'btn sm' + (roughAdd ? ' on' : '')} onClick={() => setRoughAdd(true)}>刷上困难地形</button>
-          <button className={'btn sm' + (!roughAdd ? ' on' : '')} onClick={() => setRoughAdd(false)}>擦掉</button>
-          <span style={{ width: 4 }} />
-          {FOG_SIZES.map((n) => <button key={n} className={'btn sm' + (n === roughSize ? ' on' : '')} onClick={() => setRoughSize(n)} title={`笔刷 ${n}×${n} 格`}>{n} 格</button>)}
-          <span style={{ width: 4 }} />
-          <button className="btn ghost sm" disabled={!st.terrain?.difficult.length} onClick={() => {
-            if (!confirm('擦掉地图上所有的困难地形？')) return;
-            combat.dispatch({ type: 'setTerrain', clear: true });
-          }}>全部擦掉</button>
-          <span className="tiny faint">按住拖动刷格子。所有人可见，走进去每格多花 5 尺；可以撤销。</span>
-        </div>
+        <ToolPanel title={TOOL_TITLE.terrain} hint="按住拖动刷格子。所有人可见，走进去每格多花 5 尺；可以撤销。">
+          <div className="map-opts-row">
+            <button className={'btn sm' + (roughAdd ? ' on' : '')} onClick={() => setRoughAdd(true)}>刷上</button>
+            <button className={'btn sm' + (!roughAdd ? ' on' : '')} onClick={() => setRoughAdd(false)}>擦掉</button>
+          </div>
+          <div className="map-opts-row">
+            <span className="lbl">笔刷</span>
+            {FOG_SIZES.map((n) => <button key={n} className={'btn sm' + (n === roughSize ? ' on' : '')} onClick={() => setRoughSize(n)} title={`笔刷 ${n}×${n} 格`}>{n} 格</button>)}
+          </div>
+          <div className="map-opts-row">
+            <button className="btn ghost sm danger" disabled={!st.terrain?.difficult.length} onClick={() => {
+              if (!confirm('擦掉地图上所有的困难地形？')) return;
+              combat.dispatch({ type: 'setTerrain', clear: true });
+            }}>全部擦掉</button>
+          </div>
+        </ToolPanel>
       )}
-      {tool === 'erase' && <div className="hud map-bar tiny faint">按住拖动经过线条或形状即可擦除。{dm ? '' : '仅可擦除自己绘制的内容。'}</div>}
       {tool === 'bg' && dm && (
-        <BgBar
-          map={map} sel={selBgRef.current} onSel={setSelBg}
-          center={() => { const el = box.current!; return { x: (el.clientWidth / 2 - view.x) / view.k, y: (el.clientHeight / 2 - view.y) / view.k }; }}
-        />
+        <ToolPanel title={TOOL_TITLE.bg}>
+          <BgBar
+            map={map} sel={selBgRef.current} onSel={setSelBg}
+            center={() => { const el = box.current!; return { x: (el.clientWidth / 2 - view.x) / view.k, y: (el.clientHeight / 2 - view.y) / view.k }; }}
+          />
+        </ToolPanel>
       )}
-      {setup && dm && <MapSetup map={map} />}
+      {setup && dm && <ToolPanel title="网格" onClose={() => setSetup(false)}><MapSetup map={map} /></ToolPanel>}
       {offMap.length > 0 && (
         <div className="hud map-bar">
           <span className="tiny faint">未放置：</span>
@@ -976,6 +1030,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
                 return lb.cond ? { kind: 'condition', name: lb.cond } : termOfEffect(e);
               }).find(Boolean);
               const tipParts = [
+                t.z ? `离地 ${t.z} 尺` : '',
                 conc ? `专注·${conc.name}` : '',
                 down && !proneOf[id] ? (c.live.stable ? '倒地（稳定）' : '倒地（濒死）') : '',
                 ...(effOf[id] ?? []),
@@ -1042,6 +1097,12 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
                       <circle r={Math.max(7 / view.k, r * 0.28)} />
                       <text dy="0.35em" fontSize={Math.max(9 / view.k, r * 0.3)}>{effOf[id].length}</text>
                     </g>
+                  )}
+                  {/* 离地高度：棋子上方一个小标签（↑ 飞着 / ↓ 在地下） */}
+                  {!!t.z && (
+                    <text className="elev-badge" y={-bodyR - Math.max(4 / view.k, r * 0.08)} fontSize={Math.max(10 / view.k, r * 0.3)}>
+                      {t.z > 0 ? '↑' : '↓'}{Math.abs(t.z)} 尺
+                    </text>
                   )}
                   {aimed[id] && (
                     <g className="aim-badge" transform={`translate(${r * 0.62} ${-r * 0.62})`}>
@@ -1221,7 +1282,7 @@ function BgBar({ map, sel, onSel, center }: { map: MapState; sel: string | null;
     return { x: Math.round(gr.ox + (gridW - w) / 2), y: Math.round(gr.oy + (gridH - h) / 2), w, h };
   };
   return (
-    <div className="hud map-bar wrap">
+    <div className="map-opts-row">
       <label className="btn sm" title="支持多选图片，新底图将置于当前视图中心">
         {busy ? `上传中…（还剩 ${busy} 张）` : '上传底图'}
         <input type="file" accept="image/*" multiple hidden disabled={!!busy} onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) void upload(fs); }} />
@@ -1257,7 +1318,7 @@ function MapSetup({ map }: { map: MapState }) {
   const gr = map.grid;
   const put = (p: Partial<MapState['grid']>) => void combat.map({ action: 'grid', ...gr, ...p });
   return (
-    <div className="hud map-bar wrap">
+    <>
       <label className="row tiny" style={{ gap: 4 }}>大小<NumInput min={1} max={200} value={gr.cols} onChange={(n) => put({ cols: n })} />×<NumInput min={1} max={200} value={gr.rows} onChange={(n) => put({ rows: n })} />格</label>
       <label className="row tiny" style={{ gap: 4 }}>一格<NumInput min={8} max={400} value={gr.size} onChange={(n) => put({ size: n })} />像素</label>
       <label className="row tiny" style={{ gap: 4 }}>偏移<NumInput min={-400} max={400} value={gr.ox} onChange={(n) => put({ ox: n })} /><NumInput min={-400} max={400} value={gr.oy} onChange={(n) => put({ oy: n })} /></label>
@@ -1282,7 +1343,7 @@ function MapSetup({ map }: { map: MapState }) {
           <option value="5-10-5">交替 5 / 10 尺</option>
         </select>
       </label>
-    </div>
+    </>
   );
 }
 
@@ -1352,5 +1413,21 @@ function OriginDot({ t, k, color }: { t: Tpl; k: number; color?: string }) {
       <path d={`M${o.x - a} ${o.y}H${o.x + a}M${o.x} ${o.y - a}V${o.y + a}`} strokeWidth={1.5 / k} />
       <circle cx={o.x} cy={o.y} r={r} strokeWidth={1.5 / k} />
     </g>
+  );
+}
+
+/** 工具选项面板：贴在工具条右边，标题 + 几行选项 + 一句提示；放不下时里面滚（细滚动条） */
+function ToolPanel({ title, hint, onClose, children }: { title: string; hint?: string; onClose?: () => void; children?: React.ReactNode }) {
+  return (
+    <div className="hud map-opts">
+      <div className="map-opts-head">
+        <span>{title}</span>
+        {onClose && <button className="map-opts-x" onClick={onClose} title="收起" aria-label="收起">×</button>}
+      </div>
+      <ThinScroll bodyClass="map-opts-body">
+        {children}
+        {hint && <div className="tiny faint">{hint}</div>}
+      </ThinScroll>
+    </div>
   );
 }

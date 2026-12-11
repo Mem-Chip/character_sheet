@@ -10,12 +10,11 @@
 import { useSyncExternalStore } from 'react';
 import { RULE_FILES } from '../../src/bridge/rule-files';
 import { RuleBook, encounterLayers } from '../../src/combat';
-import { coveredKeysOf, hasSheetData, homeRuleOf, homeRulesFor, houseRulesFor, namesOf, ruleKeyOf, sourcesOfItem, usesOwnLibrary, type LibraryItem, type ResPart, type ShareState, type ShareView } from '../../src/library';
+import { coveredKeysOf, homeRuleOf, homeRulesFor, houseRulesFor, namesOf, ruleKeyOf, sourcesOfItem, usesOwnLibrary, type LibraryItem, type ResPart, type ShareState, type ShareView } from '../../src/library';
 import type { CampaignData, CharData, HomeRuleEntry } from '../../src/sheet';
 import { api } from './api';
 import type { Engine } from './engine';
 import { getSync, subscribeSync } from './sync';
-import { isHomeruleKey } from '../../src/keys';
 
 export type { LibraryItem, ResPart, ShareState, ShareView };
 
@@ -194,6 +193,9 @@ export function installLibrary(engine: Engine): void {
     const picked = new Set(((char as { hrPicked?: string[] }).hrPicked ?? []) as string[]);
     // 自制书条目的 part 是按它自己的特性键生效的（只有选了这个子职的卡才有那些特性），不用在卡上勾
     for (const it of libraryNow()) if (it.brew) for (const pt of it.parts ?? []) picked.add(pt.id);
+    // 自制种族：卡上选了这个种族就生效
+    const race = (char as { race?: string }).race;
+    if (race) for (const it of libraryNow()) if (it.kind === 'race' && it.name === race) for (const pt of it.parts ?? []) picked.add(pt.id);
     return pickedRulesOf(libraryNow(), picked);
   };
   // 我库里带的来源书只用来**装数据文件**，不算「启用的书」（否则导入一条就放开整本书）
@@ -248,10 +250,21 @@ export function combatPartOf(h: Hub | null, key: string, ownerId?: number): { pa
   return null;
 }
 
-/** 生效内容里「选了才生效」的条目（人物卡上勾选） */
+/**
+ * 战役里的卡要自己勾的那些：战役生效内容里的**新资源**（覆盖规则对所有角色生效，不用勾）。
+ * 自制种族不在这里（卡上选了这个种族就生效），自制书的特性 / 法术也不在（选了子职、学了法术就有）。
+ */
 export function pickablesOf(h: Hub | null): Array<{ part: ResPart; item: LibraryItem }> {
-  return effectiveParts(h).filter(({ part }) => part.pickable);
+  return effectiveParts(h).filter(({ part, item }) => item.kind !== 'race' && !!homeRuleOf(part, item)?.pickable);
 }
+
+/**
+ * 不在战役里的卡要自己勾的那些：我资料库里会改到卡面的全部（新资源、覆盖规则都要勾 —— 免得建一条就悄悄改了所有的卡）。
+ * 只有战斗数据的覆盖不列（本地遭遇里自动用上，勾不勾一样）；自制种族、自制书的内容也不列。
+ */
+export const personalPicksOf = (items: LibraryItem[]): Array<{ part: ResPart; item: LibraryItem }> =>
+  items.filter((it) => !it.brew && it.kind !== 'race')
+    .flatMap((item) => (item.parts ?? []).filter((p) => !!homeRuleOf(p, item)).map((part) => ({ part, item })));
 
 /** 卡上勾了的那几条 part → 卡面家规（没勾的一条都不给） */
 export function pickedRulesOf(items: LibraryItem[], picked: Set<string>): HomeRuleEntry[] {
@@ -265,14 +278,6 @@ export function pickedRulesOf(items: LibraryItem[], picked: Set<string>): HomeRu
   }
   return out;
 }
-
-/** 资料库里「能套到卡上」的那些 part（有卡面数据、能覆盖官方、或者带战斗数据） */
-export const attachableOfItems = (items: LibraryItem[]): Array<{ part: ResPart; item: LibraryItem }> =>
-  items.flatMap((item) => (item.parts ?? []).filter((p) => hasSheetData(p) || p.combat || (p.key && !isHomeruleKey(p.key))).map((part) => ({ part, item })));
-
-/** 一堆条目里「选了才生效」的那些（人物卡把你的库和本团并起来列） */
-export const pickablesOfItems = (items: LibraryItem[]): Array<{ part: ResPart; item: LibraryItem }> =>
-  items.flatMap((item) => (item.parts ?? []).filter((p) => p.pickable).map((part) => ({ part, item })));
 
 /**
  * 某个条目键的战斗数据在哪：先看我自己的库（层更高），再看本团挂着的。

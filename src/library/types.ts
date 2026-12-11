@@ -36,6 +36,12 @@ export interface LibraryItem {
   id: string;
   /** 类别：feat / spell / item / subclass / classFeature / race / optfeature / homerule / monster… */
   kind: string;
+  /**
+   * 新建时选的「这是什么」，决定它怎么生效（没有 = 老数据，按内容推断，见 rules.ts 的 modeOf）：
+   * - new：新资源（自制专长、法术、物品、子职…，或者从 5etools 引进的）—— 要在人物卡上自己添加；
+   * - rule：覆盖规则（改官方的某一条，或者对所有角色都生效的家规）—— 放进战役后对战役里所有角色生效。
+   */
+  mode?: ItemMode;
   name: string;
   /** 总说明（原文摘要 / 家规正文） */
   text: string;
@@ -52,6 +58,9 @@ export interface LibraryItem {
   rev?: number;
   updated?: number;
 }
+
+/** 资料库条目的两种：新资源 / 覆盖规则 */
+export type ItemMode = 'new' | 'rule';
 
 /** 挂到战役的状态：auto = 新内容挂着就生效；pending = 覆盖官方待 DM 点头；on / off = DM 开关的结果 */
 export type ShareState = 'auto' | 'pending' | 'on' | 'off';

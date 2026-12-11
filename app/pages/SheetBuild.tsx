@@ -9,8 +9,8 @@ import { Entries } from '../components/Entries';
 import { Term } from '../components/Term';
 import { StartingEquipmentDialog } from '../components/StartingEquipmentDialog';
 import type { Engine } from '../lib/engine';
-import { actions } from '../lib/store';
-import { libraryNow } from '../lib/library';
+import { actions, useApp } from '../lib/store';
+import { cardCampaign, effectiveItems, libraryNow, useHub } from '../lib/library';
 import { staleFeatDecisions } from '../../src/keys';
 
 interface Props { engine: Engine; id: string; char: CharData; sheet: Record<string, Json> }
@@ -30,6 +30,10 @@ function Basics({ engine, id, char }: Props) {
     ? [Object.keys(cur).find((k) => cur[k] === 2) || '', Object.keys(cur).find((k) => cur[k] === 1) || '']
     : [...Object.keys(cur), '', '', ''].slice(0, 3);
   const [slots, setSlots] = useState<string[]>(init);
+  // 资料库里的自制种族：卡在战役里 = 这个战役放进来的，不在 = 我自己资料库里的
+  const cid = cardCampaign(useApp().cards[id]);
+  const hub = useHub(cid);
+  const libRaces = (cid ? effectiveItems(hub) : libraryNow()).filter((it) => it.kind === 'race' && !env.store.races2024.some((r) => r.name === it.name));
   const from = backgroundBonusFrom(bg);
   const writeSlots = (next: string[]) => {
     setSlots(next);
@@ -73,7 +77,7 @@ function Basics({ engine, id, char }: Props) {
               {((char.homerules || []) as Json[]).filter((h) => h.name && !h.covers && !env.store.races2024.some((r) => r.name === h.name))
                 .map((h) => <option key={String(h.id)} value={String(h.name)}>{String(h.name)}（自建）</option>)}
               {/* 资料库里的种族（自建）：名字就是卡上存的种族名 */}
-              {libraryNow().filter((it) => it.kind === 'race' && !env.store.races2024.some((r) => r.name === it.name))
+              {libRaces
                 .map((it) => <option key={it.id} value={it.name}>{it.name}（资料库）</option>)}
               <option value="__new">＋ 自定义种族…</option>
             </select>

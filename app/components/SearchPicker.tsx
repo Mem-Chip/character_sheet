@@ -19,6 +19,8 @@ export function SearchPicker(p: {
   engine: Engine;
   /** 拼任务时的战役上下文（按这个团的资料算探针角色） */
   cid?: string | null;
+  /** 对话框标题（引进 / 找要改的规则） */
+  title?: string;
   onPick: (draft: LibraryItem) => void;
   onClose: () => void;
 }) {
@@ -72,12 +74,12 @@ export function SearchPicker(p: {
   };
 
   return (
-    <Dialog title="搜索规则条目" onClose={p.onClose} footer={<>
+    <Dialog title={p.title ?? "搜索规则条目"} onClose={p.onClose} footer={<>
       <span className="small muted" style={{ flex: 1 }}>
         {all ? `索引共 ${all.length} 条：法术、物品、专长、可选特性、种族、职业 / 子职特性、状态…` : busy ? '正在加载原文…' : ''}
       </span>
       <button className="btn" onClick={p.onClose}>取消</button>
-      <button className="btn primary" disabled={!pick || busy} onClick={use}>导入条目</button>
+      <button className="btn primary" disabled={!pick || busy} onClick={use}>下一步</button>
     </>}>
       <div className="stack" style={{ gap: 8 }}>
         <div className="row" style={{ gap: 6 }}>
@@ -89,7 +91,7 @@ export function SearchPicker(p: {
         </div>
         {err && <div className="dangerline small">{err}</div>}
         {!all && !err && <div className="small muted">正在加载搜索索引（约 3 MB，首次加载后将缓存在本地）…</div>}
-        {all && !q.trim() && <div className="small muted">输入名称以搜索。选中条目后将自动填入标识与原文，点击「导入条目」即可进入编辑器。</div>}
+        {all && !q.trim() && <div className="small muted">输入名称以搜索。选中后会带出它的原文，点「下一步」进入编辑。</div>}
         {q.trim() && !hits.length && <div className="small muted">未找到匹配条目。</div>}
         {hits.length > 0 && (
           <div className="stack" style={{ gap: 2, maxHeight: '38vh', overflow: 'auto' }}>

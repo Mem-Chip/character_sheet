@@ -469,11 +469,7 @@ polyline.erasing { opacity: .25; }
 }
 .battle.detail-open { --left: var(--detail); --cardw: var(--detail); }
 .battle.detail-open .map-rail { display: none; }
-/* 细滚动条：默认的那种又粗又带箭头，占地方 */
-.battle * { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
-.battle ::-webkit-scrollbar { width: 6px; height: 6px; }
-.battle ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 3px; }
-.battle ::-webkit-scrollbar-button { display: none; }
+/* 细滚动条见文件末尾（全站统一） */
 /* 拖边改尺寸的把手：贴在浮层边上的一条细线，悬停变色 */
 .hud-resize { position: absolute; z-index: 2; }
 .hud-resize.n { left: 12px; right: 12px; top: -4px; height: 8px; cursor: ns-resize; }
@@ -550,16 +546,32 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .ini-chip.drop { background: var(--accent-bg); outline: 2px dashed var(--accent); outline-offset: -2px; }
 .ini-chip[draggable="true"] { cursor: grab; }
 
-/* 左边工具条（竖排，两个字的按钮，不用图标） */
-.map-rail { top: calc(var(--g) * 2 + var(--top)); left: var(--g); width: var(--rail); padding: 4px; display: grid; gap: 2px; }
-.map-rail > button { height: 34px; border: 0; border-radius: var(--r); background: none; cursor: pointer; font-size: 12.5px; color: var(--ink-2); }
-.map-rail > button:hover { background: var(--panel-2); color: var(--ink); }
-.map-rail > button.on { background: var(--accent); color: var(--accent-ink); }
-.map-rail > hr { border: 0; border-top: 1px solid var(--line); margin: 3px 2px; }
-/* 工具的选项、摆棋子：贴在工具条右边 */
-.map-fly { position: absolute; z-index: 20; top: calc(var(--g) * 2 + var(--top)); left: calc(var(--g) * 2 + var(--left)); display: grid; gap: var(--g); justify-items: start; max-width: calc(100% - var(--rail) - var(--log) - var(--g) * 5); }
+/* 左边工具条（竖排，两个字的按钮，不用图标），按用途分组。
+ * 高度最多到左下人物框上沿（--avail）；放不下时按钮先从 34 像素缩到 26、组名收成一条分隔线，还不够才滚动（细滚动条）。 */
+.battle { --avail: max(120px, calc(100% - var(--g) * 4 - var(--top) - var(--charh))); }
+.map-rail { top: calc(var(--g) * 2 + var(--top)); left: var(--g); width: var(--rail); padding: 4px; display: flex; flex-direction: column; max-height: var(--avail); }
+.map-rail > .thin-scroll { flex: 0 1 auto; }
+.map-rail-body { display: flex; flex-direction: column; gap: 2px; }
+.map-rail-body > button { flex: 0 1 34px; min-height: 26px; border: 0; border-radius: var(--r); background: none; cursor: pointer; font-size: 12.5px; color: var(--ink-2); padding: 0; }
+.map-rail-body > button:hover { background: var(--panel-2); color: var(--ink); }
+.map-rail-body > button.on { background: var(--accent); color: var(--accent-ink); }
+.map-rail-grp { flex: 0 40 17px; min-height: 0; overflow: hidden; font-size: 10px; line-height: 17px; color: var(--ink-3); text-align: center; letter-spacing: .12em; }
+.map-rail-grp:not(:first-child) { border-top: 1px solid var(--line); margin-top: 3px; }
+/* 工具的选项面板、传送 / 摆棋子提示：贴在工具条右边，高度同样到人物框上沿为止 */
+.map-fly { position: absolute; z-index: 20; top: calc(var(--g) * 2 + var(--top)); left: calc(var(--g) * 2 + var(--left)); display: flex; flex-direction: column; align-items: flex-start; gap: var(--g); max-width: calc(100% - var(--rail) - var(--log) - var(--g) * 5); max-height: var(--avail); }
+.map-fly > * { flex: 0 0 auto; }
 .map-fly .hud { position: static; }
 .map-fly .map-bar { border: 0; padding: 6px 10px; }
+.map-opts { width: 280px; max-width: 100%; display: flex; flex-direction: column; flex: 0 1 auto !important; min-height: 0; overflow: hidden; }
+.map-opts-head { display: flex; align-items: center; gap: 6px; padding: 7px 10px 6px; border-bottom: 1px solid var(--line); font-family: var(--font-display); font-weight: 600; font-size: 13px; color: var(--accent); letter-spacing: .04em; flex: none; }
+.map-opts-head > span { flex: 1; }
+.map-opts-x { border: 0; background: none; cursor: pointer; color: var(--ink-3); font-size: 16px; line-height: 1; padding: 0 2px; }
+.map-opts-x:hover { color: var(--ink); }
+.map-opts > .thin-scroll { flex: 0 1 auto; }
+.map-opts-body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.map-opts-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.map-opts .lbl { font-size: 11.5px; color: var(--ink-3); margin-right: 2px; }
+.map-opts .map-opts-row > .lbl { min-width: 30px; }
 .battle.drawer-open .map-fly { left: calc(var(--g) * 3 + var(--left) + var(--drawer)); }
 
 /* 左边抽屉：参与者 / 角色详情 */
@@ -1020,6 +1032,11 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 @keyframes ping-wave { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
 .eff-badge circle { fill: var(--warn); stroke: var(--panel); stroke-width: 1.5; }
 .eff-badge text { fill: var(--panel); font-weight: 700; }
+/* 离地高度：棋子上方的小字，描一圈底色好认 */
+.elev-badge { text-anchor: middle; fill: var(--accent); font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.ctx-elev { display: flex; align-items: center; gap: 4px; padding: 4px 10px; font-size: 12.5px; }
+.ctx-elev > span:first-child { flex: 1; color: var(--ink-2); }
+.ctx-elev input { width: 56px; text-align: center; }
 .ctx-menu { position: fixed; z-index: 60; max-height: 80vh; overflow: auto; }
 .ctx-conds { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px 8px; max-width: 280px; }
 .ctx-conds button { font-size: 12px; padding: 2px 8px; border: 1px solid var(--line-2); border-radius: 12px; background: none; cursor: pointer; color: var(--ink-2); }
@@ -1227,7 +1244,7 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .nt-toc-i { font-size: 12.5px; }
 
 .nt-center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.nt-tabs { display: flex; align-items: flex-end; gap: 2px; padding: 6px 8px 0; background: var(--panel-2); border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; scrollbar-width: thin; }
+.nt-tabs { display: flex; align-items: flex-end; gap: 2px; padding: 6px 8px 0; background: var(--panel-2); border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
 .nt-tab { display: flex; align-items: center; gap: 4px; max-width: 230px; height: 30px; padding: 0 6px 0 10px; border: 1px solid var(--line); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--panel-2); color: var(--ink-2); cursor: pointer; font-size: 13px; user-select: none; flex: none; }
 .nt-tab:hover { color: var(--ink); }
 .nt-tab.on { background: var(--panel); color: var(--ink); border-color: var(--line-2); position: relative; top: 1px; box-shadow: inset 0 2px 0 var(--accent); }
@@ -1389,3 +1406,38 @@ body.dragging-size { cursor: grabbing; user-select: none; }
   padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel, var(--bg)); box-shadow: 0 4px 14px rgba(0, 0, 0, .18); white-space: nowrap;
 }
 .die-menu input { width: 56px; }
+
+/* 细滚动条（app/components/ThinScroll.tsx）：原生滚动条藏起来，右边画一条 3 像素的滑块；上下还有内容的那头淡出 */
+.thin-scroll { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.thin-scroll > .thin-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.thin-scroll > .thin-body::-webkit-scrollbar { display: none; }
+.thin-scroll.up > .thin-body { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px); mask-image: linear-gradient(to bottom, transparent, #000 14px); }
+.thin-scroll.down > .thin-body { -webkit-mask-image: linear-gradient(to top, transparent, #000 14px); mask-image: linear-gradient(to top, transparent, #000 14px); }
+.thin-scroll.up.down > .thin-body { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
+.thin-bar { position: absolute; right: -2px; width: 9px; cursor: pointer; touch-action: none; opacity: 0; transition: opacity .2s; z-index: 1; }
+.thin-bar::after { content: ''; position: absolute; top: 0; bottom: 0; right: 3px; width: 3px; border-radius: 2px; background: var(--ink-3); }
+.thin-bar:hover::after { width: 5px; right: 2px; }
+.thin-scroll:hover > .thin-bar, .thin-scroll.active > .thin-bar { opacity: .75; }
+
+/* 资料库「新建」：两张大卡片（新资源 / 覆盖规则）、新资源的类别格子 */
+.newpick { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.newpick.kinds { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.newpick-card { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-lg); background: var(--panel-2); color: var(--ink); cursor: pointer; font: inherit; font-size: 13px; line-height: 1.5; }
+.newpick-card b { font-family: var(--font-display); font-size: 15px; color: var(--accent); letter-spacing: .04em; }
+.newpick.kinds .newpick-card { padding: 9px 12px; }
+.newpick.kinds .newpick-card b { font-size: 14px; }
+.newpick-card .faint { font-size: 12px; }
+.newpick-card:hover { border-color: var(--accent); background: var(--accent-bg); }
+/* 编辑器顶上：这条是什么、怎么生效 */
+.lib-mode { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel-2); font-size: 12.5px; }
+
+/* 细滚动条（全站）：浏览器默认的又宽又带箭头。Chrome / Edge 用 ::-webkit-scrollbar 画 6 像素的；
+ * Firefox 不认那个，用 scrollbar-width: thin（两样都写的话 Chrome 会改用 thin，反而更宽，所以分开） */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--ink-3); }
+::-webkit-scrollbar-button { display: none; }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+}

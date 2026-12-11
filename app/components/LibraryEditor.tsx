@@ -7,8 +7,8 @@
  */
 import { useState } from 'react';
 import {
-  BREW_CASTERS, BREW_SCHOOLS, blankSpellForm, brewFeatureKeys, brewSource, checkBrew, formOfSpell, hasSheetData, isOwnBrewKey, keyProblem, normalizeBrew, spellOfForm,
-  type Brew, type LibraryItem, type ResPart, type SpellForm,
+  BREW_CASTERS, BREW_SCHOOLS, blankSpellForm, brewFeatureKeys, brewSource, checkBrew, formOfSpell, hasSheetData, isOwnBrewKey, keyProblem, modeOf, normalizeBrew, spellOfForm,
+  type Brew, type ItemMode, type LibraryItem, type ResPart, type SpellForm,
 } from '../../src/library';
 import type { Json } from '../../src/sheet';
 import { AiDatafy } from './AiDatafy';
@@ -36,6 +36,7 @@ interface DraftPart {
 }
 interface Draft {
   id: string; kind: string; name: string; text: string; by: string; reviewed: boolean; parts: DraftPart[];
+  /** 新资源（卡上添加才生效）/ 覆盖规则（对范围里所有角色生效） */ mode: ItemMode;
   /** 自制书 JSON（空 = 没有；子职用） */ brew: string;
   /** 新法术的表单（类别是「法术」、又不是覆盖官方法术时用；null = 还没填过，按缺省值） */ spell: SpellForm | null;
 }
@@ -47,6 +48,7 @@ const partToDraft = (p: ResPart): DraftPart => ({
 });
 const itemToDraft = (it: LibraryItem): Draft => ({
   id: it.id, kind: it.kind || 'homerule', name: it.name, text: it.text, by: it.by, reviewed: it.reviewed,
+  mode: modeOf(it),
   parts: (it.parts ?? []).map(partToDraft),
   brew: it.brew?.subclass.length ? pretty({ subclass: it.brew.subclass, subclassFeature: it.brew.subclassFeature, ...(it.brew.spell?.length ? { spell: it.brew.spell } : {}) }) : '',
   spell: it.brew?.spell?.[0] ? formOfSpell(it.brew.spell[0]) : null,
@@ -111,6 +113,17 @@ export function LibraryEditor(p: {
     return k || `HR:${raw.id}`;
   };
   const keyOfPart = (raw: DraftPart) => keyOf(raw, d.parts.indexOf(raw));
+  /** 有没有哪条写的是官方键（覆盖 / 引进的那条）；自制书自己的键不算 */
+  const official = d.parts.some((x, i) => { const k = keyOf(x, i); return !isHomeruleKey(k) && !k.startsWith(`${mySrc}:`); });
+  const isNewMode = d.mode === 'new';
+  /** 已经存过的（服务器给过版本号）；草稿（新建、从卡上「改这条规则」起的）没有 */
+  const saved = p.item.rev != null || p.item.updated != null;
+  /** 这条怎么生效：一句话 */
+  const howItWorks = isNewMode
+    ? (newSpell ? '保存后，所选职业学法术时能选到它。' : isSub ? '保存后，选子职时能选到它。' : d.kind === 'race' ? '保存后，建卡时的种族列表里能选到它，选了就生效。'
+      : official ? '保存后，人物卡上就能选到它。' : '保存后，到人物卡「数据」页勾选，才会加到那张卡上。') + '放进战役后，战役里的角色也能用。'
+    : (official ? '有这项能力的角色都按这里算。放进战役后对所有成员生效（玩家放进的要 DM 启用）。' : '放进战役后，战役里每张卡都会加上（玩家放进的要 DM 启用）。')
+      + '不在战役里的卡，要在「数据」页勾选才生效。';
   const setSpell = (patch: Partial<SpellForm>) => setD((s) => ({ ...s, spell: { ...(s.spell ?? blankSpellForm()), ...patch } }));
   const setPart = (i: number, patch: Partial<DraftPart>) => setD((s) => ({ ...s, parts: s.parts.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
 
@@ -148,7 +161,7 @@ export function LibraryEditor(p: {
     if (bad.length) { setProblems(bad); return; }
     try {
       const r = await p.onSave({
-        id: d.id, kind: d.kind, name: d.name.trim(), text: d.text, parts, by: d.by, reviewed: d.reviewed,
+        id: d.id, kind: d.kind, mode: d.mode, name: d.name.trim(), text: d.text, parts, by: d.by, reviewed: d.reviewed,
         ...(db.brew ? { brew: db.brew } : {}),
         ...(p.item.source ? { source: p.item.source } : {}),
         ...(p.item.ref ? { ref: p.item.ref } : {}),
@@ -158,7 +171,7 @@ export function LibraryEditor(p: {
   };
 
   return (
-    <Dialog title={ro ? d.name : p.item.name ? `编辑「${p.item.name}」` : '新建条目'} onClose={p.onClose} footer={<>
+    <Dialog title={ro ? d.name : saved ? `编辑「${p.item.name}」` : isNewMode ? `新建资源 · ${kindLabel(d.kind)}` : official ? '覆盖规则' : '新建家规'} onClose={p.onClose} footer={<>
       {!ro && d.by !== 'hand' && <label className="row small"><input type="checkbox" checked={d.reviewed} onChange={(e) => setD({ ...d, reviewed: e.target.checked })} />已人工审核</label>}
       <span style={{ flex: 1 }} />
       {!ro && p.onDelete && <button className="btn ghost sm danger" onClick={() => { if (confirm(`删除「${d.name}」？此操作将同时从已挂载的战役中移除该条目。`)) p.onDelete!(); }}>删除</button>}
@@ -166,13 +179,26 @@ export function LibraryEditor(p: {
       {!ro && <button className="btn primary" disabled={!d.name.trim()} onClick={() => void save()}>保存</button>}
     </>}>
       <div className="stack" style={{ gap: 8 }}>
+        <div className="lib-mode">
+          <Tag tone={isNewMode ? 'accent' : 'warn'}>{isNewMode ? `新资源 · ${kindLabel(d.kind)}` : official ? '覆盖规则' : '家规'}</Tag>
+          <span className="muted" style={{ flex: 1, minWidth: 200 }}>{howItWorks}</span>
+          {/* 没写官方键、也不是自制书的：可以在「新资源」和「家规」之间换（老数据也许当初想建的是新资源） */}
+          {!ro && !official && !isSub && !newSpell && (
+            <select value={d.mode} onChange={(e) => setD({ ...d, mode: e.target.value as ItemMode })} title="怎么生效">
+              <option value="new">在人物卡上添加才生效</option>
+              <option value="rule">对所有角色生效（家规）</option>
+            </select>
+          )}
+        </div>
         <div className="row" style={{ gap: 8 }}>
           <Field label="名称" style={{ flex: 1 }}><input value={d.name} readOnly={ro} onChange={(e) => setD({ ...d, name: e.target.value })} /></Field>
-          <Field label="类别">
-            <select value={d.kind} disabled={ro} onChange={(e) => setD({ ...d, kind: e.target.value })}>
-              {KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-          </Field>
+          {isNewMode && !official && (
+            <Field label="类别">
+              <select value={d.kind} disabled={ro} onChange={(e) => setD({ ...d, kind: e.target.value })}>
+                {KINDS.filter(([v]) => v !== 'classFeature' && v !== 'subclassFeature' && v !== 'monster' || v === d.kind).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </Field>
+          )}
         </div>
         <Field label="说明（规则原文或家规描述）">
           <textarea rows={3} value={d.text} readOnly={ro} onChange={(e) => setD({ ...d, text: e.target.value })} />
@@ -221,22 +247,22 @@ export function LibraryEditor(p: {
             <div key={raw.id} className="stack" style={{ gap: 6, border: '1px solid var(--line, #ddd)', borderRadius: 6, padding: 8 }}>
               <div className="row small" style={{ gap: 6 }}>
                 <Tag>{i + 1}</Tag>
-                {isNew ? <Tag tone="accent" title={key}>新内容</Tag> : ownSpell ? <Tag tone="accent" title={key}>这道法术</Tag> : ownBrew ? <Tag tone="accent" title={key}>自制书特性 · {key.split(":").slice(2).reverse().join(" 级 ")}</Tag> : <Tag tone="warn" title={key}>覆盖 {key}</Tag>}
+                {isNew ? <Tag tone="accent" title={key}>{isNewMode ? '新内容' : '家规'}</Tag> : ownSpell ? <Tag tone="accent" title={key}>这道法术</Tag> : ownBrew ? <Tag tone="accent" title={key}>自制书特性 · {key.split(":").slice(2).reverse().join(" 级 ")}</Tag> : <Tag tone={isNewMode ? 'accent' : 'warn'} title={key}>{isNewMode ? '引进' : '覆盖'} {key}</Tag>}
                 <span style={{ flex: 1 }} />
                 {!ro && d.parts.length > 1 && <button className="btn ghost sm danger" onClick={() => setD({ ...d, parts: d.parts.filter((_, j) => j !== i) })}>删除此条</button>}
               </div>
               {ownSpell ? (
                 <div className="small muted">标识键：<span className="mono">{key}</span>（随法术名称自动生成，准备该法术即可在战斗中生效）</div>
-              ) : (
-                <Field label="规则键（可选，填写官方键如 XPHB:野蛮人:狂暴:1 可覆写官方规则）">
-                  <input value={raw.key} readOnly={ro} onChange={(e) => setPart(i, { key: e.target.value })} placeholder={`留空则为新建内容（HR:${raw.id}）`} />
+              ) : isNewMode || ownBrew || !official ? null : (
+                <Field label="要改的规则（官方条目键，如 XPHB:野蛮人:狂暴:1）">
+                  <input value={raw.key} readOnly={ro} onChange={(e) => setPart(i, { key: e.target.value })} placeholder="留空 = 不针对哪一条，所有角色都套用" />
                 </Field>
               )}
               <div className="row" style={{ gap: 8 }}>
                 <Field label="子条目名称（可选）" style={{ flex: 1 }}><input value={raw.name} readOnly={ro} onChange={(e) => setPart(i, { name: e.target.value })} placeholder="默认使用主条目名称" /></Field>
 
               </div>
-              {!isNew && !ownBrew && (
+              {!isNew && !ownBrew && !isNewMode && (
                 <label className="row small" style={{ gap: 6 }} title="启用后，该官方特性及其相关加值、资源与战斗数据将不再对角色生效">
                   <input type="checkbox" checked={raw.removed} disabled={ro} onChange={(e) => setPart(i, { removed: e.target.checked })} />
                   移除此官方特性
@@ -392,9 +418,9 @@ export function ItemTags({ item }: { item: LibraryItem }) {
     <>
       {!!item.brew?.subclass.length && <Tag tone="accent" title={item.brew.subclassFeature.map((f) => `${f.level} 级 ${f.name}`).join('\n')}>自制子职 · {item.brew.subclass[0]?.className}</Tag>}
       {item.brew?.spell?.map((sp) => <Tag key={sp.name} tone="accent" title={(sp.class ?? []).join('、') || '未归属任何职业法术列表'}>自制法术 · {sp.level ? `${sp.level} 环` : '戏法'}</Tag>)}
-      {item.brew && !covers.length ? null : covers.length
-        ? <Tag tone="warn" title={covers.join('\n')}>覆盖 {covers.length > 1 ? `${covers.length} 条` : covers[0]}</Tag>
-        : <Tag>新内容</Tag>}
+      {modeOf(item) === 'new'
+        ? (covers.length ? <Tag tone="accent" title={covers.join('\n')}>引进 {covers.length > 1 ? `${covers.length} 条` : covers[0]}</Tag> : item.brew ? null : <Tag tone="accent">新资源</Tag>)
+        : covers.length ? <Tag tone="warn" title={covers.join('\n')}>覆盖 {covers.length > 1 ? `${covers.length} 条` : covers[0]}</Tag> : <Tag tone="warn">家规</Tag>}
       {parts.length > 1 && <Tag title="包含子条目数">{parts.length} 条</Tag>}
       {parts.some((x) => x.sheet) && <Tag>卡面</Tag>}
       {parts.some((x) => x.combat) && <Tag>战斗</Tag>}

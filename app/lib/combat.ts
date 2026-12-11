@@ -134,7 +134,8 @@ export interface MapState {
   /** 底图：一张张摆在地图上（世界坐标的位置、显示大小），先画的在下面；id 也是取图的 URL 参数 */
   bgs?: MapImage[];
   strokes: Stroke[];
-  tokens: Record<string, { x: number; y: number }>;
+  /** 棋子：格子坐标；z = 离地高度（尺，没有 = 在地面） */
+  tokens: Record<string, { x: number; y: number; z?: number }>;
   /** 参与者 id → 自定义立绘头像 dataURL */
   avatars?: Record<string, string>;
   /** 测量用的形状（大家都看得到） */
@@ -530,7 +531,7 @@ export const combat = {
     const out: Positions = {};
     for (const [id, t] of Object.entries(r.map.tokens)) {
       const c = st.combatants[id];
-      if (c) out[id] = { x: t.x, y: t.y, s: footprint(ui.session!.view(id).size) };
+      if (c) out[id] = { x: t.x, y: t.y, s: footprint(ui.session!.view(id).size), ...(t.z ? { z: t.z } : {}) };
     }
     return out;
   },
@@ -650,6 +651,17 @@ export const combat = {
     const map = structuredClone(ui.remote.map);
     fn(map);
     set({ remote: { ...ui.remote, map } }, false);
+  },
+
+  /** 离地高度（尺，0 = 落地）：先在本地改，服务器拒绝了就改回去 */
+  setElevation(id: string, z: number): void {
+    const prev = ui.remote?.map.tokens[id];
+    if (!prev) return;
+    const v = Math.max(-500, Math.min(5000, Math.round(z)));
+    combat.patchMap((m) => { const t = m.tokens[id]; if (t) { if (v) t.z = v; else delete t.z; } });
+    void combat.map({ action: 'elev', id, z: v }).then((ok) => {
+      if (!ok) combat.patchMap((m) => { if (m.tokens[id]) m.tokens[id] = prev; });
+    });
   },
 
   /** 进入传送模式：下一次点地图上的格子就把这个棋子放过去（不扣移动力、不引发借机攻击，服务器查距离） */
@@ -1018,16 +1030,16 @@ function legacyDice(d: Record<string, DiceMode> | undefined): Record<string, Dic
 }
 
 /** 回放第 n 笔事务后的地图棋子位置（按事务记录里的 positions 快照与 moved 事件还原） */
-export function replayedTokens(fullSession: Session, replayedSession: Session, n: number, liveTokens: Record<string, { x: number; y: number }>): Record<string, { x: number; y: number }> {
+export function replayedTokens(fullSession: Session, replayedSession: Session, n: number, liveTokens: Record<string, { x: number; y: number; z?: number }>): Record<string, { x: number; y: number; z?: number }> {
   const txs = fullSession.transactions;
   const k = Math.max(0, Math.min(txs.length, Math.floor(n)));
   if (k >= txs.length) return liveTokens;
-  const tokens: Record<string, { x: number; y: number }> = {};
+  const tokens: Record<string, { x: number; y: number; z?: number }> = {};
   // 每个棋子已知的最早位置（兜底：防止第 1 笔事务前就已经摆在地图上的棋子在回放到开头时丢失位置）
-  for (const [id, p] of Object.entries(liveTokens)) tokens[id] = { x: p.x, y: p.y };
+  for (const [id, p] of Object.entries(liveTokens)) tokens[id] = { x: p.x, y: p.y, ...(p.z ? { z: p.z } : {}) };
   for (let i = txs.length - 1; i >= 0; i--) {
     const pos = txs[i].input.positions;
-    if (pos) for (const [id, p] of Object.entries(pos)) tokens[id] = { x: p.x, y: p.y };
+    if (pos) for (const [id, p] of Object.entries(pos)) tokens[id] = { x: p.x, y: p.y, ...(p.z ? { z: p.z } : {}) };
     for (const ev of [...txs[i].events].reverse()) {
       if (ev.type === 'moved') {
         const p = ev.payload as { id: string; from?: { x: number; y: number } };
@@ -1039,7 +1051,7 @@ export function replayedTokens(fullSession: Session, replayedSession: Session, n
   for (let i = 0; i < k; i++) {
     const t = txs[i];
     if (t.input.positions) {
-      for (const [id, p] of Object.entries(t.input.positions)) tokens[id] = { x: p.x, y: p.y };
+      for (const [id, p] of Object.entries(t.input.positions)) tokens[id] = { x: p.x, y: p.y, ...(p.z ? { z: p.z } : {}) };
     }
     if (t.input.cmd.type === 'move' && t.input.cmd.path?.length) {
       const last = t.input.cmd.path[t.input.cmd.path.length - 1];

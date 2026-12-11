@@ -287,6 +287,8 @@ export interface HomeRuleEntry {
   resources?: Json[];
   /** 本版删除被覆盖的那条官方能力（卡面上不再显示这条特性） */
   removed?: boolean;
+  /** 资料库里的自制种族：卡上选了这个种族（char.race 同名）就生效，不用另外勾 */
+  forRace?: string;
   /** 从规则库导入的：5etools 原文和出处（只用来显示） */
   entries?: Json[];
   ref?: { kind: string; source: string; name: string };
@@ -775,7 +777,7 @@ export class AbilityBook {
     this.ensureHomerules(char);
     // 可选的（pickable）家规：卡上选了才算（char.hrPicked 记 id）
     const picked = new Set<string>(Array.isArray(char.hrPicked) ? char.hrPicked : []);
-    const hrList = this.homelibAll(char).filter((e) => e && (!e.pickable || picked.has(e.id)) && this.hrIdOK(e.id));
+    const hrList = this.homelibAll(char).filter((e) => e && (!e.pickable || picked.has(e.id) || (!!e.forRace && e.forRace === char.race)) && this.hrIdOK(e.id));
     const applied = new Set<string>();
     for (const e of hrList) {
       const a = this.hrTable[HR_SOURCE + ':' + e.id];

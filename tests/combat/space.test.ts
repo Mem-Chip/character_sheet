@@ -1,6 +1,6 @@
 // 地图：借机攻击、推离、区域（法术留下的、DM 画的）、「附近的人开始回合时」
 import { describe, expect, it } from 'vitest';
-import { RuleBook, Session, cellsOf, createEncounter, difficultExtra, gridFeet, gridSpatial, lineCells, makeCombatant, makeView, pathFeet, scriptedDice, type Positions, type RuleFile } from '../../src/combat';
+import { RuleBook, Session, cellsOf, createEncounter, difficultExtra, gridFeet, gridFeet3, gridSpatial, lineCells, makeCombatant, makeView, pathFeet, scriptedDice, type Positions, type RuleFile } from '../../src/combat';
 import { FILES, done, evs, fighter, goblin, last, pending, wizard, type Who } from './helpers';
 
 import type { DispatchResult } from '../../src/combat';
@@ -202,6 +202,30 @@ describe('别人开始回合时', () => {
     expect(hp(s, 'g')).toBe(28);
     expect(hp(s, 'h')).toBe(30);
     expect(positions.current.f).toEqual({ x: 0, y: 0, s: 1 });
+  });
+});
+
+describe('离地高度（棋子的 z，尺）', () => {
+  const st = createEncounter('t');
+  const d = (p: [number, number, number?], q: [number, number, number?], diagonal: '5' | '5-10-5' | 'free' = '5') =>
+    gridSpatial({ a: { x: p[0], y: p[1], s: 1, z: p[2] }, b: { x: q[0], y: q[1], s: 1, z: q[2] } }, st, diagonal).distance('a', 'b');
+
+  it('按格子：三个方向里最长的那个（2024 斜走也是 5 尺）', () => {
+    expect(d([0, 0, 30], [0, 0])).toBe(30); // 正上方 30 尺
+    expect(d([0, 0, 5], [0, 0])).toBe(5); // 头顶贴着
+    expect(d([0, 0, 15], [4, 0])).toBe(20); // 水平更远：按水平
+    expect(d([0, 0, 40], [2, 1])).toBe(40);
+    expect(d([0, 0, 30], [0, 0, 30])).toBe(0); // 一样高、同一格
+    expect(d([0, 0], [1, 0])).toBe(5); // 都在地面：和以前一样
+  });
+
+  it('交替 5 / 10 尺：另外两个方向每两格多 5 尺；自由移动按直线', () => {
+    expect(gridFeet3(3, 0, 3, '5-10-5')).toBe(20);
+    expect(gridFeet3(4, 2, 2, '5-10-5')).toBe(30);
+    expect(d([0, 0, 30], [6, 0], '5-10-5')).toBe(45);
+    // 自由移动：边到边直线 + 5 尺（正上方 30 尺 = 30；斜着 30、40 → 50）
+    expect(d([0, 0, 30], [0, 0], 'free')).toBe(30);
+    expect(d([0, 0, 30], [8, 0], 'free')).toBe(50);
   });
 });
 

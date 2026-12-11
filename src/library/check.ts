@@ -8,6 +8,7 @@ import { lintShape } from '../factory';
 import type { Json } from '../sheet';
 import { brewSource, checkBrew, normalizeBrew, type Brew } from './brew';
 import type { LibraryItem, ResPart, ShareState } from './types';
+import { modeOf } from './rules';
 import { CORE_PREFIX, HR_PREFIX, isCoreKey, isHomeruleKey } from '../keys';
 
 type Row = Record<string, unknown>;
@@ -32,9 +33,13 @@ export function keyProblem(key: string): string | null {
 /** 这条 part 是不是在覆盖官方（决定挂到战役要不要 DM 点头） */
 export const isOverridePart = (p: ResPart): boolean => !isHomeruleKey(p.key);
 
-/** 一条资源挂到战役时的初始状态：覆盖了官方 = 待审，否则自动生效 */
+/**
+ * 一条资源挂到战役时的初始状态：会改到别人的卡的要 DM 点头（待审），只是「可以勾」的自动生效。
+ * 改到别人的 = 覆盖了官方条目（引进别的书的也算），或者是对所有角色生效的家规（覆盖规则模式）。
+ */
 export const shareStateOf = (item: LibraryItem): Extract<ShareState, 'auto' | 'pending'> =>
-  (item.parts ?? []).some((p) => isOverridePart(p) && !isOwnBrewKey(item, p.key)) ? 'pending' : 'auto';
+  (item.parts ?? []).some((p) => isOverridePart(p) && !isOwnBrewKey(item, p.key))
+    || (modeOf(item) === 'rule' && (item.parts ?? []).length > 0) ? 'pending' : 'auto';
 
 /** 这个键是不是这条内容自己的自制书里的特性（`HB-<id>:…`）—— 不算覆盖官方 */
 export const isOwnBrewKey = (item: LibraryItem, key: string): boolean => !!item.brew && String(key).startsWith(`${brewSource(item.id)}:`);
@@ -120,6 +125,7 @@ export function checkItem(x: unknown, id: string): { item: LibraryItem | null; p
   const ref = isObj(x.ref) ? x.ref : undefined;
   const item: LibraryItem = {
     id, kind, name, text: str(x.text, 20000),
+    ...(x.mode === 'new' || x.mode === 'rule' ? { mode: x.mode } : {}),
     ...(str(x.source, 24).trim() ? { source: str(x.source, 24).trim() } : {}),
     ...(ref && str(ref.name, 80).trim()
       ? {

@@ -9,7 +9,8 @@
  */
 import type { HouseRule } from '../combat';
 import type { HomeRuleEntry } from '../sheet';
-import type { LibraryItem, ResPart } from './types';
+import type { ItemMode, LibraryItem, ResPart } from './types';
+import { brewSource } from './brew';
 import { homeruleKey, isCoreKey, isHomeruleKey, parseKey, sourceOfKey } from '../keys';
 
 /** key 是不是在覆盖官方（`HR:` 开头的是新内容） */
@@ -28,6 +29,20 @@ export const hasSheetData = (p: ResPart): boolean =>
   !!p.sheet && (['mods', 'grants', 'choices', 'resources'] as const).some((k) => arr(p.sheet?.[k]).length > 0);
 
 /**
+ * 这条内容是「新资源」还是「覆盖规则」：新建时选过就按选的；老数据按内容推断 ——
+ * 带自制书的是新资源；覆盖了官方条目的是覆盖规则；都是新内容的，要在卡上勾的（勾了「选了才生效」、或者只写了战斗数据）是新资源，其余（对所有角色生效）算家规。
+ */
+export function modeOf(item: LibraryItem): ItemMode {
+  if (item.mode === 'new' || item.mode === 'rule') return item.mode;
+  if (item.brew) return 'new';
+  const own = `${brewSource(item.id)}:`;
+  const parts = item.parts ?? [];
+  if (parts.some((p) => isOverrideKey(p.key) && !String(p.key).startsWith(own))) return 'rule';
+  // 老规矩里只写了战斗数据的新内容也按「选了才生效」处理（见 homeRuleOf），所以也算新资源
+  return parts.some((p) => p.pickable || (!!p.combat && !hasSheetData(p))) ? 'new' : 'rule';
+}
+
+/**
  * part → 卡面家规条目；不进卡面的返回 null。
  *
  * **只写战斗数据的一条不进卡面**：它的键虽然是官方键（covers 非空），但一条空的卡面家规会把官方
@@ -41,8 +56,11 @@ export function homeRuleOf(p: ResPart, item: LibraryItem): HomeRuleEntry | null 
   // 只写了战斗数据的**新内容**：也要上卡（不然卡上没这项能力，它的键进不了战斗，勾了等于没勾）。
   // 新内容不覆盖任何官方条目，没有「空家规顶掉官方数据」的问题；按「选了才生效」处理，免得挂到战役就套给全团。
   const combatOnly = !covers && !!p.combat && !hasSheetData(p);
-  const pickable = (!!p.pickable || combatOnly) && !covers;
-  if (!hasSheetData(p) && !pickable) return null;
+  // 新资源：卡上加了才生效；覆盖规则里的家规（不针对哪一条）：对范围里所有角色生效；老数据按 part 自己的勾
+  const mode = item.mode;
+  const pickable = !covers && (mode === 'new' ? true : mode === 'rule' ? false : (!!p.pickable || combatOnly));
+  // 只写了战斗数据的家规（对所有角色生效的那种）也要上卡：卡上有这个键，战斗里才有这项能力
+  if (!hasSheetData(p) && !pickable && !combatOnly) return null;
   // 次数池：卡面没写、战斗数据里声明了（`entry.resources`）的，抄一份到卡面 —— 人物卡显示、记次数，进战斗时按同一个 id 对上
   const sheetRes = arr<Record<string, unknown>>(p.sheet?.resources);
   const resources = sheetRes.length || covers ? sheetRes : combatPoolsOf(p);
@@ -52,6 +70,7 @@ export function homeRuleOf(p: ResPart, item: LibraryItem): HomeRuleEntry | null 
     text: p.text ?? item.text,
     covers,
     pickable,
+    ...(item.kind === 'race' && pickable ? { forRace: item.name } : {}),
     mods: arr(p.sheet?.mods),
     grants: arr(p.sheet?.grants),
     choices: arr(p.sheet?.choices),

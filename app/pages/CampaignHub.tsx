@@ -2,8 +2,8 @@
  * 战役页的「资料」：这个战役启用了哪些书，以及挂上来的内容（谁挂的、现在什么状态）。
  *
  * 内容本身存在各人的账户资料库里（[LIBRARY.md](LIBRARY.md)），这里只管这个战役的开关：
- * - 新内容（没覆盖官方规则）挂上就生效；
- * - 覆盖官方规则的，DM 在这里点开才对全团生效；同一个键被几条覆盖时列出来，指出现在用的是哪条。
+ * - 新资源放进来，成员就能在人物卡上添加；
+ * - 覆盖规则对战役里所有角色生效：DM 放的直接生效，玩家放的 DM 在这里点开才生效；同一个键被几条覆盖时列出来，指出现在用的是哪条。
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -17,6 +17,7 @@ import { actions } from '../lib/store';
 import { useEngine } from '../lib/useSheet';
 import type { Campaign } from '../lib/api';
 import { isHomeruleKey } from '../../src/keys';
+import { modeOf } from '../../src/library';
 
 /** 2024 核心三本：一直在 */
 const BUILTIN = new Set(['XPHB', 'XDMG', 'XMM']);
@@ -30,8 +31,11 @@ const HIDDEN_GROUPS = new Set(['screen', 'recipe', 'homecraft']);
 const coversOfItem = (s: ShareView): string[] =>
   (s.item.parts ?? []).filter((p) => !isHomeruleKey(p.key)).map((p) => p.key);
 
+/** 挂载状态的说法；auto 对新资源是「可添加」（要在卡上加），对覆盖规则是「已生效」 */
+const stateCn = (state: string, item: LibraryItem): [string, 'accent' | 'warn' | 'danger' | undefined] =>
+  state === 'auto' ? [modeOf(item) === 'new' ? '可添加' : '已生效', 'accent'] : STATE_CN[state] ?? ['—', undefined];
 const STATE_CN: Record<string, [string, 'accent' | 'warn' | 'danger' | undefined]> = {
-  auto: ['自动生效', 'accent'],
+  auto: ['已生效', 'accent'],
   pending: ['待 DM 启用', 'warn'],
   on: ['已启用', 'accent'],
   off: ['已停用', 'danger'],
@@ -90,10 +94,10 @@ export function CampaignHub({ c }: { c: Campaign }) {
 
       <div>
         <div className="row small" style={{ marginBottom: 4 }}>
-          <span className="faint">共享内容</span>
-          <span className="muted">（新增内容自动生效，覆盖官方规则的内容需经 DM 启用）</span>
+          <span className="faint">放进战役的内容</span>
+          <span className="muted">（覆盖规则对所有角色生效，玩家放进来的要 DM 启用；新资源由成员在人物卡上自己添加）</span>
           <span style={{ flex: 1 }} />
-          <button className="btn ghost sm" onClick={() => setAttach(true)}>添加共享内容…</button>
+          <button className="btn ghost sm" onClick={() => setAttach(true)}>从我的资料库放进来…</button>
         </div>
 
         {conflicts.length > 0 && (
@@ -107,10 +111,10 @@ export function CampaignHub({ c }: { c: Campaign }) {
           </div>
         )}
 
-        {!attached.length ? <div className="small muted">暂无共享内容，可点击「添加共享内容…」从个人资料库导入。</div> : (
+        {!attached.length ? <div className="small muted">还没有放进来的内容。先在「资料库」页新建，再点「从我的资料库放进来…」。</div> : (
           <div className="stack" style={{ gap: 4 }}>
             {attached.map((s) => {
-              const cn = STATE_CN[s.state] ?? ['—', undefined];
+              const cn = stateCn(s.state, s.item);
               const mine = s.ownerId === sync.user?.id;
               return (
                 <div key={`${s.ownerId}/${s.itemId}`} className="row small" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -123,7 +127,7 @@ export function CampaignHub({ c }: { c: Campaign }) {
                   <Tag tone={cn[1]}>{cn[0]}</Tag>
                   {dm && <button className="btn ghost sm" onClick={() => toggle(s)}>{s.state === 'off' ? '启用' : '停用'}</button>}
                   {mine && <button className="btn ghost sm" onClick={() => setEdit(s.item)}>编辑</button>}
-                  {mine && <button className="btn ghost sm danger" onClick={() => { if (confirm(`从战役「${c.name}」移除「${s.item.name}」？该操作不会删除你资料库中的原条目。`)) detach(s); }}>移除</button>}
+                  {mine && <button className="btn ghost sm danger" onClick={() => { if (confirm(`把「${s.item.name}」从战役「${c.name}」拿出？你资料库里的原条目不受影响。`)) detach(s); }}>拿出</button>}
                 </div>
               );
             })}
@@ -131,7 +135,7 @@ export function CampaignHub({ c }: { c: Campaign }) {
         )}
         {err && <div className="dangerline small" style={{ marginTop: 4 }}>{err}</div>}
         <div className="row small" style={{ marginTop: 6 }}>
-          <span className="muted">当前已生效 {effectiveItems(hub).length} 条；个人角色卡同时应用个人资料库内容。</span>
+          <span className="muted">当前生效 {effectiveItems(hub).length} 条。战役里的卡只按这里的内容算，不用成员各自资料库里的。</span>
           <span style={{ flex: 1 }} />
           <button className="btn ghost sm" onClick={() => actions.go('data')}>管理个人资料库</button>
         </div>
@@ -167,23 +171,23 @@ function AttachDialog({ cid, onClose }: { cid: string; onClose: () => void }) {
     try {
       if (on) {
         const state = await shareItem(cid, it.id);
-        setMsg(state === 'pending' ? `已添加「${it.name}」，因覆盖官方规则，待 DM 启用后生效。` : `已添加「${it.name}」，已对战役生效。`);
+        setMsg(state === 'pending' ? `已放进「${it.name}」，等 DM 启用后生效。` : modeOf(it) === 'new' ? `已放进「${it.name}」，成员可以在人物卡上添加。` : `已放进「${it.name}」，对战役里所有角色生效。`);
       } else {
         await unshareItem(cid, it.id);
-        setMsg(`已移除「${it.name}」。`);
+        setMsg(`已拿出「${it.name}」。`);
       }
     } catch (e) { setErr((e as Error).message); }
     setBusy('');
   };
 
   return (
-    <Dialog title="添加共享内容到当前战役" onClose={onClose} footer={<>
+    <Dialog title="从我的资料库放进战役" onClose={onClose} footer={<>
       <span style={{ flex: 1 }} />
       <button className="btn" onClick={onClose}>关闭</button>
     </>}>
       <div className="stack" style={{ gap: 6 }}>
-        <div className="small muted">新增内容自动生效；覆盖官方规则的内容需经 DM 启用。</div>
-        {!items.length ? <div className="small muted">个人资料库暂无内容，请先在「资料库」页创建条目。</div>
+        <div className="small muted">勾上即放进。覆盖规则对所有角色生效（玩家放的要 DM 启用）；新资源由成员在人物卡上自己添加。</div>
+        {!items.length ? <div className="small muted">资料库里还没有内容，先在「资料库」页新建。</div>
           : items.map((it) => {
             const s = attachedTo(it.id);
             return (
@@ -191,7 +195,7 @@ function AttachDialog({ cid, onClose }: { cid: string; onClose: () => void }) {
                 <input type="checkbox" checked={!!s} disabled={busy === it.id} onChange={(e) => void toggle(it, e.target.checked)} />
                 <span className="serif" style={{ minWidth: 110 }}>{it.name}</span>
                 <span className="row" style={{ gap: 4, flexWrap: 'wrap', flex: 1 }}><ItemTags item={it} /></span>
-                {s && <Tag tone={STATE_CN[s.state]?.[1]}>{STATE_CN[s.state]?.[0]}</Tag>}
+                {s && <Tag tone={stateCn(s.state, it)[1]}>{stateCn(s.state, it)[0]}</Tag>}
               </label>
             );
           })}

@@ -63,6 +63,11 @@ describe('资料库：挂到战役的状态', () => {
     expect(shareStateOf(ok(raw({ parts: [{ id: 'hr-cc0001', key: 'HR:hr-cc0001', combat: { entry: { name: '自制' } } }] })))).toBe('auto');
     expect(isOverridePart({ id: 'hr-cc0001', key: 'core.critDamage' })).toBe(true);
   });
+  it('对所有角色生效的家规也要 DM 点头；只能勾的新资源自动', () => {
+    const hrPart = { id: 'hr-cc0002', key: 'HR:hr-cc0002', sheet: { mods: [{ kind: 'ac', bonus: 1 }] } };
+    expect(shareStateOf(ok(raw({ mode: 'rule', kind: 'homerule', parts: [hrPart] })))).toBe('pending');
+    expect(shareStateOf(ok(raw({ mode: 'new', kind: 'feat', parts: [hrPart] })))).toBe('auto');
+  });
 });
 
 describe('资料库：条目 → 规则层', () => {

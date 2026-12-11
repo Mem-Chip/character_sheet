@@ -82,7 +82,8 @@ export interface TxInput {
   redo?: { tape: TapeEntry[]; answers: Record<string, AnswerRecord>; reask?: 'all' | UserId[] };
 }
 
-export type Positions = Record<string, { x: number; y: number; s: number }>;
+/** 棋子位置：x / y 是格子坐标，s = 占几格，z = 离地高度（尺，飞着 / 悬在空中；没有 = 在地面） */
+export type Positions = Record<string, { x: number; y: number; s: number; z?: number }>;
 /** 斜着走一格算多远：'5' = 2024 规则，每格 5 尺；'5-10-5' = 交替 5 尺、10 尺（DMG 可选规则） */
 /** 斜向怎么算：每格 5 尺 / 交替 5、10 尺；free = 自由移动（棋子不吸附格子，按直线量） */
 export type Diagonal = '5' | '5-10-5' | 'free';
@@ -319,7 +320,10 @@ export function gridSpatial(pos: Positions, state: EncounterState, diagonal: Dia
     if (diagonal === 'free') return freeGap(p, q, a === b);
     const dx = Math.max(0, p.x - (q.x + q.s - 1), q.x - (p.x + p.s - 1));
     const dy = Math.max(0, p.y - (q.y + q.s - 1), q.y - (p.y + p.s - 1));
-    return gridFeet(dx, dy, diagonal);
+    // 高度：每 5 尺算一层格子，生物在竖直方向也占 s 层（中型 = 地面到 5 尺）
+    const pz = Math.round((p.z ?? 0) / 5), qz = Math.round((q.z ?? 0) / 5);
+    const dz = Math.max(0, pz - (qz + q.s - 1), qz - (pz + p.s - 1));
+    return dz ? gridFeet3(dx, dy, dz, diagonal) : gridFeet(dx, dy, diagonal);
   };
   return {
     distance: gap,
@@ -337,15 +341,27 @@ export function gridSpatial(pos: Positions, state: EncounterState, diagonal: Dia
 }
 
 /**
+ * 立体的格子距离（有人飞着时）：2024 规则下斜着走也是每格 5 尺，所以就是三个方向里最长的那个；
+ * 交替 5 / 10 尺时，另外两个方向各自每两格多算 5 尺（只有两个方向时和 gridFeet 一样）
+ */
+export function gridFeet3(dx: number, dy: number, dz: number, diagonal: Diagonal = '5'): number {
+  if (diagonal === 'free') return Math.round(Math.hypot(dx, dy, dz) * 5);
+  const [a, b, c] = [Math.abs(dx), Math.abs(dy), Math.abs(dz)].sort((m, n) => n - m);
+  return (a + (diagonal === '5-10-5' ? Math.floor(b / 2) + Math.floor(c / 2) : 0)) * 5;
+}
+
+/**
  * 自由移动时两人之间多少尺：边到边的直线距离 + 5 尺（贴着 = 5 尺，中间隔一格 = 10 尺，和按格子算一致），
  * 取整到 5 尺（摆得差一点也算贴着）；叠在一起（两个方向都压住超过半格）= 0
  */
-function freeGap(p: { x: number; y: number; s: number }, q: { x: number; y: number; s: number }, same: boolean): number {
+function freeGap(p: { x: number; y: number; s: number; z?: number }, q: { x: number; y: number; s: number; z?: number }, same: boolean): number {
   if (same) return 0;
   const half = (p.s + q.s) / 2;
   const ox = Math.abs(p.x + p.s / 2 - (q.x + q.s / 2)), oy = Math.abs(p.y + p.s / 2 - (q.y + q.s / 2));
-  if (ox < half - 0.5 && oy < half - 0.5) return 0;
-  const ft = (Math.hypot(Math.max(0, ox - half), Math.max(0, oy - half)) + 1) * 5;
+  // 高度（尺 → 格）：竖直方向同样占 s 格
+  const oz = Math.abs((p.z ?? 0) / 5 + p.s / 2 - ((q.z ?? 0) / 5 + q.s / 2));
+  if (ox < half - 0.5 && oy < half - 0.5 && oz < half - 0.5) return 0;
+  const ft = (Math.hypot(Math.max(0, ox - half), Math.max(0, oy - half), Math.max(0, oz - half)) + 1) * 5;
   return Math.round(ft / 5) * 5;
 }
 

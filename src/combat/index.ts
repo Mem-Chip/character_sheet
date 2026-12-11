@@ -1,7 +1,7 @@
 export * from './types';
 export { RuleBook, setPath, encounterLayers, type RuleFile, type RuleLayer, type HouseRule } from './rulebook';
 export { engineDice, physicalDice, scriptedDice, seededRng, diceSourceFor, defaultDiceMode, DICE_MODES, type DiceSource, type DiceRequest, type DiceMode, type RollKind } from './dice';
-export { Tx, NeedDecision, Rejected, gridSpatial, gridFeet, pathFeet, measureOf, footprint, type Diagonal, type EngineCtx, type Positions, type Spatial, type TxInput } from './tx';
+export { Tx, NeedDecision, Rejected, gridSpatial, gridFeet, gridFeet3, pathFeet, measureOf, footprint, type Diagonal, type EngineCtx, type Positions, type Spatial, type TxInput } from './tx';
 export { Session, createEncounter, runTx, DEFAULT_SETTINGS, type DispatchResult, type SessionSave } from './session';
 export { makeView, makeCombatant, freshEconomy, freshLive, modOf, type ViewInit } from './view';
 export { effectiveView, activeTemplates, hasCondition, findEffect, effectsOf, concentrationOf, skillBonus, CONC_KEY, grantedActions, wildShapeRules } from './effects';

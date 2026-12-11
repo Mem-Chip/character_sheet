@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { classSpells, type CharData, type HomeRuleEntry, type Json, type SheetEnv } from '../../src/sheet';
 import { createNodeEnv } from '../../src/sheet/node-env';
 import { hasLocalData } from '../../src/sheet/node-provider';
-import { homeRuleOf, type LibraryItem } from '../../src/library';
+import { homeRuleOf, homeRulesFor, modeOf, type LibraryItem } from '../../src/library';
 import { viewFromSheet } from '../../src/bridge/from-sheet';
 
 const chars = JSON.parse(readFileSync(resolve(import.meta.dirname, '..', 'fixtures', 'chars.json'), 'utf8')) as Array<{ id: string; char: CharData }>;
@@ -96,5 +96,47 @@ describe.skipIf(!hasLocalData())('我的资料库接进卡面', () => {
   it('覆盖官方的、只写了战斗数据的一条仍然不进卡面（不顶掉官方卡面数据）', () => {
     const part = { id: 'hr-cb0002', key: 'XPHB:野蛮人:狂暴:1', combat: { entry: { resources: [{ id: '狂暴', formula: '9', recovery: 'long' }] } } };
     expect(homeRuleOf(part, { id: 'it-cb0002', kind: 'classFeature', name: '狂暴', text: '', parts: [part], by: 'test', reviewed: false })).toBeNull();
+  });
+
+  // 新建时选的「新资源 / 覆盖规则」决定怎么生效
+  const item = (over: Partial<LibraryItem>): LibraryItem => ({ id: 'hr-md0001', kind: 'feat', name: '测试', text: '', parts: [], by: 'hand', reviewed: true, ...over });
+  const acPart = (id: string) => ({ id, key: `HR:${id}`, sheet: { mods: [{ kind: 'ac', bonus: 1 }] } });
+
+  it('新资源：放进战役也要卡上勾了才生效', async () => {
+    const it0 = item({ mode: 'new', parts: [acPart('hr-md0002')] });
+    const c = fighter();
+    const before = (await env.compute(fighter())).ac;
+    env.campaignOf = () => ({ sources: [], homerules: homeRulesFor([it0]) });
+    expect((await env.compute(c)).ac, '没勾：不加').toBe(before);
+    c.hrPicked = ['hr-md0002'];
+    expect((await env.compute(c)).ac, '勾了：AC +1').toBe(before + 1);
+  });
+
+  it('覆盖规则里的家规：放进战役对每张卡生效，只写战斗数据的也上卡', async () => {
+    const combatOnly = { id: 'hr-md0004', key: 'HR:hr-md0004', name: '团队反应', combat: { entry: { actions: [{ id: 'r', name: '团队反应', root: [] }] } } };
+    const it0 = item({ mode: 'rule', kind: 'homerule', parts: [acPart('hr-md0003'), combatOnly] });
+    const before = (await env.compute(fighter())).ac;
+    env.campaignOf = () => ({ sources: [], homerules: homeRulesFor([it0]) });
+    const c = fighter();
+    const sheet = await env.compute(c);
+    expect(sheet.ac, '不用勾').toBe(before + 1);
+    expect(viewFromSheet(env, c, sheet).sources, '只有战斗数据的家规也进了战斗').toContain('HR:hr-md0004');
+  });
+
+  it('自制种族：卡上选了这个种族就生效，不用另外勾', async () => {
+    const it0 = item({ mode: 'new', kind: 'race', name: '锈族', parts: [acPart('hr-md0005')] });
+    env.campaignOf = () => ({ sources: [], homerules: homeRulesFor([it0]) });
+    const c = fighter();
+    const before = (await env.compute(c)).ac;
+    c.race = '锈族';
+    const sheet = await env.compute(c);
+    expect(sheet.ac).toBe(before + 1);
+    expect((c._resolved as Json).race?.name).toBe('锈族');
+  });
+
+  it('老数据没有 mode：按内容推断', () => {
+    expect(modeOf(item({ parts: [{ id: 'hr-md0006', key: 'XPHB:野蛮人:狂暴:1' }] }))).toBe('rule');
+    expect(modeOf(item({ parts: [{ id: 'hr-md0007', key: 'HR:hr-md0007', pickable: true }] }))).toBe('new');
+    expect(modeOf(item({ parts: [{ id: 'hr-md0008', key: 'HR:hr-md0008' }] }))).toBe('rule');
   });
 });
