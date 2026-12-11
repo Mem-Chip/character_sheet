@@ -5,6 +5,18 @@
 
 ## 刚做完、待实战检验（用的时候留意，出问题记下来）
 
+- **物件（门、箱子）**：加怪物对话框多了「物件」页（常见物件一键填、材质定 AC、体型定生命值），物件不进先攻、不占顶上的先攻条，
+  免疫毒素和心灵伤害、免疫大部分状态（`src/combat/turns.ts` 的 `isObject`，类型写「物件」）。本地战役遭遇里加过一扇木门；打它、选它当目标没在界面上点过。
+- **底图困难地形**：地图工具「地形」，DM 按格子刷 / 擦（1、3、5 格笔刷，全部擦掉），存在遭遇里（`setTerrain` 命令，能撤销），和区域的困难地形一起算多花的移动力。
+- **区域直接拖、右键编辑**：移动工具下按住区域拖（按整格），DM 和放下它的人能拖；DM 右键 / 区域清单「编辑」改名字、困难地形、结算方式、剩几轮，
+  勾「重设效果」换伤害和状态（`editZone` 命令，换「待在里面」的效应时里面的人摘旧挂新）。新建区域对话框加了常用预设和「待在里面时」的状态。
+  玩家右键自己的区域 = 撤掉（玩家拖自己的法术区域没在界面上试过，要两个账号）。
+- **自由移动**：网格设置里的开关。开了棋子不吸附格子（拖动时按住 Alt 临时吸附），移动按直线量（取整到尺），
+  生物之间的距离 = 边到边直线 + 5 尺、取整到 5 尺（贴着、斜贴都是 5 尺）；困难地形按在里面走过的长度多花；区域、迷雾按棋子压住的格子（超过四分之一格）算。
+  关掉时棋子吸回最近的格子。量法在 `src/combat/tx.ts`（`Diagonal` 多了 `free`、`measureOf`），格子 / 路径在 `src/combat/space.ts`（`cellsOf`、`lineCells`）。
+  范围法术的模板、威胁范围框照旧按格子画。
+- **对话框挂到页面最上层**（`app/components/ui.tsx` 的 `Dialog` 用 portal）：从地图里打开的对话框以前会被旁边的面板盖住。
+
 - **挂账 + 归档（CARD-LIVE.md 第 1～4 步）**（`src/bridge/pending.ts`、`server/encounters.ts`、`app/lib/combat.ts`、`app/lib/store.ts`、`app/pages/Sheet.tsx`、`tests/bridge/pending.test.ts`）：
   遭遇不再直接改人物卡：带卡的人在遭遇里的样子整份挂在卡上（服务器 `cards.pending` 列 / 本机卡的 `pending`），卡面显示「卡 + 挂账」；
   点「归档」才写进卡，遭遇只剩回放（服务器 `encounters.closed`）。移出遭遇 = 只归档他一个；不归档就删 / 清空 = 变化作废。
@@ -109,32 +121,27 @@
 
 ## 小的（一个 worktree 一两天能做完）
 
-- **魅惑的社交检定优势**：魅惑源对被魅惑者的社交检定有优势。检定（`/check`、掷骰按钮）不带「对谁」，引擎不知道是对谁掷的，所以没做；要做得先让检定能选对象。（恐慌不能靠近、擒抱拖人已经做了）
+（暂无）
+
 ## 中的
 
 界面重排的依据见 [UX-SCENARIOS.md](UX-SCENARIOS.md)（按使用场景列操作、对照现状，末尾有排好先后的改动表）。
 
 
-- **棋子自由移动**（像 Foundry 那样）：棋子能停在任意位置，不强制吸附格子。现在位置是格子坐标（`tokens[id] = { x, y }` 整数），
-  距离、触及、区域、困难地形都按格子算，改成自由坐标牵涉面大；可以先做成遭遇的一个开关（吸附 / 自由），自由时距离按中心点连线算。
-  在哪：`app/pages/combat/MapView.tsx`、`src/combat/space.ts`、`server/encounters.ts`（`token` 动作、`undoMoves`）。
 - **地图工具栏重新设计**：现在是想到一个加一个（移动 / 测距 / 形状 / 画笔 / 橡皮 / 迷雾 / 底图 + 适应 / 格子），要从头理一遍交互。
-  已知的一条：「擦掉我画的 / 全部擦掉」在画笔的条上，应该在橡皮那边（或反过来，统一就行）。动手前先出几个方案给用户挑。
+  已知的一条：「擦掉我画的 / 全部擦掉」在画笔的条上，应该在橡皮那边（或反过来，统一就行）。
+  三个方案已经出了（分组竖条 / 顶部横条 / 底部工具坞 + 布置模式，带玩家视角和窄屏切换）：`mockups/map-toolbar.html`（本地，没进 git），等用户挑。
   在哪：`app/pages/combat/MapView.tsx`（`map-rail`、各工具的 `map-bar`）。
-- **日志整理**：① 明骰 / 暗骰的上色不直观；② 聊天、`/` 指令和游戏事件登记的先后有时会乱，聊天插不到对的位置 —— 可以给每条加时间戳按时间排
-  （和游戏无关的条目能不能拖动，待定）；③ 颜色编码：攻击 / 法术 / 特性这些动作类型分清楚，伤害按类型上色。
-  在哪：`app/pages/combat/Log.tsx`、`app/lib/events.ts`（`describe` 的 `tone`）、`server/encounters.ts`（聊天怎么进记录）。
 - **房规系统重新梳理**：现在的操作流程不直观（卡上的家规、账户资料库、挂到战役、遭遇里「更新本团规则」几处各管一段）。
-  先从需求分析起：谁在什么时候想改什么、改完在哪生效，再定交互。在哪：[LIBRARY.md](LIBRARY.md)、`app/pages/SheetData.tsx`、`DataPanel.tsx`、`CampaignHub.tsx`。
+  用户的意思：主要是「我想加一个东西」时不知道该去哪、走什么流程，可以丢掉现有的几处入口重新设计。
+  新方案（子代理出的，没在浏览器里看过）：`mockups/house-rules/README.md` + `index.html`（本地，没进 git）——
+  只有一个概念「改动」= 内容 + 范围（这张卡 / 我的所有卡 / 本战役，小范围盖大范围），每条有开关；统一的「＋ 添加改动」四步：想做什么 → 怎么写 → 看效果 → 范围与保存。等用户看过再定。
+  在哪：[LIBRARY.md](LIBRARY.md)、`app/pages/SheetData.tsx`、`DataPanel.tsx`、`CampaignHub.tsx`。
 
-- **批量 AI 数据化**：从启用的书里勾一批条目，排队跑单条的 AI 循环，失败的列出来、可以重试；结果进账户资料库（或某个战役）。
-  在哪：`app/lib/ai.ts`（`partsJobForKey`、`checkParts`）、`src/factory/ai.ts`、`app/pages/CampaignHub.tsx`（战役页「资料」）。
 - **数据重写 redo-gaps 的收尾**（[datafy/redo-gaps/README.md](datafy/redo-gaps/README.md) 末尾「结果」）：缓着的 2 条已经修好合并；
   写的代理记下的引擎缺口在 `datafy/redo-gaps/notes/`；恢复指定环阶法术位（`restoreSlot`）、减一级力竭（`removeEffect` 的 `levels`）、射程 +N 尺（`actionMods` 的 `rangeBonus`）已经补了，
   还剩进入灵光的时机、以魔宠为中心的灵光、召唤敌对生物、检测「用了诗人激励骰」…，下一轮补引擎时从这里挑。
 - **英雄激励重骰：战役遭遇里没实测**：日志点骰子重骰（`Session.rerollDie`、服务器 `rerollDie` 操作）本地遭遇点过；战役遭遇（玩家只能用自己角色的激励、实体骰填点数）要两个账号试一遍。
-- **物件当目标**（门、箱子，有 AC 和生命值）。在哪：`makeView`（`src/combat/view.ts`）、目标选择。
-- **困难地形还缺的**：底图本身（不是法术区域）的困难地形只能靠 DM 画一块「困难地形」区域。
 - **按手动审查报告重新数据化**：`datafy/manual-audit/` 那次审查（830 条：21 条当年就能写、50 条本来就不用自动化、760 条卡在接口上）已经过时 —— 之后引擎补了 `summon`、`zone`、`leftReach`、反应里的 `modify`、`evasion` / `halveDamage` / `cancel`、`redirect` / `absorb`、`maxDice` 等，那批里约 250 条现在能写了。
   - **这一大类已经收口**（[round2](datafy/manual-audit/round2/README.md) 53 条、[round3](datafy/manual-audit/round3/README.md) 40 条、[round4](datafy/manual-audit/round4/README.md) 26 + 9 条，共 **128 条**）：
     流程是「子代理写 → 每个自检（结构 + 审计 + 小遭遇试算）→ 另派代理独立复核（拿 5etools 原文逐条比）→ 只合并复核通过的 → 剩下的带证据修完」。
@@ -148,7 +155,6 @@
     顺手修了「`damageTaken` 只开窗口不发事件」——效应的 `endsOn: [{ event: 'damageTaken' }]` 以前从来没生效过（数据里约 26 处）。
   - 检查器已经补上：`reach` / `melee` / `ranged` / `finesse` 写数字会报、`attack != null` 会报（改用 `ask('这次伤害来自一次攻击吗？')`）。
   - **这份清单已经过时**：之后按 [datafy/engine-gaps.md](datafy/engine-gaps.md) 一批批补引擎、redo-gaps 重写过，剩下的引擎缺口以 engine-gaps.md 和下面 redo-gaps 那条为准，不再按 433 条的清单铺。
-- **区域的界面操作**：引擎已经有 `moveZone` 命令（玩家能挪 / 撤自己放下的，服务器查过），地图上还不能拖区域、不能编辑区域、DM 对话框没有 `while` / 预设。在哪：`app/pages/combat/MapView.tsx`、`ZoneDialog.tsx`。
 - **还没改成新区域写法的数据**：炽焰法球「撞进生物空间」那次豁免还是手动动作（区域挪过去压到周围 5 尺的人不算）、黑暗术 / 云雾术（遮蔽要视线机制）、埋骨墓地、扩散孢子等；`data/dyn/ai/` 里写着「区域不能移动 / 请手动拖」的条目按 `src/factory/spec.ts` 第 32 条重写。
 - **自定义整个职业「建卡时能选到」**：账户资料库（[LIBRARY.md](LIBRARY.md)）现在支持特性、法术、物品、专长、可选特性、子职的数据化，自定义种族也能在建卡时选了；整个职业（等级表、特性表、施法进度）要接静态层的职业表，工程量大，先搁着。
   在哪：`src/sheet/`（`class-state.ts` 的职业表、`source.ts` 的候选过滤）、`app/lib/library.ts` 的 `pickable`。

@@ -186,6 +186,38 @@ describe('区域引擎', () => {
     expect(s.state.combatants.g.economy.move).toBe(20);
   });
 
+  it('DM 编辑区域：改名、剩几轮、换「待在里面」的状态（里面的人摘旧挂新）', () => {
+    const { s } = setupM([wizard(), goblin('g', { speed: 30 }, 30)], { w: [0, 5], g: [3, 1] });
+    done(s.dispatch({ type: 'createZone', zone: { name: '黑雾', cells: pool, on: [], do: [], while: [BLIND as any], affects: 'all', oncePerTurn: true, confirm: false } }));
+    expect(blind(s, 'g')).toBe(1);
+    const id = Object.keys(s.state.zones!)[0];
+    done(s.dispatch({ type: 'editZone', id, patch: { name: '静雾', rounds: 2, while: [{ kind: 'applyEffect', template: 'XPHB:condition:耳聋' }] } }));
+    const z = s.state.zones![id];
+    expect(z.name).toBe('静雾');
+    expect(z.untilRound).toBe((s.state.round ?? 0) + 2);
+    expect(blind(s, 'g')).toBe(0);
+    expect(Object.values(s.state.effects).filter((e) => e.bearer === 'g' && e.name === '耳聋')).toHaveLength(1);
+    done(s.dispatch({ type: 'editZone', id, patch: { while: [] } }));
+    expect(s.state.zones![id].while).toBeUndefined();
+    expect(Object.values(s.state.effects).filter((e) => e.bearer === 'g')).toHaveLength(0);
+  });
+
+  it('底图困难地形（DM 刷的，不是区域）：走进去每格多 5 尺；擦掉 / 撤销后恢复', () => {
+    const { s, sync } = setupM([wizard(), goblin('g', { speed: 30 }, 30)], { w: [0, 5], g: [1, 1] });
+    done(s.dispatch({ type: 'setTerrain', add: ['3,1', '3,2'] }));
+    expect(s.state.terrain?.difficult).toEqual(['3,1', '3,2']);
+    done(s.dispatch({ type: 'nextTurn' }));
+    done(s.dispatch({ type: 'move', id: 'g', ft: 15, path: path([1, 1], [2, 1], [3, 1], [4, 1]) }));
+    sync();
+    expect(s.state.combatants.g.economy.move).toBe(10);
+    done(s.dispatch({ type: 'setTerrain', remove: ['3,1'] }));
+    expect(s.state.terrain?.difficult).toEqual(['3,2']);
+    s.undo(1);
+    expect(s.state.terrain?.difficult).toEqual(['3,1', '3,2']);
+    done(s.dispatch({ type: 'setTerrain', clear: true }));
+    expect(s.state.terrain?.difficult).toEqual([]);
+  });
+
   it('fully：大型生物只有一部分在区域里不算；整个进去才算', () => {
     const { s, positions, sync } = setupM([wizard({ sources: ['T:spell:静域'] }), goblin('g', { speed: 30 }, 30)], { w: [0, 9], g: [2, 0] });
     positions.current.g = { x: 2, y: 0, s: 2 };   // 占 (2,0)(3,0)(2,1)(3,1)

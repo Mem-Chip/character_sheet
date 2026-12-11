@@ -5,9 +5,9 @@ import { applyEffect, checkEndsOn, concentrationOf, effectiveView, endConcentrat
 import { Dice } from '../expr';
 import { engineDice } from './dice';
 import { executeAction, findAction, onlyOneSpent } from './exec';
-import { difficultExtra, dragAlong, dragCostMult, fearBlocks, grappledBy, ignoresDifficult, placeSummon, placeZone, relocateZone, removeZone, travel } from './space';
+import { difficultExtra, dragAlong, editZone, dragCostMult, fearBlocks, grappledBy, ignoresDifficult, placeSummon, placeZone, relocateZone, removeZone, travel } from './space';
 import { nameOf } from './scope';
-import { advanceTime, joinInitiative, nextTurn, rest, setOrder, startCombat } from './turns';
+import { advanceTime, isObject, joinInitiative, nextTurn, rest, setOrder, startCombat } from './turns';
 import { NeedDecision, Rejected, Tx, setPostEmit, type EngineCtx, type TapeEntry, type TxInput } from './tx';
 import type { Action, CombatantView, Command, Decision, EncounterState, GameEvent, Id, OverridePatch, Settings, UserId, Zone } from './types';
 import { isConditionKey } from '../keys';
@@ -87,7 +87,7 @@ function handle(tx: Tx, cmd: Command): void {
       }
       if (cmd.combatant.summoner) placeSummon(tx, cmd.combatant.summoner, cmd.combatant.id, cmd.combatant.base.size, seq);
       // 战斗中途加进来的（召唤物除外：它们紧跟主人）：掷先攻、按数值插队
-      else if (cmd.joinInitiative && tx.state.round !== null) joinInitiative(tx, cmd.combatant.id, undefined, seq);
+      else if (cmd.joinInitiative && tx.state.round !== null && !isObject(cmd.combatant)) joinInitiative(tx, cmd.combatant.id, undefined, seq);
       return;
     }
     case 'removeCombatant':
@@ -335,7 +335,7 @@ function handle(tx: Tx, cmd: Command): void {
       if (tx.state.round === null) return;
       // 困难地形：路上每走进一格多花 5 尺（服务器给的 ft 只按格数算）
       const me = tx.pos?.[cmd.id];
-      const extra = cmd.path && me && !ignoresDifficult(tx, cmd.id) ? difficultExtra(tx.state.zones, cmd.path, me.s) : 0;
+      const extra = cmd.path && me && !ignoresDifficult(tx, cmd.id) ? difficultExtra(tx.state.zones, cmd.path, me.s, tx.state.terrain) : 0;
       // 恐慌：不能自愿往恐惧源靠近
       const fear = cmd.path && !cmd.force ? fearBlocks(tx, cmd.id, cmd.path) : null;
       if (fear) throw new Rejected(fear);
@@ -384,6 +384,20 @@ function handle(tx: Tx, cmd: Command): void {
       const z = tx.state.zones?.[cmd.id];
       if (!z) throw new Rejected('没有这个区域');
       removeZone(tx, z, '移除', null);
+      return;
+    }
+    case 'editZone': {
+      const z = tx.state.zones?.[cmd.id];
+      if (!z) throw new Rejected('没有这个区域');
+      editZone(tx, z, cmd.patch as Record<string, unknown>, null);
+      return;
+    }
+    case 'setTerrain': {
+      const set = new Set(cmd.clear ? [] : tx.state.terrain?.difficult ?? []);
+      for (const k of cmd.add ?? []) set.add(k);
+      for (const k of cmd.remove ?? []) set.delete(k);
+      const before = tx.state.terrain?.difficult.length ?? 0;
+      tx.emit('terrainSet', { difficult: [...set], added: set.size - before });
       return;
     }
     case 'moveZone': {

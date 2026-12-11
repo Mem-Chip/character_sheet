@@ -111,3 +111,21 @@ describe('战斗中改先攻', () => {
     expect(s2.state.order).toEqual(['b', 'a', 'c']);
   });
 });
+
+describe('物件（门、箱子）', () => {
+  it('不进先攻：开战不排它，战斗中加进来也不插队；但能被攻击、受伤', () => {
+    const dice = scriptedDice();
+    const s = new Session(createEncounter('e'), { rules: new RuleBook([...FILES]), diceFor: () => dice });
+    const door = makeView({ name: '木门', type: '物件', ac: 15, hpMax: 18, immune: ['毒素', '心灵'] });
+    done(s.dispatch({ type: 'addCombatant', combatant: makeCombatant({ id: 'a', kind: 'pc', view: makeView({ name: 'a', hpMax: 10 }) }) }));
+    done(s.dispatch({ type: 'addCombatant', combatant: makeCombatant({ id: 'o1', kind: 'npc', side: 'neutral', view: door }) }));
+    dice.push(12);
+    done(s.dispatch({ type: 'startCombat' }));
+    expect(s.state.order).toEqual(['a']);
+    done(s.dispatch({ type: 'addCombatant', combatant: makeCombatant({ id: 'o2', kind: 'npc', side: 'neutral', view: door }), joinInitiative: true }));
+    expect(s.state.order).toEqual(['a']);
+    done(s.dispatch({ type: 'damage', id: 'o1', amount: 10, damageType: '挥砍' }));
+    done(s.dispatch({ type: 'damage', id: 'o1', amount: 10, damageType: '毒素' }));
+    expect(s.state.combatants.o1.live.hp).toBe(8);
+  });
+});

@@ -33,6 +33,20 @@ export function applyEvent(s: EncounterState, ev: GameEvent): void {
       }
       break;
     }
+    case 'zoneEdited': {
+      const z = s.zones?.[p.id as string];
+      if (z) {
+        for (const [k, v] of Object.entries(p.patch as Record<string, unknown>)) {
+          if (v === undefined) continue;
+          if (k === 'while' && Array.isArray(v) && !v.length) delete z.while;
+          else (z as unknown as Record<string, unknown>)[k] = structuredClone(v);
+        }
+      }
+      break;
+    }
+    case 'terrainSet':
+      s.terrain = { difficult: (p.difficult as string[]).slice() };
+      break;
     case 'zoneRemoved':
       if (s.zones) delete s.zones[p.id as string];
       break;
@@ -67,7 +81,8 @@ export function applyEvent(s: EncounterState, ev: GameEvent): void {
       s.combatants[cb.id] = structuredClone(cb);
       const n = Number(/^s(\d+)$/.exec(cb.id)?.[1]);
       if (Number.isFinite(n) && s.nextId <= n) s.nextId = n + 1;
-      if (s.round !== null && !s.order.includes(cb.id)) {
+      // 物件（门、箱子）不进先攻
+      if (s.round !== null && !s.order.includes(cb.id) && cb.base.type !== '物件') {
         const sumIdx = cb.summoner ? s.order.indexOf(cb.summoner) : -1;
         if (sumIdx >= 0) {
           let idx = sumIdx + 1;
@@ -232,5 +247,5 @@ export const STATE_EVENTS = new Set([
   'combatantAdded', 'combatantRemoved', 'baseRefreshed', 'combatStarted', 'turnChanged', 'orderSet', 'combatEnded', 'initiativeSet',
   'economyReset', 'economyChanged', 'onceUsed', 'hpChanged', 'deathSavesChanged', 'stableChanged', 'deadChanged',
   'resourceUsed', 'slotUsed', 'hitDieUsed', 'heroicInspirationChanged', 'effectApplied', 'effectEnded', 'effectUpdated',
-  'answersRemembered', 'settingsChanged', 'turnLogged', 'wielded', 'freeMoveSet',
+  'answersRemembered', 'settingsChanged', 'turnLogged', 'wielded', 'freeMoveSet', 'terrainSet', 'zoneEdited',
 ]);

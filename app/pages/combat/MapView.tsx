@@ -15,7 +15,7 @@
  * - 改动先在本地生效（乐观更新），再发给服务器；服务器广播回来的地图为准。
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { difficultExtra, footprint, gridFeet, lineCells, pathFeet, reachOf, type Session } from '../../../src/combat';
+import { cellsOf, difficultExtra, footprint, gridFeet, lineCells, measureOf, pathFeet, reachOf, type Session } from '../../../src/combat';
 import { ZoneDialog } from './ZoneDialog';
 import { cellHit, coveredCells, directional, snapHalf, snapLen, spellTpl, tplLabel, tplOrigin, tplPath, type Tpl } from '../../lib/area';
 import { PING_LIFE } from '../../lib/combat';
@@ -29,12 +29,13 @@ import { combat, type CombatUi, type MapState, type Remote } from '../../lib/com
 import type { Namer } from './shared';
 import { isCondition } from '../../../src/keys';
 
-type Tool = 'move' | 'measure' | 'shape' | 'pen' | 'erase' | 'fog' | 'bg';
-const TOOL_CN: Record<Tool, string> = { move: '移动', measure: '测距', shape: '形状', pen: '画笔', erase: '橡皮', fog: '迷雾', bg: '底图' };
+type Tool = 'move' | 'measure' | 'shape' | 'pen' | 'erase' | 'fog' | 'terrain' | 'bg';
+const TOOL_CN: Record<Tool, string> = { move: '移动', measure: '测距', shape: '形状', pen: '画笔', erase: '橡皮', fog: '迷雾', terrain: '地形', bg: '底图' };
 const TOOL_TIP: Record<Tool, string> = {
   move: '拖动棋子移动；拖动空白处平移视图', measure: '测量两点距离（仅自己可见）；拖动时按 Q 添加折点',
   shape: '放置方形、圆形或锥形范围标记（所有成员可见）', pen: '自由绘制标记（所有成员可见）', erase: '擦除绘制的线条与形状',
   fog: '战争迷雾：揭开或遮盖格子，玩家仅可见已揭开区域（仅 DM 可用）',
+  terrain: '困难地形：按格子刷在底图上，走进去每格多花 5 尺（仅 DM 可用）',
   bg: '底图管理：上传、移动与缩放地图背景图片（仅 DM 可用）',
 };
 /** 底图选中框的四个角：x、y 方向（-1 = 左 / 上，1 = 右 / 下） */
@@ -56,8 +57,11 @@ type Drag =
   | { kind: 'shape'; from: { x: number; y: number }; to: { x: number; y: number } }
   | { kind: 'shapeMove'; id: string; start: { x: number; y: number }; orig: { x: number; y: number }; d: { x: number; y: number } }
   | { kind: 'shapeRot'; id: string; dir: number }
+  /** 拖区域：按整格挪，d = 挪了几格 */
+  | { kind: 'zoneMove'; id: string; start: { x: number; y: number }; d: { x: number; y: number } }
   | { kind: 'erase'; ids: Set<string> }
   | { kind: 'fog'; last: { x: number; y: number }; cells: Set<string> }
+  | { kind: 'terrain'; last: { x: number; y: number }; cells: Set<string> }
   /** 底图：corner = null 是整张挪，否则是拖哪个角（CORNERS 的下标）缩放；r = 现在的样子 */
   | { kind: 'bg'; id: string; corner: number | null; start: { x: number; y: number }; orig: Rect; r: Rect };
 
@@ -65,7 +69,9 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   const map = remote.map;
   const dm = remote.role === 'dm';
   const g = map.grid.size;
-  const diagonal = map.grid.diagonal ?? '5';
+  /** 怎么量距离：斜向规则，或者自由移动时按直线 */
+  const diagonal = measureOf(map.grid);
+  const freeMove = !!map.grid.free;
   const worldW = map.grid.ox + map.grid.cols * g;
   const worldH = map.grid.oy + map.grid.rows * g;
   const bgs = map.bgs ?? [];
@@ -82,6 +88,9 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   /** 迷雾笔刷：揭开还是盖上、几格宽 */
   const [fogOpen, setFogOpen] = useState(true);
   const [fogSize, setFogSize] = useState(3);
+  /** 地形笔刷：刷上还是擦掉、几格宽 */
+  const [roughAdd, setRoughAdd] = useState(true);
+  const [roughSize, setRoughSize] = useState(1);
   /** 范围法术：鼠标在哪（预览），点了之后定下来的模板 */
   const [pt, setPt] = useState<{ x: number; y: number } | null>(null);
   const [fixed, setFixed] = useState<Tpl | null>(null);
@@ -89,6 +98,8 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   const [selShape, setSelShape] = useState<string | null>(null);
   /** DM 正在把哪个形状变成区域 */
   const [zoneOf, setZoneOf] = useState<string | null>(null);
+  /** 正在编辑的区域（右键「编辑」） */
+  const [zoneEdit, setZoneEdit] = useState<string | null>(null);
   const selShapeRef = useRef<string | null>(null);
   selShapeRef.current = selShape;
   /** 底图工具下选中的那张图 */
@@ -205,8 +216,8 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   };
   const toCell = (p: { x: number; y: number }) => ({ x: Math.floor((p.x - map.grid.ox) / g), y: Math.floor((p.y - map.grid.oy) / g) });
   /** 迷雾笔刷盖到的格子（以鼠标所在格为中心的方块） */
-  const brush = (c: { x: number; y: number }, into: Set<string>) => {
-    const h = Math.floor(fogSize / 2);
+  const brush = (c: { x: number; y: number }, into: Set<string>, size = fogSize) => {
+    const h = Math.floor(size / 2);
     for (let dy = -h; dy <= h; dy++) for (let dx = -h; dx <= h; dx++) into.add(`${c.x + dx},${c.y + dy}`);
     return into;
   };
@@ -219,15 +230,14 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   const fogOpenSet = useMemo(() => new Set(fog?.open ?? []), [fog]);
   const inFog = (id: string, t: { x: number; y: number }) => {
     const n = footprint(s.view(id).size);
-    for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) if (fogOpenSet.has(`${t.x + dx},${t.y + dy}`)) return false;
-    return true;
+    // 自由移动时棋子可能不在格点上：按它压住的格子看
+    return !cellsOf({ x: t.x, y: t.y, s: n }).some((k) => fogOpenSet.has(k));
   };
   const tokens = Object.entries(map.tokens).filter(([id, t]) => st.combatants[id] && visible(id) && (dm || !fog || combat.canControl(id) || !inFog(id, t)));
   /** 选中的棋子在哪些敌人的触及范围里：把那些敌人的触及范围框出来（走出去会被借机攻击） */
   const threats = useMemo(() => {
     const id = ui.selected, me = id ? map.tokens[id] : undefined, c = id ? st.combatants[id] : undefined;
     if (!id || !me || !c || c.live.dead) return [];
-    const n = footprint(s.view(id).size);
     const out: Array<{ id: string; x: number; y: number; w: number }> = [];
     for (const [eid, t] of tokens) {
       const e = st.combatants[eid];
@@ -235,9 +245,8 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       const reach = s.peek((tx) => reachOf(tx, eid));
       if (reach == null) continue;
       const m = footprint(s.view(eid).size);
-      const dx = Math.max(0, me.x - (t.x + m - 1), t.x - (me.x + n - 1));
-      const dy = Math.max(0, me.y - (t.y + m - 1), t.y - (me.y + n - 1));
-      if (gridFeet(dx, dy, diagonal) > reach) continue;
+      const d = combat.distance(id, eid);
+      if (d == null || d > reach) continue;
       const r = reach / 5;
       out.push({ id: eid, x: t.x - r, y: t.y - r, w: m + 2 * r });
     }
@@ -338,6 +347,10 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
       const c = toCell(p);
       setDrag({ kind: 'fog', last: c, cells: brush(c, new Set()) });
+    } else if (tool === 'terrain') {
+      (e.currentTarget as Element).setPointerCapture(e.pointerId);
+      const c = toCell(p);
+      setDrag({ kind: 'terrain', last: c, cells: brush(c, new Set(), roughSize) });
     } else if (tool === 'erase') {
       const ids = new Set<string>();
       const id = eraseTarget(e.target);
@@ -366,6 +379,13 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
         for (const x of lineCells(drag.last, c)) brush(x, cells);
         setDrag({ kind: 'fog', last: c, cells });
       }
+    } else if (drag.kind === 'terrain') {
+      const c = toCell(toWorld(e));
+      if (!sameCell(c, drag.last)) {
+        const cells = new Set(drag.cells);
+        for (const x of lineCells(drag.last, c)) brush(x, cells, roughSize);
+        setDrag({ kind: 'terrain', last: c, cells });
+      }
     } else if (drag.kind === 'measure') {
       const c = toCell(toWorld(e));
       if (!sameCell(c, drag.to)) setDrag({ ...drag, to: c });
@@ -375,6 +395,10 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       const sh = (map.shapes ?? []).find((x) => x.id === drag.id);
       const p = toWorld(e);
       if (sh && 'dir' in sh.tpl) setDrag({ ...drag, dir: Math.atan2(p.y - sh.tpl.y, p.x - sh.tpl.x) });
+    } else if (drag.kind === 'zoneMove') {
+      const c = toCell(toWorld(e));
+      const d = { x: c.x - drag.start.x, y: c.y - drag.start.y };
+      if (d.x !== drag.d.x || d.y !== drag.d.y) setDrag({ ...drag, d });
     } else if (drag.kind === 'shapeMove') {
       // 自由挪；按住 Shift 按整格挪（和格子的相对位置不变）
       const p = toWorld(e);
@@ -392,7 +416,10 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     } else if (drag.kind === 'token') {
       // 鼠标在哪，棋子的中心就在哪（不管当初按在棋子的哪个位置）
       const p = toWorld(e);
-      const at = { x: Math.round((p.x - map.grid.ox) / g - drag.n / 2), y: Math.round((p.y - map.grid.oy) / g - drag.n / 2) };
+      // 自由移动：不吸附格子（留两位小数）；按住 Alt 临时吸附
+      const snap = !freeMove || e.altKey;
+      const r = (v: number) => (snap ? Math.round(v) : Math.round(v * 100) / 100);
+      const at = { x: r((p.x - map.grid.ox) / g - drag.n / 2), y: r((p.y - map.grid.oy) / g - drag.n / 2) };
       if (at.x !== drag.at.x || at.y !== drag.at.y) setDrag({ ...drag, at });
     }
   };
@@ -418,6 +445,9 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
         f.open = [...set];
       });
       void combat.map({ action: 'fog', [fogOpen ? 'open' : 'hide']: cells.slice(0, 5000) });
+    } else if (drag.kind === 'terrain') {
+      const cells = [...drag.cells].slice(0, 5000);
+      combat.dispatch(roughAdd ? { type: 'setTerrain', add: cells } : { type: 'setTerrain', remove: cells });
     } else if (drag.kind === 'erase' && drag.ids.size) {
       const ids = [...drag.ids];
       combat.patchMap((m) => { m.strokes = m.strokes.filter((x) => !drag.ids.has(x.id)); });
@@ -426,6 +456,14 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       const { id, dir } = drag;
       combat.patchMap((m) => { m.shapes = (m.shapes ?? []).map((x) => (x.id === id && 'dir' in x.tpl ? { ...x, tpl: { ...x.tpl, dir } } : x)); });
       void combat.map({ action: 'shapeRotate', id, dir });
+    } else if (drag.kind === 'zoneMove' && (drag.d.x || drag.d.y)) {
+      const z = st.zones?.[drag.id];
+      if (z) {
+        const { d } = drag;
+        const cells = z.cells.map((k) => { const [x, y] = k.split(',').map(Number); return `${x + d.x},${y + d.y}`; });
+        const tpl = z.tpl ? shiftTpl(z.tpl as unknown as Tpl, d.x * g, d.y * g) as unknown as Record<string, unknown> : undefined;
+        combat.dispatch({ type: 'moveZone', id: z.id, cells, ...(tpl ? { tpl } : {}) });
+      }
     } else if (drag.kind === 'shapeMove' && (drag.d.x || drag.d.y)) {
       const { id, d } = drag;
       combat.patchMap((m) => { m.shapes = (m.shapes ?? []).map((x) => (x.id === id ? { ...x, tpl: shiftTpl(x.tpl, d.x, d.y) } : x)); });
@@ -493,6 +531,23 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     const sh0 = (map.shapes ?? []).find((x) => x.id === id);
     const o0 = sh0 ? tplOrigin(sh0.tpl) : null;
     setDrag({ kind: 'shapeMove', id, start: toWorld(e), orig: o0 ?? { x: 0, y: 0 }, d: { x: 0, y: 0 } });
+  };
+  /** 区域：DM 和放下它的人能拖（按整格）；别人的照样拖地图平移 */
+  const zoneMovable = (z: { source: string | null }) => dm || (!!z.source && combat.canControl(z.source));
+  const zoneDown = (e: React.PointerEvent, id: string) => {
+    const z = st.zones?.[id];
+    if (!z || e.button !== 0 || tool !== 'move' || placing || ui.aim || space.current || !zoneMovable(z)) return;
+    e.stopPropagation();
+    box.current!.setPointerCapture(e.pointerId);
+    setDrag({ kind: 'zoneMove', id, start: toCell(toWorld(e)), d: { x: 0, y: 0 } });
+  };
+  const zoneMenu = (e: React.MouseEvent, id: string) => {
+    const z = st.zones?.[id];
+    if (!z || !zoneMovable(z)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (dm) setZoneEdit(id);
+    else if (confirm(`撤掉区域「${z.name}」？`)) combat.dispatch({ type: 'removeZone', id });
   };
   /** 底图工具：按在图上 = 选中并开始挪；按在选中框的角上 = 开始缩放 */
   const bgDown = (e: React.PointerEvent, id: string, corner: number | null) => {
@@ -620,11 +675,39 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     return d;
   }, [fog, fogOpenSet, fogDrag, fogOpen, worldW, worldH, map.grid.ox, map.grid.oy, g]);
 
-  const hint = `滚轮缩放 · 拖动空白处或按住空格平移 · 放置形状/范围法术时按住 Shift 吸附网格 · 点击棋子选中，方向键移动，右键打开菜单，Delete 移出地图，Esc 取消选中 · 双击地图标点 · 测距时按 Q 添加折点、Ctrl 分享 · DM 按住 Shift 拖动棋子不消耗移动力 · 每格 5 尺（斜向${diagonal === '5' ? '计 5 尺' : '交替计 5/10 尺'}）`;
+  /** 底图困难地形：每行相邻的格子并成一段画斜线底纹；DM 正在刷的也算上 */
+  const roughDrag = drag?.kind === 'terrain' ? drag.cells : null;
+  const roughPath = useMemo(() => {
+    let cells = new Set(st.terrain?.difficult ?? []);
+    if (roughDrag) {
+      cells = new Set(cells);
+      for (const k of roughDrag) if (roughAdd) cells.add(k); else cells.delete(k);
+    }
+    if (!cells.size) return null;
+    const rows = new Map<number, number[]>();
+    for (const k of cells) {
+      const [x, y] = k.split(',').map(Number);
+      const r = rows.get(y);
+      if (r) r.push(x); else rows.set(y, [x]);
+    }
+    let d = '';
+    for (const [y, xs] of rows) {
+      xs.sort((a, b) => a - b);
+      for (let i = 0; i < xs.length; ) {
+        let j = i;
+        while (j + 1 < xs.length && xs[j + 1] === xs[j] + 1) j++;
+        d += `M${map.grid.ox + xs[i] * g} ${map.grid.oy + y * g}h${(j - i + 1) * g}v${g}h${-(j - i + 1) * g}Z`;
+        i = j + 1;
+      }
+    }
+    return d;
+  }, [st.terrain, roughDrag, roughAdd, map.grid.ox, map.grid.oy, g]);
+
+  const hint = `滚轮缩放 · 拖动空白处或按住空格平移 · 放置形状/范围法术时按住 Shift 吸附网格 · 点击棋子选中，方向键移动，右键打开菜单，Delete 移出地图，Esc 取消选中 · 双击地图标点 · 测距时按 Q 添加折点、Ctrl 分享 · DM 按住 Shift 拖动棋子不消耗移动力 · ${freeMove ? '自由移动：棋子不吸附格子，按直线量距离，拖动时按住 Alt 吸附格子' : `每格 5 尺（斜向${diagonal === '5' ? '计 5 尺' : '交替计 5/10 尺'}）`}`;
   return (
     <div className="map-root">
       <div className="hud map-rail" title={hint}>
-        {(['move', 'measure', 'shape', 'pen', 'erase', ...(dm ? ['fog', 'bg'] : [])] as Tool[]).map((t) => (
+        {(['move', 'measure', 'shape', 'pen', 'erase', ...(dm ? ['fog', 'terrain', 'bg'] : [])] as Tool[]).map((t) => (
           <button key={t} className={tool === t ? 'on' : ''} onClick={() => { setTool(t); if (t !== 'bg') setSelBg(null); }} title={TOOL_TIP[t]}>{TOOL_CN[t]}</button>
         ))}
         <hr />
@@ -664,13 +747,14 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
           <button className="btn sm" onClick={() => setZoneOf(selShape)} title="将该形状转换为持续地形区域（支持进出或回合触发伤害/状态）">设为区域…</button>
         </div>
       )}
-      {/* 地图上的持续区域：名字标签太小/可能被挡住，这里给一份清单，点「删除」就能清掉 */}
+      {/* 地图上的持续区域：名字标签太小/可能被挡住，这里给一份清单（编辑 / 删除）；地图上也能直接拖、右键编辑 */}
       {dm && Object.keys(st.zones ?? {}).length > 0 && (
         <div className="hud map-bar" style={{ flexWrap: 'wrap' }}>
           <span className="tiny faint">区域：</span>
           {Object.values(st.zones ?? {}).map((z) => (
             <span key={z.id} className="row" style={{ gap: 4, alignItems: 'center' }}>
               <span className="tiny">{z.name}</span>
+              <button className="btn ghost sm" onClick={() => setZoneEdit(z.id)}>编辑</button>
               <button
                 className="btn ghost sm danger"
                 onClick={() => { if (confirm(`删除区域「${z.name}」？`)) combat.dispatch({ type: 'removeZone', id: z.id }); }}
@@ -695,6 +779,9 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
           />
         );
       })()}
+      {zoneEdit && st.zones?.[zoneEdit] && (
+        <ZoneDialog zone={st.zones[zoneEdit]} round={st.round} onClose={() => setZoneEdit(null)} onDone={() => setZoneEdit(null)} />
+      )}
       {tool === 'fog' && dm && (
         <div className="hud map-bar" style={{ flexWrap: 'wrap' }}>
           <label className="tiny row" style={{ gap: 4 }}>
@@ -722,6 +809,20 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
             void combat.map({ action: 'fog', all: 'open' });
           }}>全部揭开</button>
           <span className="tiny faint">{map.fog?.on ? '按住拖动刷涂格子。DM 视角为半透明，玩家视角为全黑且隐藏迷雾中的敌方棋子。' : '未启用：勾选「开启迷雾」后，玩家视角将默认遮盖整张地图。'}</span>
+        </div>
+      )}
+      {tool === 'terrain' && dm && (
+        <div className="hud map-bar" style={{ flexWrap: 'wrap' }}>
+          <button className={'btn sm' + (roughAdd ? ' on' : '')} onClick={() => setRoughAdd(true)}>刷上困难地形</button>
+          <button className={'btn sm' + (!roughAdd ? ' on' : '')} onClick={() => setRoughAdd(false)}>擦掉</button>
+          <span style={{ width: 4 }} />
+          {FOG_SIZES.map((n) => <button key={n} className={'btn sm' + (n === roughSize ? ' on' : '')} onClick={() => setRoughSize(n)} title={`笔刷 ${n}×${n} 格`}>{n} 格</button>)}
+          <span style={{ width: 4 }} />
+          <button className="btn ghost sm" disabled={!st.terrain?.difficult.length} onClick={() => {
+            if (!confirm('擦掉地图上所有的困难地形？')) return;
+            combat.dispatch({ type: 'setTerrain', clear: true });
+          }}>全部擦掉</button>
+          <span className="tiny faint">按住拖动刷格子。所有人可见，走进去每格多花 5 尺；可以撤销。</span>
         </div>
       )}
       {tool === 'erase' && <div className="hud map-bar tiny faint">按住拖动经过线条或形状即可擦除。{dm ? '' : '仅可擦除自己绘制的内容。'}</div>}
@@ -754,6 +855,11 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
         onDoubleClick={onDbl}
       >
         <svg width="100%" height="100%">
+          <defs>
+            <pattern id="map-rough-hatch" patternUnits="userSpaceOnUse" width={g / 4} height={g / 4} patternTransform="rotate(45)">
+              <line x1="0" y1="0" x2="0" y2={g / 4} className="map-rough-line" strokeWidth={g / 20} />
+            </pattern>
+          </defs>
           <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
             <rect x={map.grid.ox} y={map.grid.oy} width={map.grid.cols * g} height={map.grid.rows * g} className="map-paper" style={map.grid.paper ? { fill: map.grid.paper } : undefined} />
             {bgs.map((im) => {
@@ -780,8 +886,13 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
               const tpl = z.tpl as Tpl | undefined;
               const lb = tpl ? tplLabel(tpl, g) : { x: map.grid.ox + (cells[0].x + 0.5) * g, y: map.grid.oy + (cells[0].y + 0.5) * g };
               return (
-                <g key={z.id} className={'map-zone' + (z.difficult ? ' rough' : '')}>
-                  <path d={cellsPath(cells, map.grid)} className="zcells" />
+                <g key={z.id} className={'map-zone' + (z.difficult ? ' rough' : '') + (drag?.kind === 'zoneMove' && drag.id === z.id ? ' moving' : '')}
+                  transform={drag?.kind === 'zoneMove' && drag.id === z.id ? `translate(${drag.d.x * g} ${drag.d.y * g})` : undefined}>
+                  <path d={cellsPath(cells, map.grid)} className="zcells"
+                    style={tool === 'move' && zoneMovable(z) ? { pointerEvents: 'fill', cursor: 'move' } : undefined}
+                    onPointerDown={(e) => zoneDown(e, z.id)} onContextMenu={(e) => zoneMenu(e, z.id)}>
+                    {zoneMovable(z) && <title>{`${z.name}：拖动挪位置${dm ? '，右键编辑' : '，右键撤掉'}`}</title>}
+                  </path>
                   {tpl && <path d={tplPath(tpl)} className="zline" strokeWidth={2 / view.k} strokeDasharray={`${8 / view.k} ${4 / view.k}`} />}
                   <text className={'map-dist zname' + (dm ? ' del' : '')} fontSize={13 / view.k} x={lb.x} y={lb.y - 16 / view.k}
                     style={{ pointerEvents: dm ? 'auto' : 'none' }}
@@ -835,7 +946,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
               const last = trail.cells[trail.cells.length - 1];
               // 困难地形多花的也算上（每段按引擎同样的直线逐格走）
               const steps = trail.cells.flatMap((c, i) => (i ? lineCells(trail.cells[i - 1], c).slice(1) : [c]));
-              const ft = pathFeet(trail.cells, diagonal) + difficultExtra(st.zones, steps, trail.n);
+              const ft = pathFeet(trail.cells, diagonal) + difficultExtra(st.zones, steps, trail.n, st.terrain);
               return (
                 <g className="map-trail">
                   <polyline points={pts} fill="none" strokeWidth={3 / view.k} strokeDasharray={`${2 / view.k} ${6 / view.k}`} strokeLinecap="round" />
@@ -844,6 +955,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
               );
             })()}
             {drag?.kind === 'pen' && <polyline points={drag.pts.join(' ')} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />}
+            {roughPath && <path d={roughPath} className="map-rough" fill="url(#map-rough-hatch)" />}
             {fogPath && <path d={fogPath} fillRule="evenodd" className={'map-fog' + (dm ? ' dm' : '')} />}
             {tokens.map(([id, t]) => {
               const c = st.combatants[id];
@@ -959,7 +1071,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
               >{(() => {
                 // 回合中轮到的人：顺便显示还剩多少移动
                 // 困难地形多花的（和引擎扣的算法一样；无视困难地形的效应这里不管，以引擎为准）
-                const extra = difficultExtra(st.zones, lineCells(moving.from, moving.at), moving.n);
+                const extra = difficultExtra(st.zones, lineCells(moving.from, moving.at), moving.n, st.terrain);
                 const ft = gridFeet(moving.at.x - moving.from.x, moving.at.y - moving.from.y, diagonal) + extra;
                 const rough = extra ? `（困难地形 +${extra}）` : '';
                 const left = moving.id === current ? st.combatants[moving.id]?.economy.move : undefined;
@@ -1160,9 +1272,12 @@ function MapSetup({ map }: { map: MapState }) {
         {gr.cover === 'corners' && <><NumInput min={10} max={100} value={Math.round((gr.coverK ?? 0.75) * 100)} onChange={(n) => put({ coverK: n / 100 })} />%</>}
       </label>
       <label className="row tiny" style={{ gap: 4 }}><input type="checkbox" checked={gr.show} onChange={(e) => put({ show: e.target.checked })} />显示格子</label>
-      <label className="row tiny" style={{ gap: 4 }}>
+      <label className="row tiny" style={{ gap: 4 }} title="棋子可以停在任意位置，移动和距离按直线量（取整到尺）；生物之间的距离取整到 5 尺。区域、困难地形仍按格子算。关掉时棋子吸回最近的格子">
+        <input type="checkbox" checked={!!gr.free} onChange={(e) => put({ free: e.target.checked })} />自由移动（不吸附格子）
+      </label>
+      <label className="row tiny" style={{ gap: 4, opacity: gr.free ? 0.5 : 1 }}>
         斜向移动
-        <select value={gr.diagonal ?? '5'} onChange={(e) => put({ diagonal: e.target.value as '5' | '5-10-5' })}>
+        <select disabled={!!gr.free} value={gr.diagonal ?? '5'} onChange={(e) => put({ diagonal: e.target.value as '5' | '5-10-5' })}>
           <option value="5">每格 5 尺（2024 规则）</option>
           <option value="5-10-5">交替 5 / 10 尺</option>
         </select>

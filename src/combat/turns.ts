@@ -32,6 +32,9 @@ export function rollInitiative(tx: Tx, id: Id, cause: number | null): number {
   return r.total;
 }
 
+/** 物件（门、箱子）：能当目标，不进先攻 */
+export const isObject = (c: { base: { type?: string } }): boolean => c.base.type === '物件';
+
 export function startCombat(tx: Tx, order: Id[] | undefined, cause: number | null): void {
   if (tx.state.round !== null) throw new Rejected('战斗已经开始了');
   const ids = Object.keys(tx.state.combatants);
@@ -39,7 +42,8 @@ export function startCombat(tx: Tx, order: Id[] | undefined, cause: number | nul
   let finalOrder = order?.filter((x) => ids.includes(x));
   if (!finalOrder?.length) {
     // 已经死了的怪物不排进先攻（上一场留下的尸体）；PC 死了也照排，方便 DM 处理。DM 自己给了顺序（order）的照他的来
-    const alive = ids.filter((id) => { const c = tx.state.combatants[id]; return !(c.live.dead && c.kind !== 'pc'); });
+    // 物件（门、箱子：类型「物件」）只是能被打的目标，不行动
+    const alive = ids.filter((id) => { const c = tx.state.combatants[id]; return !(c.live.dead && c.kind !== 'pc') && !isObject(c); });
     if (!alive.length) throw new Rejected('遭遇里的参与者都已经死了');
     const roots = alive.filter((id) => {
       const s = tx.state.combatants[id].summoner;

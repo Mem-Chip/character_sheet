@@ -9,7 +9,7 @@ import { useSyncExternalStore } from 'react';
 import { carriedEffectsOf, combatantFromSheet, viewFromSheet } from '../../src/bridge/from-sheet';
 import { applyPending, liveEditCommands, pendingOf, type CardPending } from '../../src/bridge/pending';
 import {
-  Session, createEncounter, defaultDiceMode, diceSourceFor, footprint, gridSpatial, makeCombatant, makeView, chatEntry, physicalDice, type ChatRoll,
+  Session, createEncounter, defaultDiceMode, diceSourceFor, footprint, gridSpatial, measureOf, makeCombatant, makeView, chatEntry, physicalDice, type ChatRoll,
   type Area, type Positions,
   type Command, type DispatchResult, type EngineCtx, type OverridePatch, type SessionSave, type ViewInit,
 } from '../../src/combat';
@@ -130,7 +130,7 @@ export interface Remote {
 export interface Stroke { id: string; by: number; color: string; width: number; pts: number[] }
 export interface MapImage { id: string; x: number; y: number; w: number; h: number }
 export interface MapState {
-  grid: { size: number; ox: number; oy: number; cols: number; rows: number; show: boolean; diagonal?: '5' | '5-10-5'; paper?: string; line?: string; cover?: 'center' | 'corners'; coverK?: number };
+  grid: { size: number; ox: number; oy: number; cols: number; rows: number; show: boolean; diagonal?: '5' | '5-10-5'; /** 自由移动：棋子不吸附格子，距离按直线量 */ free?: boolean; paper?: string; line?: string; cover?: 'center' | 'corners'; coverK?: number };
   /** 底图：一张张摆在地图上（世界坐标的位置、显示大小），先画的在下面；id 也是取图的 URL 参数 */
   bgs?: MapImage[];
   strokes: Stroke[];
@@ -538,7 +538,7 @@ export const combat = {
   distance(a: string, b: string): number | null {
     const pos = combat.positions();
     if (!pos || !ui.session) return null;
-    return gridSpatial(pos, ui.session.state, ui.remote?.map.grid.diagonal ?? '5').distance(a, b);
+    return gridSpatial(pos, ui.session.state, ui.remote ? measureOf(ui.remote.map.grid) : '5').distance(a, b);
   },
   canControl(combatantId: string | null): boolean {
     const r = ui.remote;
@@ -934,6 +934,16 @@ export const combat = {
     for (let i = 1; i <= count; i++) {
       const name = count > 1 ? `${view.name} ${i}` : view.name;
       cmds.push({ type: 'addCombatant', combatant: makeCombatant({ id: uniqueId('m'), kind: 'monster', side, view: makeView({ ...view, name }) }), joinInitiative: true });
+    }
+    host().add(cmds, { hidden });
+  },
+
+  /** 加物件（门、箱子）：中立、不进先攻（引擎按类型「物件」跳过） */
+  addObject(view: ViewInit, count: number, hidden = false): void {
+    const cmds: Command[] = [];
+    for (let i = 1; i <= count; i++) {
+      const name = count > 1 ? `${view.name} ${i}` : view.name;
+      cmds.push({ type: 'addCombatant', combatant: makeCombatant({ id: uniqueId('o'), kind: 'npc', side: 'neutral', view: makeView({ ...view, name }) }) });
     }
     host().add(cmds, { hidden });
   },

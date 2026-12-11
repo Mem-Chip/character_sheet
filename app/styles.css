@@ -1089,10 +1089,14 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .map-zone .zcells { fill: #e8590c; fill-opacity: .2; stroke: none; pointer-events: none; }
 /* 困难地形：换个颜色，一眼分得出来 */
 .map-zone.rough .zcells { fill: #8d6e3f; fill-opacity: .3; }
+.map-zone.moving .zcells { fill-opacity: .45; }
 .map-zone.rough .zline { stroke: #8d6e3f; }
 .map-zone.rough text { fill: #b08850; }
 /* 战争迷雾：玩家那边全黑，DM 半透明（看得到底下是什么） */
 .map-fog { fill: #08080a; pointer-events: none; }
+/* 底图困难地形：斜线底纹 + 淡色底 */
+.map-rough { pointer-events: none; stroke: rgba(196, 150, 70, .55); stroke-width: 1; }
+.map-rough-line { stroke: rgba(196, 150, 70, .5); }
 .map-fog.dm { fill: #000; fill-opacity: .55; }
 .map-zone .zline { fill: none; stroke: #e8590c; pointer-events: none; }
 .map-zone text { text-anchor: middle; dominant-baseline: middle; fill: #e8590c; font-weight: 600; }

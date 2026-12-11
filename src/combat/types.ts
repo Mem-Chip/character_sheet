@@ -962,6 +962,8 @@ export interface EncounterState {
   nextId: number;
   /** 地图上的区域（旧存档没有） */
   zones?: Record<string, Zone>;
+  /** 底图本身的地形（DM 按格子刷的，不是法术区域）：difficult = 困难地形的格子 "x,y" */
+  terrain?: { difficult: string[] };
   /**
    * **临时授予的条目**（临时动作）：`参与者 → 键 → 条目`。
    * 授予的条目会并进 `effectiveView` 的 `entries` 和 `sources`，所以动作栏、`findAction` 都直接能用；
@@ -1044,6 +1046,13 @@ export type Command =
   | { type: 'removeZone'; id: string }
   /** 把区域挪到新的格子（DM；玩家只能挪自己的人放下的） */
   | { type: 'moveZone'; id: string; cells: string[]; tpl?: Record<string, unknown> }
+  /**
+   * DM 改一块区域：名字、困难地形、结算方式、剩几轮（rounds: null = 一直在）；
+   * on / do / while 给了就整个换掉（while 换了：里面的人身上的旧效应摘掉、挂上新的）
+   */
+  | { type: 'editZone'; id: string; patch: { name?: string; difficult?: boolean; confirm?: boolean; oncePerTurn?: boolean; rounds?: number | null; on?: ZoneWhen[]; do?: Node[]; while?: Node[] } }
+  /** DM 刷底图地形：加上 / 擦掉几格困难地形，clear = 全部擦掉 */
+  | { type: 'setTerrain'; add?: string[]; remove?: string[]; clear?: boolean }
   | { type: 'advanceTime'; minutes: number }
   | { type: 'rest'; kind: 'short' | 'long'; ids?: Id[] }
   | { type: 'setSettings'; settings: Partial<Settings> };

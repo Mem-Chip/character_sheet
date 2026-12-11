@@ -1,6 +1,6 @@
 // 地图：借机攻击、推离、区域（法术留下的、DM 画的）、「附近的人开始回合时」
 import { describe, expect, it } from 'vitest';
-import { RuleBook, Session, createEncounter, makeCombatant, makeView, scriptedDice, type Positions, type RuleFile } from '../../src/combat';
+import { RuleBook, Session, cellsOf, createEncounter, difficultExtra, gridFeet, gridSpatial, lineCells, makeCombatant, makeView, pathFeet, scriptedDice, type Positions, type RuleFile } from '../../src/combat';
 import { FILES, done, evs, fighter, goblin, last, pending, wizard, type Who } from './helpers';
 
 import type { DispatchResult } from '../../src/combat';
@@ -202,5 +202,48 @@ describe('别人开始回合时', () => {
     expect(hp(s, 'g')).toBe(28);
     expect(hp(s, 'h')).toBe(30);
     expect(positions.current.f).toEqual({ x: 0, y: 0, s: 1 });
+  });
+});
+
+describe('自由移动（棋子不吸附格子）', () => {
+  it('距离：边到边直线 + 5 尺，取整到 5 尺；贴着、斜贴都是 5 尺', () => {
+    const st = createEncounter('t');
+    const d = (p: [number, number, number?], q: [number, number, number?]) =>
+      gridSpatial({ a: { x: p[0], y: p[1], s: p[2] ?? 1 }, b: { x: q[0], y: q[1], s: q[2] ?? 1 } }, st, 'free').distance('a', 'b');
+    expect(d([0, 0], [1, 0])).toBe(5);
+    expect(d([0, 0], [1, 1])).toBe(5);
+    expect(d([0, 0], [1.3, 0.2])).toBe(5);
+    expect(d([0, 0], [2, 0])).toBe(10);
+    expect(d([0, 0], [6, 0])).toBe(30);
+    expect(d([0, 0], [0.2, 0.1])).toBe(0);
+    // 大型（2 格）正下方贴着
+    expect(d([0, 0, 2], [0.5, 2])).toBe(5);
+  });
+
+  it('移动按直线量（取整到尺）；格子 / 路径在小数位置上照样能算', () => {
+    expect(gridFeet(3, 4, 'free')).toBe(25);
+    expect(pathFeet([{ x: 0, y: 0 }, { x: 3, y: 4 }, { x: 3, y: 5.5 }], 'free')).toBe(33);
+    expect(cellsOf({ x: 1.5, y: 1, s: 1 }).sort()).toEqual(['1,1', '2,1']);
+    expect(cellsOf({ x: 1.2, y: 0.9, s: 1 })).toEqual(['1,1']);
+    expect(cellsOf({ x: 2, y: 3, s: 2 }).sort()).toEqual(['2,3', '2,4', '3,3', '3,4']);
+    const p = lineCells({ x: 0.5, y: 0 }, { x: 3.2, y: 1.1 });
+    expect(p[0]).toEqual({ x: 0.5, y: 0 });
+    expect(p[p.length - 1]).toEqual({ x: 3.2, y: 1.1 });
+    expect(p.length).toBe(4);
+    // 困难地形：自由移动时按在里面走过的直线长度多花（不是每个采样点 5 尺）
+    const rough = { difficult: ['1,0', '2,0'] };
+    expect(difficultExtra(undefined, lineCells({ x: 0.4, y: 0 }, { x: 1.6, y: 0 }), 1, rough)).toBe(6);
+    expect(difficultExtra(undefined, lineCells({ x: 0, y: 0 }, { x: 2, y: 0 }), 1, rough)).toBe(10);
+  });
+
+  it('引擎按自由移动量距离：斜对角 1.4 格的敌人在 5 尺触及内，走开会被借机攻击', () => {
+    const dice = scriptedDice();
+    const positions: Positions = { f: { x: 0, y: 0, s: 1 }, g: { x: 1.3, y: 1.1, s: 1 } };
+    const s = new Session(createEncounter('t'), { rules: new RuleBook([...FILES, TEST], []), diceFor: () => dice, positions: () => positions, diagonal: () => 'free' });
+    for (const c of [fighter(), goblin('g', { speed: 30 }, 30)]) done(s.dispatch({ type: 'addCombatant', combatant: makeCombatant({ id: c.id, kind: c.kind, side: c.side, hp: c.hp, view: makeView(c.view) }) }));
+    done(s.dispatch({ type: 'startCombat', order: ['g', 'f'] }));
+    const r = s.dispatch({ type: 'move', id: 'g', ft: 12, path: lineCells({ x: 1.3, y: 1.1 }, { x: 3.7, y: 1.1 }) });
+    expect(r.status).toBe('pending');
+    expect(s.state.combatants.g.economy.move).toBe(30);
   });
 });

@@ -84,7 +84,8 @@ export interface TxInput {
 
 export type Positions = Record<string, { x: number; y: number; s: number }>;
 /** 斜着走一格算多远：'5' = 2024 规则，每格 5 尺；'5-10-5' = 交替 5 尺、10 尺（DMG 可选规则） */
-export type Diagonal = '5' | '5-10-5';
+/** 斜向怎么算：每格 5 尺 / 交替 5、10 尺；free = 自由移动（棋子不吸附格子，按直线量） */
+export type Diagonal = '5' | '5-10-5' | 'free';
 
 /** 空间查询（地图实现它；没有地图时为 null，相关问题走询问或推测） */
 export interface Spatial {
@@ -278,8 +279,12 @@ export class Tx {
   }
 }
 
+/** 地图的格子设置 → 怎么量距离（开了自由移动就按直线量） */
+export const measureOf = (g: { diagonal?: '5' | '5-10-5'; free?: boolean }): Diagonal => (g.free ? 'free' : g.diagonal ?? '5');
+
 /** 横着 dx 格、竖着 dy 格走过去要多少尺 */
 export function gridFeet(dx: number, dy: number, diagonal: Diagonal = '5'): number {
+  if (diagonal === 'free') return Math.round(Math.hypot(dx, dy) * 5);
   const a = Math.abs(dx), b = Math.abs(dy);
   const diag = Math.min(a, b);
   const straight = Math.max(a, b) - diag;
@@ -289,6 +294,11 @@ export function gridFeet(dx: number, dy: number, diagonal: Diagonal = '5'): numb
 
 /** 折线（一串格子）的总长：5-10-5 时斜走的单双数跨段累计 */
 export function pathFeet(cells: Array<{ x: number; y: number }>, diagonal: Diagonal = '5'): number {
+  if (diagonal === 'free') {
+    let len = 0;
+    for (let i = 1; i < cells.length; i++) len += Math.hypot(cells[i].x - cells[i - 1].x, cells[i].y - cells[i - 1].y);
+    return Math.round(len * 5);
+  }
   let straight = 0, diag = 0;
   for (let i = 1; i < cells.length; i++) {
     const a = Math.abs(cells[i].x - cells[i - 1].x), b = Math.abs(cells[i].y - cells[i - 1].y);
@@ -306,6 +316,7 @@ export function gridSpatial(pos: Positions, state: EncounterState, diagonal: Dia
   const gap = (a: string, b: string): number | null => {
     const p = pos[a], q = pos[b];
     if (!p || !q) return null;
+    if (diagonal === 'free') return freeGap(p, q, a === b);
     const dx = Math.max(0, p.x - (q.x + q.s - 1), q.x - (p.x + p.s - 1));
     const dy = Math.max(0, p.y - (q.y + q.s - 1), q.y - (p.y + p.s - 1));
     return gridFeet(dx, dy, diagonal);
@@ -323,6 +334,19 @@ export function gridSpatial(pos: Positions, state: EncounterState, diagonal: Dia
     },
     canSee: () => null,
   };
+}
+
+/**
+ * 自由移动时两人之间多少尺：边到边的直线距离 + 5 尺（贴着 = 5 尺，中间隔一格 = 10 尺，和按格子算一致），
+ * 取整到 5 尺（摆得差一点也算贴着）；叠在一起（两个方向都压住超过半格）= 0
+ */
+function freeGap(p: { x: number; y: number; s: number }, q: { x: number; y: number; s: number }, same: boolean): number {
+  if (same) return 0;
+  const half = (p.s + q.s) / 2;
+  const ox = Math.abs(p.x + p.s / 2 - (q.x + q.s / 2)), oy = Math.abs(p.y + p.s / 2 - (q.y + q.s / 2));
+  if (ox < half - 0.5 && oy < half - 0.5) return 0;
+  const ft = (Math.hypot(Math.max(0, ox - half), Math.max(0, oy - half)) + 1) * 5;
+  return Math.round(ft / 5) * 5;
 }
 
 /** 体型 → 占几格（微型、小型、中型都是 1 格） */

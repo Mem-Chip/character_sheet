@@ -229,9 +229,59 @@ const PRESETS: Array<[string, Partial<MonsterForm>]> = [
   ['训练假人', { name: '训练假人', ac: 10, hp: 100, init: 0, atkName: '', perAction: 1, type: '构装生物' }],
 ];
 
+/* 物件（DMG：材质定 AC，体型 + 坚固程度定生命值）；对毒素、心灵伤害免疫，不受大多数状态影响 */
+const OBJECT_AC: Array<[string, number]> = [['布、纸、绳', 11], ['水晶、玻璃、冰', 13], ['木、骨', 15], ['石', 17], ['铁、钢', 19], ['秘银', 21], ['精金', 23]];
+const OBJECT_HP: Array<[string, number]> = [
+  ['微型 · 易碎', 2], ['微型 · 坚固', 5], ['小型 · 易碎', 3], ['小型 · 坚固', 10],
+  ['中型 · 易碎', 4], ['中型 · 坚固', 18], ['大型 · 易碎', 5], ['大型 · 坚固', 27],
+];
+const OBJECT_PRESETS: Array<[string, number, number]> = [['木门', 15, 18], ['木箱', 15, 10], ['铁门', 19, 27], ['石墙（一段）', 17, 27], ['绳索', 11, 2], ['窗玻璃', 13, 2]];
+const OBJECT_COND_IMMUNE = ['目盲', '魅惑', '耳聋', '力竭', '恐慌', '受擒', '失能', '麻痹', '石化', '中毒', '倒地', '束缚', '震慑', '昏迷'];
+
+function ObjectForm({ canHide, onAdd }: { canHide?: boolean; onAdd: (view: ViewInit, count: number, hidden: boolean) => void }) {
+  const [f, setF] = useState({ name: '木门', ac: 15, hp: 18, count: 1, hidden: false });
+  const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
+  const add = () => onAdd({
+    name: f.name.trim() || '物件', type: '物件', ac: f.ac, hpMax: Math.max(1, f.hp), speed: 0,
+    score: { str: 1, dex: 1, con: 1, int: 1, wis: 1, cha: 1 }, attacks: [],
+    immune: ['毒素', '心灵'], conditionImmune: OBJECT_COND_IMMUNE,
+  }, Math.max(1, Math.min(20, f.count)), f.hidden);
+  return (
+    <>
+      <div className="row">
+        <span className="tiny faint">常见物件</span>
+        {OBJECT_PRESETS.map(([n, ac, hp]) => <button key={n} className="chip" onClick={() => set({ name: n, ac, hp })}>{n}</button>)}
+      </div>
+      <div className="formgrid">
+        <Field label="名称"><input value={f.name} onChange={(e) => set({ name: e.target.value })} /></Field>
+        <Field label="数量"><NumInput min={1} max={20} value={f.count} onChange={(n) => set({ count: n })} /></Field>
+        <Field label="材质（定 AC）">
+          <select value="" onChange={(e) => e.target.value && set({ ac: Number(e.target.value) })}>
+            <option value="">选材质…</option>
+            {OBJECT_AC.map(([m, ac]) => <option key={m} value={ac}>{m}（AC {ac}）</option>)}
+          </select>
+        </Field>
+        <Field label="AC"><NumInput value={f.ac} onChange={(n) => set({ ac: n })} /></Field>
+        <Field label="体型（定生命值）">
+          <select value="" onChange={(e) => e.target.value && set({ hp: Number(e.target.value) })}>
+            <option value="">选体型…</option>
+            {OBJECT_HP.map(([m, hp]) => <option key={m} value={hp}>{m}（{hp}）</option>)}
+          </select>
+        </Field>
+        <Field label="生命值"><NumInput min={1} value={f.hp} onChange={(n) => set({ hp: n })} /></Field>
+      </div>
+      <div className="tiny faint">物件不进先攻、不行动，可以被攻击和造成伤害；对毒素和心灵伤害免疫，不受大多数状态影响。</div>
+      <div className="row" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
+        {canHide && <label className="small" style={{ marginRight: 'auto' }}><input type="checkbox" checked={f.hidden} onChange={(e) => set({ hidden: e.target.checked })} /> 初始对玩家隐藏</label>}
+        <button className="btn primary" onClick={add}>加入{f.count > 1 ? ` ${f.count} 个` : ''}</button>
+      </div>
+    </>
+  );
+}
+
 export function AddMonsterDialog({ onClose, canHide, loadMonsters }: { onClose: () => void; canHide?: boolean; loadMonsters?: () => Promise<unknown[]> }) {
   const [hidden, setHidden] = useState(false);
-  const [tab, setTab] = useState<'book' | 'text' | 'custom'>(loadMonsters ? 'book' : 'custom');
+  const [tab, setTab] = useState<'book' | 'text' | 'custom' | 'object'>(loadMonsters ? 'book' : 'custom');
   // 图鉴按需加载（1 MB 多）
   const [monsters, setMonsters] = useState<unknown[] | null>(null);
   useEffect(() => { void loadMonsters?.().then(setMonsters, () => setMonsters([])); }, []);
@@ -257,9 +307,18 @@ export function AddMonsterDialog({ onClose, canHide, loadMonsters }: { onClose: 
       {loadMonsters && <button className={'btn sm' + (tab === 'book' ? ' on' : '')} onClick={() => setTab('book')}>图鉴</button>}
       <button className={'btn sm' + (tab === 'text' ? ' on' : '')} onClick={() => setTab('text')} title="通过粘贴数据块文本导入怪物">粘贴文本</button>
       <button className={'btn sm' + (tab === 'custom' ? ' on' : '')} onClick={() => setTab('custom')}>快速创建</button>
+      <button className={'btn sm' + (tab === 'object' ? ' on' : '')} onClick={() => setTab('object')} title="门、箱子这类能被攻击的东西">物件</button>
     </div>
   );
   const added = (view: ViewInit, n: number, side: string, hid: boolean) => { combat.addMonster(view, n, side, hid); onClose(); };
+  if (tab === 'object') {
+    return (
+      <Dialog title="添加物件" onClose={onClose}>
+        {tabs}
+        <ObjectForm canHide={canHide} onAdd={(view, n, hid) => { combat.addObject(view, n, hid); onClose(); }} />
+      </Dialog>
+    );
+  }
   if (tab === 'text') {
     return (
       <Dialog title="添加怪物" onClose={onClose}>

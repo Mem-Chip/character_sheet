@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 export function Panel(p: { title: ReactNode; aside?: ReactNode; flush?: boolean; children?: ReactNode; className?: string }) {
   return (
@@ -70,7 +71,8 @@ export function Dialog(p: { title: ReactNode; children: ReactNode; footer?: Reac
       </section>
   );
   if (p.docked) return box;
-  return <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) p.onClose?.(); }}>{box}</div>;
+  // 挂到 body 上：从地图、抽屉这些自成层叠的地方打开的对话框，不会被旁边的面板盖住
+  return createPortal(<div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) p.onClose?.(); }}>{box}</div>, document.body);
 }
 
 export function Field(p: { label: ReactNode; children: ReactNode; style?: React.CSSProperties }) {

@@ -16,7 +16,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import {
-  DICE_MODES, RuleBook, Session, createEncounter, defaultDiceMode, diceSourceFor, encounterLayers, footprint, gridFeet, lineCells, chatEntry, type ChatRoll, type DiceMode,
+  DICE_MODES, RuleBook, Session, createEncounter, defaultDiceMode, diceSourceFor, encounterLayers, footprint, gridFeet, measureOf, lineCells, chatEntry, type ChatRoll, type DiceMode,
   type Command, type DispatchResult, type EngineCtx, type Diagonal, type HouseRule, type OverridePatch, type Positions, type RuleLayer, type SessionSave,
 } from '../src/combat';
 import { RULE_FILES } from '../src/bridge/rule-files';
@@ -48,7 +48,7 @@ export interface Trail { id: string; key: string; cells: Array<{ x: number; y: n
 export interface MapImage { id: string; x: number; y: number; w: number; h: number }
 export interface MapState {
   /** 一格多少像素（世界坐标）、格子原点偏移、格子铺多大、显不显示 */
-  grid: { size: number; ox: number; oy: number; cols: number; rows: number; show: boolean; diagonal?: Diagonal; paper?: string; line?: string; cover?: 'center' | 'corners'; coverK?: number };
+  grid: { size: number; ox: number; oy: number; cols: number; rows: number; show: boolean; diagonal?: '5' | '5-10-5'; /** 自由移动：棋子不吸附格子，距离按直线量 */ free?: boolean; paper?: string; line?: string; cover?: 'center' | 'corners'; coverK?: number };
   /** 底图，先画的在下面 */
   bgs: MapImage[];
   strokes: Stroke[];
@@ -179,7 +179,7 @@ export function createEncounters(d: Deps) {
         }
         return Object.keys(out).length ? out : null;
       },
-      diagonal: () => e.map.grid.diagonal ?? '5',
+      diagonal: () => measureOf(e.map.grid),
     };
   }
 
@@ -417,6 +417,8 @@ export function createEncounters(d: Deps) {
     const m = e.map;
     const dm = role === 'dm';
     const num = (v: unknown, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+    /** 棋子坐标：自由移动时可以不在格点上（留两位小数） */
+    const coord = (v: unknown) => (m.grid.free ? Math.max(-200, Math.min(1000, Math.round((Number(v) || 0) * 100) / 100)) : num(v, -200, 1000));
     switch (String(b.action ?? '')) {
       case 'token': {
         const id = String(b.id ?? '');
@@ -424,13 +426,13 @@ export function createEncounters(d: Deps) {
         if (!dm && ownerOf(e, id) !== u.id) return '只能移动自己的棋子';
         const from = m.tokens[id];
         if (b.x == null) { delete m.tokens[id]; return null; }
-        const to = { x: num(b.x, -200, 1000), y: num(b.y, -200, 1000) };
+        const to = { x: coord(b.x), y: coord(b.y) };
         const st = e.session.state;
         const turn = !!from && st.round !== null && st.order[st.turnIndex] === id && (from.x !== to.x || from.y !== to.y);
         // 回合中，轮到的人移动：扣移动力（不够就不让走）。DM 按住 Shift 拖 = 不扣（推开、传送之类）
         if (turn && !(dm && b.free)) {
           if (e.session.pending) return '还有一个决定没做完';
-          const ft = gridFeet(to.x - from.x, to.y - from.y, m.grid.diagonal ?? '5');
+          const ft = gridFeet(to.x - from.x, to.y - from.y, measureOf(m.grid));
           // 带上一格一格走过的格子：引擎据此问借机攻击、算进入区域（要等决定的话棋子先放到终点）
           const r = e.session.dispatch({ type: 'move', id, ft, path: lineCells(from, to) });
           if (r.status === 'rejected') return r.reason + (dm ? '（按住 Shift 拖不扣移动）' : '');
@@ -451,12 +453,12 @@ export function createEncounters(d: Deps) {
         const id = String(b.id ?? '');
         if (!e.session.state.combatants[id]) return '没有这个参与者';
         if (!dm && ownerOf(e, id) !== u.id) return '只能移动自己的棋子';
-        const to = { x: num(b.x, -200, 1000), y: num(b.y, -200, 1000) };
+        const to = { x: coord(b.x), y: coord(b.y) };
         const from = m.tokens[id];
         // 距离上限（尺）：给了就查，超了不许传（免得手滑传半个地图）
         if (b.maxFt != null && from) {
           const max = num(b.maxFt, 0, 1000);
-          const ft = gridFeet(to.x - from.x, to.y - from.y, m.grid.diagonal ?? '5');
+          const ft = gridFeet(to.x - from.x, to.y - from.y, measureOf(m.grid));
           if (ft > max) return `太远了：${ft} 尺超过 ${max} 尺`;
         }
         m.tokens[id] = to;
@@ -526,12 +528,15 @@ export function createEncounters(d: Deps) {
           size: num(b.size ?? m.grid.size, 8, 400), ox: num(b.ox ?? m.grid.ox, -400, 400), oy: num(b.oy ?? m.grid.oy, -400, 400),
           cols: num(b.cols ?? m.grid.cols, 1, 200), rows: num(b.rows ?? m.grid.rows, 1, 200), show: b.show == null ? m.grid.show : !!b.show,
           diagonal: b.diagonal === '5-10-5' ? '5-10-5' : b.diagonal === '5' ? '5' : m.grid.diagonal ?? '5',
+          free: b.free == null ? m.grid.free : !!b.free,
           // 没底图时的底色、格线颜色：hex，空字符串 = 默认
           paper: hexOr(b.paper, m.grid.paper), line: hexOr(b.line, m.grid.line),
           // 范围判定：格子中心 / 中心或小方格（coverK 倍边长）的角
           cover: b.cover === 'corners' ? 'corners' : b.cover === 'center' ? 'center' : m.grid.cover,
           coverK: b.coverK == null ? m.grid.coverK : Math.max(0.1, Math.min(1, Number(b.coverK) || 0.75)),
         };
+        // 关掉自由移动：棋子吸回最近的格子
+        if (!m.grid.free) for (const t of Object.values(m.tokens)) { t.x = Math.round(t.x); t.y = Math.round(t.y); }
         return null;
       case 'bgAdd': {
         // 加一张底图：图存进 map_images，摆在 (x, y)、显示成 w × h（世界像素）

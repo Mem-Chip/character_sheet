@@ -20,10 +20,15 @@ const key = (x: number, y: number) => `${x},${y}`;
 export const sizeToGrid = (sz?: string): number =>
   sz === 'L' || sz === '大型' ? 2 : sz === 'H' || sz === '巨型' ? 3 : sz === 'G' || sz === '超巨型' ? 4 : 1;
 
-/** 棋子占的格子 */
+/**
+ * 棋子占的格子。自由移动时棋子可以不在格点上：压住某格超过四分之一格宽（两个方向都是）才算占了那格
+ * （在格点上的就是正好 s × s 格）
+ */
 export function cellsOf(p: Pos): string[] {
   const out: string[] = [];
-  for (let dx = 0; dx < p.s; dx++) for (let dy = 0; dy < p.s; dy++) out.push(key(p.x + dx, p.y + dy));
+  const x0 = Math.floor(p.x + 0.25), x1 = Math.ceil(p.x + p.s - 0.25) - 1;
+  const y0 = Math.floor(p.y + 0.25), y1 = Math.ceil(p.y + p.s - 0.25) - 1;
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push(key(x, y));
   return out;
 }
 
@@ -63,16 +68,23 @@ export function placeSummon(tx: Tx, summoner: Id, summonId: Id, size: string | u
 const inZone = (z: Zone, p: Pos) => (z.fully ? cellsOf(p).every((c) => z.cells.includes(c)) : cellsOf(p).some((c) => z.cells.includes(c)));
 
 /**
- * 沿路径走要多花的移动力（困难地形）：每一步的落脚处（棋子占的任何一格）在困难地形里就多 5 尺。
+ * 沿路径走要多花的移动力（困难地形）：每一步的落脚处（棋子占的任何一格）在困难地形里，这一步的距离就再花一遍
+ * （按格子走一步 = 5 尺；自由移动时一步不到一格，按直线长度算，最后取整到尺）。
  * 纯函数：引擎扣移动力、地图上拖棋子时的预览都用它。
  */
-export function difficultExtra(zones: Record<string, Zone> | undefined, path: Cell[], s: number): number {
-  const rough = new Set<string>();
+export function difficultExtra(zones: Record<string, Zone> | undefined, path: Cell[], s: number, terrain?: { difficult: string[] }): number {
+  // 底图刷的困难地形 + 标了 difficult 的区域
+  const rough = new Set<string>(terrain?.difficult ?? []);
   for (const z of Object.values(zones ?? {})) if (z.difficult) for (const c of z.cells) rough.add(c);
   if (!rough.size) return 0;
   let extra = 0;
-  for (let i = 1; i < path.length; i++) if (cellsOf({ ...path[i], s }).some((c) => rough.has(c))) extra += 5;
-  return extra;
+  for (let i = 1; i < path.length; i++) {
+    if (!cellsOf({ ...path[i], s }).some((c) => rough.has(c))) continue;
+    const a = path[i - 1], b = path[i];
+    const grid = [a.x, a.y, b.x, b.y].every(Number.isInteger);
+    extra += grid ? 5 : Math.hypot(b.x - a.x, b.y - a.y) * 5;
+  }
+  return Math.round(extra);
 }
 
 /** 困难地形不多花移动力的（效应 flags.ignores 里有 difficultTerrain） */
@@ -89,6 +101,12 @@ export function zonesAt(tx: Tx, id: Id): Zone[] {
 
 /** 从 a 走到 b 的格子（先斜着走，再直走），含两端 */
 export function lineCells(a: Cell, b: Cell): Cell[] {
+  // 自由移动（不在格点上）：沿直线每隔不到一格取一个点
+  if (![a.x, a.y, b.x, b.y].every(Number.isInteger)) {
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))));
+    const r = (v: number) => Math.round(v * 100) / 100;
+    return Array.from({ length: n + 1 }, (_, i) => ({ x: r(a.x + ((b.x - a.x) * i) / n), y: r(a.y + ((b.y - a.y) * i) / n) }));
+  }
   const out = [{ ...a }];
   let { x, y } = a;
   while (x !== b.x || y !== b.y) {
@@ -460,6 +478,23 @@ export function relocateZone(tx: Tx, z: Zone, cells: string[], tpl: Record<strin
   const after = inside(tx, live);
   for (const id of before) if (!after.includes(id)) leaveZone(tx, live, id, seq);
   for (const id of after) if (!before.has(id) && tx.state.zones?.[z.id]) enterZone(tx, live, id, seq);
+}
+
+/** DM 改区域（editZone）：改完 while 的，在里面的人换成新的「待在里面」效应 */
+export function editZone(tx: Tx, z: Zone, patch: Record<string, unknown>, cause: number | null): void {
+  const round = tx.state.round;
+  const fields: Record<string, unknown> = { ...patch };
+  if ('rounds' in patch) {
+    delete fields.rounds;
+    const r = patch.rounds as number | null;
+    fields.untilRound = r && r > 0 && round !== null ? round + r : null;
+  }
+  const seq = tx.emit('zoneEdited', { id: z.id, name: z.name, patch: fields }, cause);
+  if (!('while' in patch)) return;
+  const live = tx.state.zones?.[z.id];
+  if (!live) return;
+  dropWhile(tx, z.id, null, `「${z.name}」改了`, seq);
+  for (const id of inside(tx, live)) applyWhile(tx, live, id, seq);
 }
 
 /** 区域消失：随它的效应一起摘掉 */

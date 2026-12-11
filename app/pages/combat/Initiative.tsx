@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { tokenMenu } from './TokenMenu';
-import type { Session } from '../../../src/combat';
+import { isObject, type Session } from '../../../src/combat';
 import { combat, type CombatUi } from '../../lib/combat';
 import { avatarOf, rosterOrder, type Namer } from './shared';
 
@@ -18,7 +18,8 @@ export function woundOf(hp: number, max: number): string {
 export function Initiative({ s, ui, name }: { s: Session; ui: CombatUi; name: Namer }) {
   const st = s.state;
   const inCombat = st.round !== null;
-  const ids = rosterOrder(s).filter((id) => !combat.isHidden(id));
+  // 物件（门、箱子）不进先攻，也不占这条（在参与者列表里）
+  const ids = rosterOrder(s).filter((id) => !combat.isHidden(id) && !isObject(st.combatants[id]));
   const current = inCombat ? st.order[st.turnIndex] : null;
   // 当前的排第一个，后面按先攻往下数（一轮转回来）；没进先攻的（移出了的）排在最后
   const inOrder = ids.filter((id) => !inCombat || st.order.includes(id));
@@ -73,7 +74,7 @@ export function Initiative({ s, ui, name }: { s: Session; ui: CombatUi; name: Na
           const bloodied = c.live.hp > 0 && c.live.hp * 2 <= c.base.hpMax;
           const av = avatarOf(s, ui, id);
           const cls = ['ini-chip', c.side === 'party' ? 'party' : c.side === 'enemy' ? 'enemy' : 'other',
-            id === current && 'cur', i === 1 && inCombat && 'next', id === ui.selected && 'sel', ui.targets.includes(id) && 'tgt',
+            id === current && 'cur', i === 1 && inCombat && st.order.includes(id) && 'next', id === ui.selected && 'sel', ui.targets.includes(id) && 'tgt',
             c.live.dead && 'dead', bloodied && 'bloodied', r?.role === 'dm' && r.hidden.includes(id) && 'hid',
             inCombat && !st.order.includes(id) && 'out', dragId === id && 'dragging', overId === id && dragId !== id && 'drop'].filter(Boolean).join(' ');
           const out = inCombat && !st.order.includes(id);
