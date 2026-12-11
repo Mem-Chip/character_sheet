@@ -1112,6 +1112,23 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 /* 战争迷雾：玩家那边全黑，DM 半透明（看得到底下是什么） */
 .map-fog { fill: #08080a; pointer-events: none; }
 /* 底图困难地形：斜线底纹 + 淡色底 */
+/* 墙、门、窗：墙深色粗线，门棕色（开着 = 细虚线），窗浅蓝双线；hit 是门上透明的宽线，接点击 */
+.map-wall line, .map-wall circle { pointer-events: none; stroke-linecap: round; }
+/* 深浅两种底色上都要看得清：浅石色 + 一圈深色描边（drop-shadow） */
+.map-wall { filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .9)); }
+.map-wall .wl { stroke: #d8ccb4; }
+.map-wall.door .wl { stroke: #9a5b1e; }
+.map-wall.door.open .wl { stroke: #c28a4a; }
+.map-wall.window .wl { stroke: #4f7fa8; }
+.map-wall.window .wl2 { stroke: #dbeeff; }
+.map-wall .lock { fill: #f5d76e; stroke: #2b241a; }
+.map-wall .hit { stroke: transparent; pointer-events: stroke; cursor: pointer; }
+.map-wall:has(.hit:hover) .wl { stroke: #e8590c; }
+.map-wall.del .wl { pointer-events: stroke; cursor: pointer; }
+.map-wall.del .wl:hover { stroke: #c0392b; }
+.map-wall.preview { pointer-events: none; opacity: .75; }
+.map-wall.preview .dot { fill: #e8590c; }
+.map-measure.blocked polyline { stroke: #c0392b; }
 .map-rough { pointer-events: none; stroke: rgba(196, 150, 70, .55); stroke-width: 1; }
 .map-rough-line { stroke: rgba(196, 150, 70, .5); }
 .map-fog.dm { fill: #000; fill-opacity: .55; }

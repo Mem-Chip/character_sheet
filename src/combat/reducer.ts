@@ -1,4 +1,5 @@
 import type { ActiveEffect, Combatant, EncounterState, Economy, GameEvent, GrantedEntry, RememberedAnswer, Settings, TurnLog, Zone } from './types';
+import type { Wall } from './walls';
 
 /**
  * Reducer：**唯一**修改遭遇状态的地方。
@@ -41,6 +42,21 @@ export function applyEvent(s: EncounterState, ev: GameEvent): void {
           if (k === 'while' && Array.isArray(v) && !v.length) delete z.while;
           else (z as unknown as Record<string, unknown>)[k] = structuredClone(v);
         }
+      }
+      break;
+    }
+    case 'wallsChanged': {
+      const w = p.clear ? {} : { ...(s.walls ?? {}) };
+      for (const id of (p.remove as string[] | undefined) ?? []) delete w[id];
+      for (const x of (p.add as Wall[] | undefined) ?? []) w[x.id] = structuredClone(x);
+      s.walls = w;
+      break;
+    }
+    case 'doorSet': {
+      const d = s.walls?.[p.id as string];
+      if (d) {
+        if (p.open) d.open = true; else delete d.open;
+        if (p.locked) d.locked = true; else delete d.locked;
       }
       break;
     }
@@ -247,5 +263,5 @@ export const STATE_EVENTS = new Set([
   'combatantAdded', 'combatantRemoved', 'baseRefreshed', 'combatStarted', 'turnChanged', 'orderSet', 'combatEnded', 'initiativeSet',
   'economyReset', 'economyChanged', 'onceUsed', 'hpChanged', 'deathSavesChanged', 'stableChanged', 'deadChanged',
   'resourceUsed', 'slotUsed', 'hitDieUsed', 'heroicInspirationChanged', 'effectApplied', 'effectEnded', 'effectUpdated',
-  'answersRemembered', 'settingsChanged', 'turnLogged', 'wielded', 'freeMoveSet', 'terrainSet', 'zoneEdited',
+  'answersRemembered', 'settingsChanged', 'turnLogged', 'wielded', 'freeMoveSet', 'terrainSet', 'zoneEdited', 'wallsChanged', 'doorSet',
 ]);

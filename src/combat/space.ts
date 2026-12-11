@@ -11,6 +11,7 @@ import { nameOf } from './scope';
 import { fireWindow } from './triggers';
 import type { Positions, Tx } from './tx';
 import type { Id, Zone, ZoneWhen } from './types';
+import { moveWalls, stepBlocked } from './walls';
 
 type Cell = { x: number; y: number };
 type Pos = Positions[string];
@@ -305,7 +306,7 @@ export function dragAlong(tx: Tx, id: Id, path: Cell[], dragged: Id[], cause: nu
   }
 }
 
-/** 推离 / 拉近：沿着两者连线的方向走直线，碰到别的棋子就停；拉近到贴身为止 */
+/** 推离 / 拉近：沿着两者连线的方向走直线，碰到别的棋子、墙就停；拉近到贴身为止 */
 export function shove(tx: Tx, by: Id, target: Id, ft: number, mode: 'push' | 'pull', cause: number | null): boolean {
   const pos = tx.pos, a = pos?.[by], b = pos?.[target], sp = tx.spatial;
   if (!pos || !a || !b || !sp || by === target) return false;
@@ -321,11 +322,12 @@ export function shove(tx: Tx, by: Id, target: Id, ft: number, mode: 'push' | 'pu
     const mine = cellsOf({ ...c, s: b.s });
     return others.some(([, p]) => cellsOf(p).some((x) => mine.includes(x)));
   };
+  const walls = moveWalls(tx.state.walls);
   const path: Cell[] = [{ x: b.x, y: b.y }];
   let cur = { x: b.x, y: b.y };
   for (let i = 0; i < Math.floor(ft / 5); i++) {
     const next = { x: cur.x + sx, y: cur.y + sy };
-    if (blocked(next)) break;
+    if (blocked(next) || stepBlocked(walls, cur, next, b.s)) break;
     if (mode === 'pull') {
       const save = { x: b.x, y: b.y };
       b.x = cur.x; b.y = cur.y;

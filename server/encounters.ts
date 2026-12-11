@@ -16,7 +16,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import {
-  DICE_MODES, RuleBook, Session, createEncounter, defaultDiceMode, diceSourceFor, encounterLayers, footprint, gridFeet, measureOf, lineCells, chatEntry, type ChatRoll, type DiceMode,
+  DICE_MODES, RuleBook, Session, createEncounter, defaultDiceMode, diceSourceFor, encounterLayers, footprint, gridFeet, measureOf, lineCells, moveWalls, pathBlockedAt, pathFeet, routeAround, chatEntry, type ChatRoll, type DiceMode,
   type Command, type DispatchResult, type EngineCtx, type Diagonal, type HouseRule, type OverridePatch, type Positions, type RuleLayer, type SessionSave,
 } from '../src/combat';
 import { RULE_FILES } from '../src/bridge/rule-files';
@@ -372,7 +372,7 @@ export function createEncounters(d: Deps) {
   };
 
   /** 玩家能发的命令 */
-  const PLAYER_CMDS = new Set(['useAction', 'roll', 'addCombatant', 'removeCombatant', 'refreshCombatant', 'heal', 'tempHp', 'adjustHp', 'removeEffect', 'setEffectLevel', 'setUsage', 'wield', 'spendHitDie', 'rest', 'manualCast', 'damage', 'setEconomy', 'endConcentration', 'groupRoll', 'setTriggerOff', 'moveZone', 'removeZone']);
+  const PLAYER_CMDS = new Set(['useAction', 'roll', 'addCombatant', 'removeCombatant', 'refreshCombatant', 'heal', 'tempHp', 'adjustHp', 'removeEffect', 'setEffectLevel', 'setUsage', 'wield', 'spendHitDie', 'rest', 'manualCast', 'damage', 'setEconomy', 'endConcentration', 'groupRoll', 'setTriggerOff', 'moveZone', 'removeZone', 'door']);
 
   function check(e: Live, u: User, role: 'dm' | 'player', cmd: Command): string | null {
     if (role === 'dm') return null;
@@ -401,6 +401,11 @@ export function createEncounters(d: Deps) {
     if (cmd.type === 'groupRoll') {
       if (!cmd.ids.length || !cmd.ids.every((id) => ownerOf(e, id) === u.id)) return '只能让自己的角色豁免';
       return null;
+    }
+    // 门：玩家用自己的角色去开（引擎查站没站在门边、锁没锁），不能上锁开锁
+    if (cmd.type === 'door') {
+      if (cmd.locked !== undefined) return '只有 DM 能上锁、开锁';
+      return cmd.by && ownerOf(e, cmd.by) === u.id ? null : '要用自己的角色去开门';
     }
     // 区域：玩家只能挪 / 撤自己的人放下的（DM 画的、别人的不行）
     if (cmd.type === 'moveZone' || cmd.type === 'removeZone') {
@@ -431,12 +436,26 @@ export function createEncounters(d: Deps) {
         const to = { x: coord(b.x), y: coord(b.y), ...(from?.z ? { z: from.z } : {}) };
         const st = e.session.state;
         const turn = !!from && st.round !== null && st.order[st.turnIndex] === id && (from.x !== to.x || from.y !== to.y);
+        // 墙：玩家的棋子什么时候都不能穿墙；DM 只在回合中扣移动力时管（平时摆怪、按住 Shift 拖随便放）
+        // 直线被挡就按格子绕过去，绕不过去不让走
+        let path = from ? lineCells(from, to) : [];
+        let routed = false;
+        const walls = moveWalls(st.walls);
+        if (from && walls.length && !(dm && (!turn || b.free))) {
+          const size = footprint(e.session.view(id).size);
+          if (pathBlockedAt(walls, path, size) >= 0) {
+            const r = routeAround(walls, from, to, size, measureOf(m.grid));
+            if (!r) return '有墙挡着，过不去' + (dm ? '（按住 Shift 拖可以穿过）' : '');
+            path = r;
+            routed = true;
+          }
+        }
         // 回合中，轮到的人移动：扣移动力（不够就不让走）。DM 按住 Shift 拖 = 不扣（推开、传送之类）
         if (turn && !(dm && b.free)) {
           if (e.session.pending) return '还有一个决定没做完';
-          const ft = gridFeet(to.x - from.x, to.y - from.y, measureOf(m.grid));
+          const ft = routed ? pathFeet(path, measureOf(m.grid)) : gridFeet(to.x - from.x, to.y - from.y, measureOf(m.grid));
           // 带上一格一格走过的格子：引擎据此问借机攻击、算进入区域（要等决定的话棋子先放到终点）
-          const r = e.session.dispatch({ type: 'move', id, ft, path: lineCells(from, to) });
+          const r = e.session.dispatch({ type: 'move', id, ft, path });
           if (r.status === 'rejected') return r.reason + (dm ? '（按住 Shift 拖不扣移动）' : '');
           out.state = true;
           m.tokens[id] = to;
@@ -445,8 +464,10 @@ export function createEncounters(d: Deps) {
         // 记下这一回合走过的路（换人、换轮就重新开始）
         if (turn) {
           const key = `${st.round}:${st.turnIndex}`;
-          if (m.trail?.id === id && m.trail.key === key) m.trail.cells = [...m.trail.cells, to].slice(-200);
-          else m.trail = { id, key, cells: [from, to] };
+          // 绕了路的话把拐弯的每一格都记上（画出来是真走的路）
+          const steps = routed ? path.slice(1) : [to];
+          if (m.trail?.id === id && m.trail.key === key) m.trail.cells = [...m.trail.cells, ...steps].slice(-200);
+          else m.trail = { id, key, cells: [from, ...steps] };
         }
         return null;
       }

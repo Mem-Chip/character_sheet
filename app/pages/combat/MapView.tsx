@@ -15,7 +15,7 @@
  * - 改动先在本地生效（乐观更新），再发给服务器；服务器广播回来的地图为准。
  */
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { cellsOf, difficultExtra, footprint, gridFeet, lineCells, measureOf, pathFeet, reachOf, type Session } from '../../../src/combat';
+import { WALL_CN, cellsOf, difficultExtra, distToWall, footprint, gridFeet, lineCells, measureOf, moveWalls, nearWall, pathBlockedAt, pathFeet, reachOf, routeAround, type Session, type Wall, type WallKind } from '../../../src/combat';
 import { ZoneDialog } from './ZoneDialog';
 import { cellHit, coveredCells, directional, snapHalf, snapLen, spellTpl, tplLabel, tplOrigin, tplPath, type Tpl } from '../../lib/area';
 import { PING_LIFE } from '../../lib/combat';
@@ -30,21 +30,22 @@ import { combat, type CombatUi, type MapState, type Remote } from '../../lib/com
 import type { Namer } from './shared';
 import { isCondition } from '../../../src/keys';
 
-type Tool = 'move' | 'measure' | 'shape' | 'pen' | 'erase' | 'fog' | 'terrain' | 'bg';
-const TOOL_CN: Record<Tool, string> = { move: '移动', measure: '测距', shape: '形状', pen: '画笔', erase: '橡皮', fog: '迷雾', terrain: '地形', bg: '底图' };
+type Tool = 'move' | 'measure' | 'shape' | 'pen' | 'erase' | 'fog' | 'terrain' | 'wall' | 'bg';
+const TOOL_CN: Record<Tool, string> = { move: '移动', measure: '测距', shape: '形状', pen: '画笔', erase: '橡皮', fog: '迷雾', terrain: '地形', wall: '墙', bg: '底图' };
 /** 工具条按用途分组：常用 / 标注 / 布置（DM）；视图类（适应、网格）放最下面 */
 const TOOL_GROUPS: Array<{ name: string; tools: Tool[]; dm?: boolean }> = [
   { name: '常用', tools: ['move', 'measure', 'pen'] },
   { name: '标注', tools: ['shape', 'erase'] },
-  { name: '布置', tools: ['fog', 'terrain', 'bg'], dm: true },
+  { name: '布置', tools: ['fog', 'terrain', 'wall', 'bg'], dm: true },
 ];
 /** 选项面板的标题 */
-const TOOL_TITLE: Record<Tool, string> = { move: '移动', measure: '测距', shape: '形状', pen: '画笔', erase: '橡皮', fog: '战争迷雾', terrain: '困难地形', bg: '底图' };
+const TOOL_TITLE: Record<Tool, string> = { move: '移动', measure: '测距', shape: '形状', pen: '画笔', erase: '橡皮', fog: '战争迷雾', terrain: '困难地形', wall: '墙、门、窗', bg: '底图' };
 const TOOL_TIP: Record<Tool, string> = {
   move: '拖动棋子移动；拖动空白处平移视图', measure: '测量两点距离（仅自己可见）；拖动时按 Q 添加折点',
   shape: '放置方形、圆形或锥形范围标记（所有成员可见）', pen: '自由绘制标记（所有成员可见）', erase: '擦除绘制的线条与形状',
   fog: '战争迷雾：揭开或遮盖格子，玩家仅可见已揭开区域（仅 DM 可用）',
   terrain: '困难地形：按格子刷在底图上，走进去每格多花 5 尺（仅 DM 可用）',
+  wall: '墙、门、窗：沿格线画，挡住移动（仅 DM 可用）',
   bg: '底图管理：上传、移动与缩放地图背景图片（仅 DM 可用）',
 };
 /** 底图选中框的四个角：x、y 方向（-1 = 左 / 上，1 = 右 / 下） */
@@ -100,6 +101,12 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   /** 地形笔刷：刷上还是擦掉、几格宽 */
   const [roughAdd, setRoughAdd] = useState(true);
   const [roughSize, setRoughSize] = useState(1);
+  /** 墙工具：画什么（墙 / 门 / 窗）、在删还是在画；连着画时上一个点（null = 还没开始）、起点（点回起点 = 围成一圈，结束） */
+  const [wallKind, setWallKind] = useState<WallKind>('wall');
+  const [wallDel, setWallDel] = useState(false);
+  const [chain, setChain] = useState<{ at: { x: number; y: number }; start: { x: number; y: number } } | null>(null);
+  /** 鼠标停在哪个格角（墙工具的预览） */
+  const [corner, setCorner] = useState<{ x: number; y: number } | null>(null);
   /** 范围法术：鼠标在哪（预览），点了之后定下来的模板 */
   const [pt, setPt] = useState<{ x: number; y: number } | null>(null);
   const [fixed, setFixed] = useState<Tpl | null>(null);
@@ -138,7 +145,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.code === 'Space') space.current = true;
       if (e.key === 'Shift') setShift(true);
-      if (e.key === 'Escape') { setSelShape(null); setSelBg(null); setSetup(false); combat.cancelTeleport(); }
+      if (e.key === 'Escape') { setSelShape(null); setSelBg(null); setSetup(false); setChain(null); combat.cancelTeleport(); }
       // 测距时按 Ctrl：把现在这条线分享给所有人
       if (e.key === 'Control' && !e.repeat) {
         const d = dragRef.current;
@@ -228,6 +235,11 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     return { x: (e.clientX - r.left - view.x) / view.k, y: (e.clientY - r.top - view.y) / view.k };
   };
   const toCell = (p: { x: number; y: number }) => ({ x: Math.floor((p.x - map.grid.ox) / g), y: Math.floor((p.y - map.grid.oy) / g) });
+  /** 世界坐标 → 格子单位：吸附到最近的格角；按住 Alt 不吸附（留两位小数） */
+  const toCorner = (p: { x: number; y: number }, free = false) => {
+    const r = (v: number) => (free ? Math.round(v * 100) / 100 : Math.round(v));
+    return { x: r((p.x - map.grid.ox) / g), y: r((p.y - map.grid.oy) / g) };
+  };
   /** 迷雾笔刷盖到的格子（以鼠标所在格为中心的方块） */
   const brush = (c: { x: number; y: number }, into: Set<string>, size = fogSize) => {
     const h = Math.floor(size / 2);
@@ -364,6 +376,21 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
       const c = toCell(p);
       setDrag({ kind: 'terrain', last: c, cells: brush(c, new Set(), roughSize) });
+    } else if (tool === 'wall' && dm) {
+      const p2 = { x: (p.x - map.grid.ox) / g, y: (p.y - map.grid.oy) / g };
+      if (wallDel) {
+        // 删：点到离鼠标最近的那段（三分之一格以内）
+        let best: Wall | null = null, bd = 0.35;
+        for (const w of Object.values(st.walls ?? {})) { const d = distToWall(w, p2); if (d < bd) { bd = d; best = w; } }
+        if (best) combat.dispatch({ type: 'setWalls', remove: [best.id] });
+        return;
+      }
+      const c = toCorner(p, e.altKey);
+      if (!chain) { setChain({ at: c, start: c }); return; }
+      if (sameCell(c, chain.at)) { setChain(null); return; }   // 同一个点点两下 = 结束
+      combat.dispatch({ type: 'setWalls', add: [{ a: [chain.at.x, chain.at.y], b: [c.x, c.y], kind: wallKind }] });
+      // 点回起点 = 围成一圈，结束；否则接着从这个点画
+      setChain(sameCell(c, chain.start) ? null : { at: c, start: chain.start });
     } else if (tool === 'erase') {
       const ids = new Set<string>();
       const id = eraseTarget(e.target);
@@ -374,6 +401,10 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   const onMove = (e: React.PointerEvent) => {
     if (e.shiftKey !== shift) setShift(e.shiftKey);
     if (areaAim && !fixed) setPt(toWorld(e));
+    if (tool === 'wall' && dm && !wallDel) {
+      const c = toCorner(toWorld(e), e.altKey);
+      if (!corner || !sameCell(c, corner)) setCorner(c);
+    }
     if (!drag) return;
     if (drag.kind === 'pan') setView({ ...view, x: drag.vx + e.clientX - drag.sx, y: drag.vy + e.clientY - drag.sy });
     else if (drag.kind === 'pen') {
@@ -514,6 +545,25 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     if (shapeKind === 'circle') return { shape: 'circle', cx: a.x, cy: a.y, r: snapLen(d, g) };
     return { shape: 'cone', x: a.x, y: a.y, len: snapLen(d, g), dir: Math.atan2(b.y - a.y, b.x - a.x) };
   };
+  /**
+   * 点门：DM 直接开关（按住 Shift = 上锁 / 开锁）；玩家要用自己站在门边的角色去开
+   * （先看选中的那个，再看轮到的，再看别的自己的）
+   */
+  const doorClick = (w: Wall, shiftKey: boolean) => {
+    if (dm) {
+      combat.dispatch(shiftKey ? { type: 'door', id: w.id, locked: !w.locked } : { type: 'door', id: w.id });
+      return;
+    }
+    const near = (id: string) => {
+      const t = map.tokens[id];
+      return !!t && combat.canControl(id) && nearWall(w, { x: t.x, y: t.y, s: footprint(s.view(id).size) });
+    };
+    const order = [ui.selected, current, ...Object.keys(map.tokens)].filter((x): x is string => !!x);
+    const by = order.find(near);
+    if (!by) { combat.toast('要先让你的角色走到门边。'); return; }
+    if (w.locked && !w.open) { combat.toast('门锁着，打不开。'); return; }
+    combat.dispatch({ type: 'door', id: w.id, by });
+  };
   /** free：DM 按住 Shift 放下 = 不扣移动力。服务器拒绝了（移动力不够）就退回原位 */
   const placeToken = (id: string, x: number, y: number, free = false) => {
     const prev = map.tokens[id];
@@ -638,6 +688,22 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   const bgOf = (im: Rect & { id: string }): Rect => (drag?.kind === 'bg' && drag.id === im.id ? drag.r : im);
   const selBgRect = (() => { const im = selBgRef.current ? bgs.find((x) => x.id === selBgRef.current) : null; return im ? bgOf(im) : null; })();
   const moving = drag?.kind === 'token' ? drag : null;
+  /**
+   * 拖棋子的路线：直线被墙挡住就按格子绕（和服务器同一套规则：玩家什么时候都管；DM 只在轮到它、没按 Shift 时管）。
+   * blocked = 绕不过去（松手会被拒）
+   */
+  const turnMove = !!moving && st.round !== null && moving.id === current;
+  const wallsOn = !!moving && !(dm && (!turnMove || shift));
+  const routeKey = moving ? `${moving.from.x},${moving.from.y}>${moving.at.x},${moving.at.y}:${moving.n}:${wallsOn}` : '';
+  const moveRoute = useMemo(() => {
+    if (!moving) return null;
+    const straight = lineCells(moving.from, moving.at);
+    const walls = wallsOn ? moveWalls(st.walls) : [];
+    if (!walls.length || pathBlockedAt(walls, straight, moving.n) < 0) return { path: straight, routed: false, blocked: false };
+    const r = routeAround(walls, moving.from, moving.at, moving.n, diagonal);
+    return r ? { path: r, routed: true, blocked: false } : { path: straight, routed: false, blocked: true };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey, st.walls, diagonal]);
   /** 形状现在的样子（正在拖 / 转的按拖到的算） */
   const tplOf = (x: { id: string; tpl: Tpl }): Tpl => {
     if (drag?.kind === 'shapeMove' && drag.id === x.id) return shiftTpl(x.tpl, drag.d.x, drag.d.y);
@@ -735,7 +801,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
             <Fragment key={gp.name}>
               <div className="map-rail-grp">{gp.name}</div>
               {gp.tools.map((t) => (
-                <button key={t} className={tool === t ? 'on' : ''} onClick={() => { setTool(t); if (t !== 'bg') setSelBg(null); }} title={TOOL_TIP[t]}>{TOOL_CN[t]}</button>
+                <button key={t} className={tool === t ? 'on' : ''} onClick={() => { setTool(t); setChain(null); if (t !== 'bg') setSelBg(null); }} title={TOOL_TIP[t]}>{TOOL_CN[t]}</button>
               ))}
             </Fragment>
           ))}
@@ -878,6 +944,25 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
           </div>
         </ToolPanel>
       )}
+      {tool === 'wall' && dm && (
+        <ToolPanel title={TOOL_TITLE.wall} hint={wallDel
+          ? '点击要删的那一段。'
+          : '在格子的角上逐点点击，连成一段段墙；点回起点、同一点点两下、右键或 Esc 结束。按住 Alt 不吸附格角。墙、关着的门、窗都挡住移动；切到移动工具点门开关，按住 Shift 点门上锁。'}>
+          <div className="map-opts-row">
+            {(['wall', 'door', 'window'] as WallKind[]).map((k) => (
+              <button key={k} className={'btn sm' + (!wallDel && wallKind === k ? ' on' : '')} onClick={() => { setWallKind(k); setWallDel(false); }}>{WALL_CN[k]}</button>
+            ))}
+            <button className={'btn sm' + (wallDel ? ' on' : '')} onClick={() => { setWallDel(true); setChain(null); }}>删除</button>
+          </div>
+          <div className="map-opts-row">
+            <button className="btn ghost sm danger" disabled={!Object.keys(st.walls ?? {}).length} onClick={() => {
+              if (!confirm('删掉地图上所有的墙、门、窗？')) return;
+              setChain(null);
+              combat.dispatch({ type: 'setWalls', clear: true });
+            }}>全部删掉</button>
+          </div>
+        </ToolPanel>
+      )}
       {tool === 'bg' && dm && (
         <ToolPanel title={TOOL_TITLE.bg}>
           <BgBar
@@ -905,7 +990,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
         onPointerUp={onUp}
         onPointerCancel={onUp}
         onPointerLeave={() => { if (areaAim && !fixed) setPt(null); }}
-        onContextMenu={(e) => e.preventDefault()}
+        onContextMenu={(e) => { e.preventDefault(); if (chain) setChain(null); }}
         onDoubleClick={onDbl}
       >
         <svg width="100%" height="100%">
@@ -957,6 +1042,38 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
                 </g>
               );
             })}
+            {Object.values(st.walls ?? {}).map((w) => {
+              const [x1, y1, x2, y2] = [map.grid.ox + w.a[0] * g, map.grid.oy + w.a[1] * g, map.grid.ox + w.b[0] * g, map.grid.oy + w.b[1] * g];
+              const doorHit = w.kind === 'door' && tool === 'move' && !placing && !ui.aim && !ui.tp && (dm || !w.locked || !!w.open);
+              const tip = w.kind === 'door'
+                ? (w.open ? '开着的门' : w.locked ? '锁着的门' : '关着的门') + (dm ? '：点击开关，按住 Shift 点击上锁 / 开锁' : w.locked && !w.open ? '' : '：点击开关（要站在门边）')
+                : WALL_CN[w.kind];
+              return (
+                <g key={w.id} className={`map-wall ${w.kind}${w.open ? ' open' : ''}${w.locked ? ' locked' : ''}${tool === 'wall' && wallDel ? ' del' : ''}`}>
+                  <line x1={x1} y1={y1} x2={x2} y2={y2} className="wl" strokeWidth={g * (w.kind === 'door' && w.open ? 0.05 : 0.12)}
+                    strokeDasharray={w.kind === 'door' && w.open ? `${g * 0.12} ${g * 0.1}` : undefined}>
+                    <title>{tip}</title>
+                  </line>
+                  {w.kind === 'window' && <line x1={x1} y1={y1} x2={x2} y2={y2} className="wl2" strokeWidth={g * 0.04} />}
+                  {w.kind === 'door' && w.locked && <circle cx={(x1 + x2) / 2} cy={(y1 + y2) / 2} r={g * 0.11} className="lock" strokeWidth={g * 0.04} />}
+                  {doorHit && (
+                    <line x1={x1} y1={y1} x2={x2} y2={y2} className="hit" strokeWidth={g * 0.4}
+                      onPointerDown={(e) => e.stopPropagation()} onClick={(e) => doorClick(w, e.shiftKey)}>
+                      <title>{tip}</title>
+                    </line>
+                  )}
+                </g>
+              );
+            })}
+            {tool === 'wall' && dm && !wallDel && corner && (
+              <g className={`map-wall preview ${wallKind}`}>
+                {chain && (
+                  <line x1={map.grid.ox + chain.at.x * g} y1={map.grid.oy + chain.at.y * g} x2={map.grid.ox + corner.x * g} y2={map.grid.oy + corner.y * g}
+                    className="wl" strokeWidth={g * 0.12} strokeDasharray={`${g * 0.2} ${g * 0.12}`} />
+                )}
+                <circle cx={map.grid.ox + corner.x * g} cy={map.grid.oy + corner.y * g} r={g * 0.1} className="dot" />
+              </g>
+            )}
             {threats.map((t) => (
               <rect key={'th' + t.id} className="map-threat" x={map.grid.ox + t.x * g} y={map.grid.oy + t.y * g} width={t.w * g} height={t.w * g}
                 strokeWidth={2 / view.k} strokeDasharray={`${6 / view.k} ${4 / view.k}`}><title>{name(t.id)} 的触及范围（离开将引发借机攻击）</title></rect>
@@ -1004,7 +1121,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
               return (
                 <g className="map-trail">
                   <polyline points={pts} fill="none" strokeWidth={3 / view.k} strokeDasharray={`${2 / view.k} ${6 / view.k}`} strokeLinecap="round" />
-                  <text className="map-dist" fontSize={12 / view.k} x={map.grid.ox + last.x * g + half} y={map.grid.oy + last.y * g - 4 / view.k}>本回合 {ft} 尺</text>
+                  <text className="map-dist" fontSize={12 / view.k} x={map.grid.ox + last.x * g + half} y={map.grid.oy + last.y * g - 4 / view.k}>本回合 {Math.round(ft)} 尺</text>
                 </g>
               );
             })()}
@@ -1117,11 +1234,13 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
               // 从哪来：原位置的中心 → 现在的中心
               const half = (moving.n * g) / 2;
               const c = (p: { x: number; y: number }) => ({ x: map.grid.ox + p.x * g + half, y: map.grid.oy + p.y * g + half });
-              const a = c(moving.from), b = c(moving.at);
+              const a = c(moving.from);
+              // 绕墙的话画真走的路
+              const pts = (moveRoute?.routed ? moveRoute.path : [moving.from, moving.at]).map((p) => { const q = c(p); return `${q.x},${q.y}`; }).join(' ');
               return (
-                <g className="map-measure">
+                <g className={'map-measure' + (moveRoute?.blocked ? ' blocked' : '')}>
                   <circle cx={a.x} cy={a.y} r={half * 0.86} className="map-ghost" />
-                  <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth={3 / view.k} strokeDasharray={`${8 / view.k} ${5 / view.k}`} />
+                  <polyline points={pts} fill="none" strokeWidth={3 / view.k} strokeDasharray={`${8 / view.k} ${5 / view.k}`} />
                 </g>
               );
             })()}
@@ -1132,8 +1251,10 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
               >{(() => {
                 // 回合中轮到的人：顺便显示还剩多少移动
                 // 困难地形多花的（和引擎扣的算法一样；无视困难地形的效应这里不管，以引擎为准）
-                const extra = difficultExtra(st.zones, lineCells(moving.from, moving.at), moving.n, st.terrain);
-                const ft = gridFeet(moving.at.x - moving.from.x, moving.at.y - moving.from.y, diagonal) + extra;
+                if (moveRoute?.blocked) return '有墙挡着，过不去';
+                const route = moveRoute?.routed ? moveRoute.path : null;
+                const extra = difficultExtra(st.zones, route ?? lineCells(moving.from, moving.at), moving.n, st.terrain);
+                const ft = (route ? pathFeet(route, diagonal) : gridFeet(moving.at.x - moving.from.x, moving.at.y - moving.from.y, diagonal)) + extra;
                 const rough = extra ? `（困难地形 +${extra}）` : '';
                 const left = moving.id === current ? st.combatants[moving.id]?.economy.move : undefined;
                 // 能力给的免费移动（灵感织衣、推击剑舞）：这个回合内有效，先花它

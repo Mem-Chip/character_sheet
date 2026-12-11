@@ -101,6 +101,14 @@ export function describe(ev: GameEvent, name: (id: unknown) => string, secret: S
     case 'zoneRemoved': return L(`区域「${p.name}」消失${p.reason ? `（${p.reason}）` : ''}`);
     case 'zoneMoved': return L(`区域「${p.name}」移动至新位置`);
     case 'zoneEdited': return L(`区域「${p.name}」改了设置${(p.patch as { name?: string }).name && (p.patch as { name?: string }).name !== p.name ? `（改名为「${(p.patch as { name: string }).name}」）` : ''}`);
+    case 'wallsChanged': {
+      const add = (p.add as Array<{ kind: string }> | undefined) ?? [];
+      const del = (p.remove as string[] | undefined)?.length ?? 0;
+      const cn: Record<string, string> = { wall: '墙', door: '门', window: '窗' };
+      const kinds = [...new Set(add.map((x) => cn[x.kind] ?? '墙'))].join('、');
+      return L(p.clear ? '删掉了地图上所有的墙、门、窗' : [add.length ? `画了 ${add.length} 段${kinds}` : '', del ? `删掉 ${del} 段墙` : ''].filter(Boolean).join('，'));
+    }
+    case 'doorSet': return L(String(p.text || '门变了'));
     case 'terrainSet': return L(Number(p.added) >= 0 ? `困难地形增加 ${p.added} 格（共 ${(p.difficult as string[]).length} 格）` : `困难地形减少 ${-Number(p.added)} 格（剩 ${(p.difficult as string[]).length} 格）`);
     case 'zoneHit': return L(`${name(p.id)} ${ZONE_WHY[p.why] ?? '碰到'}：区域「${p.name}」`, 'warn');
     case 'died': return L(`${name(p.id)} 死亡（${p.reason}）`, 'danger');
@@ -205,6 +213,8 @@ export function txTitle(cmd: { type: string } & P, name: (id: unknown) => string
     case 'removeZone': return '删除区域';
     case 'moveZone': return '移动区域';
     case 'editZone': return '编辑区域';
+    case 'setWalls': return cmd.clear ? '删掉所有的墙' : cmd.remove?.length && !cmd.add?.length ? '删墙' : '画墙';
+    case 'door': return cmd.locked !== undefined ? (cmd.locked ? '锁门' : '开锁') : '开关门';
     case 'setTerrain': return cmd.clear ? '擦掉全部困难地形' : cmd.remove?.length ? '擦掉困难地形' : '刷上困难地形';
     case 'advanceTime': return `时间流逝 ${cmd.minutes} 分钟`;
     case 'rest': return `${cmd.ids?.length === 1 ? `${name(cmd.ids[0])} ` : ''}${cmd.kind === 'long' ? '长休' : '短休'}`;

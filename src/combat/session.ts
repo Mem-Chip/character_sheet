@@ -7,6 +7,7 @@ import { engineDice } from './dice';
 import { executeAction, findAction, onlyOneSpent } from './exec';
 import { difficultExtra, dragAlong, editZone, dragCostMult, fearBlocks, grappledBy, ignoresDifficult, placeSummon, placeZone, relocateZone, removeZone, travel } from './space';
 import { nameOf } from './scope';
+import { moveWalls, nearWall, pathBlockedAt, type Wall } from './walls';
 import { advanceTime, isObject, joinInitiative, nextTurn, rest, setOrder, startCombat } from './turns';
 import { NeedDecision, Rejected, Tx, setPostEmit, type EngineCtx, type TapeEntry, type TxInput } from './tx';
 import type { Action, CombatantView, Command, Decision, EncounterState, GameEvent, Id, OverridePatch, Settings, UserId, Zone } from './types';
@@ -336,6 +337,8 @@ function handle(tx: Tx, cmd: Command): void {
       // 困难地形：路上每走进一格多花 5 尺（服务器给的 ft 只按格数算）
       const me = tx.pos?.[cmd.id];
       const extra = cmd.path && me && !ignoresDifficult(tx, cmd.id) ? difficultExtra(tx.state.zones, cmd.path, me.s, tx.state.terrain) : 0;
+      // 墙、关着的门、窗：路上穿墙就不让走（服务器拖棋子时已经绕开了；force = DM 硬挪）
+      if (cmd.path && me && !cmd.force && pathBlockedAt(moveWalls(tx.state.walls), cmd.path, me.s) >= 0) throw new Rejected(`${c.name} 的路被墙挡住了`);
       // 恐慌：不能自愿往恐惧源靠近
       const fear = cmd.path && !cmd.force ? fearBlocks(tx, cmd.id, cmd.path) : null;
       if (fear) throw new Rejected(fear);
@@ -398,6 +401,40 @@ function handle(tx: Tx, cmd: Command): void {
       for (const k of cmd.remove ?? []) set.delete(k);
       const before = tx.state.terrain?.difficult.length ?? 0;
       tx.emit('terrainSet', { difficult: [...set], added: set.size - before });
+      return;
+    }
+    case 'setWalls': {
+      const ok = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 10000;
+      const add: Wall[] = [];
+      for (const w of cmd.add ?? []) {
+        if (![...w.a, ...w.b].every(ok)) throw new Rejected('墙的坐标不对');
+        if (w.a[0] === w.b[0] && w.a[1] === w.b[1]) continue;
+        const kind = w.kind === 'door' || w.kind === 'window' ? w.kind : 'wall';
+        const r = (v: number) => Math.round(v * 100) / 100;
+        add.push({ id: tx.nextId('w'), a: [r(w.a[0]), r(w.a[1])], b: [r(w.b[0]), r(w.b[1])], kind });
+      }
+      const remove = (cmd.remove ?? []).filter((id) => tx.state.walls?.[id]);
+      if (!add.length && !remove.length && !cmd.clear) return;
+      tx.emit('wallsChanged', { add, remove, ...(cmd.clear ? { clear: true } : {}) });
+      return;
+    }
+    case 'door': {
+      const d = tx.state.walls?.[cmd.id];
+      if (!d || d.kind !== 'door') throw new Rejected('没有这扇门');
+      const open = cmd.open ?? !d.open;
+      const locked = cmd.locked ?? !!d.locked;
+      if (cmd.by) {
+        const who = tx.state.combatants[cmd.by];
+        const p = tx.pos?.[cmd.by];
+        if (!who || !p) throw new Rejected('要先把棋子放到地图上');
+        if (!nearWall(d, p)) throw new Rejected(`${who.name} 要先走到门边`);
+        if (open && !d.open && d.locked) throw new Rejected('门锁着，打不开');
+        if (cmd.locked !== undefined) throw new Rejected('只有 DM 能上锁、开锁');
+      }
+      if (open === !!d.open && locked === !!d.locked) return;
+      const who = cmd.by ? nameOf(tx, cmd.by) : '';
+      const what = open !== !!d.open ? (open ? '打开了门' : '关上了门') : locked ? '锁上了门' : '打开了门锁';
+      tx.emit('doorSet', { id: d.id, open, locked, text: `${who}${what}` });
       return;
     }
     case 'moveZone': {

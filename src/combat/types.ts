@@ -3,6 +3,7 @@
  * 这里只有类型，没有逻辑。
  */
 import type { Ability, ExprSrc } from '../expr';
+import type { Wall, WallKind } from './walls';
 
 export type Id = string;
 export type EffectId = string;
@@ -964,6 +965,8 @@ export interface EncounterState {
   zones?: Record<string, Zone>;
   /** 底图本身的地形（DM 按格子刷的，不是法术区域）：difficult = 困难地形的格子 "x,y" */
   terrain?: { difficult: string[] };
+  /** 墙、门、窗（DM 沿格线画的线段，见 walls.ts）；旧存档没有 */
+  walls?: Record<string, Wall>;
   /**
    * **临时授予的条目**（临时动作）：`参与者 → 键 → 条目`。
    * 授予的条目会并进 `effectiveView` 的 `entries` 和 `sources`，所以动作栏、`findAction` 都直接能用；
@@ -1053,6 +1056,12 @@ export type Command =
   | { type: 'editZone'; id: string; patch: { name?: string; difficult?: boolean; confirm?: boolean; oncePerTurn?: boolean; rounds?: number | null; on?: ZoneWhen[]; do?: Node[]; while?: Node[] } }
   /** DM 刷底图地形：加上 / 擦掉几格困难地形，clear = 全部擦掉 */
   | { type: 'setTerrain'; add?: string[]; remove?: string[]; clear?: boolean }
+  /** DM 画 / 删墙、门、窗（坐标是格子单位），clear = 全部删掉 */
+  | { type: 'setWalls'; add?: Array<{ a: [number, number]; b: [number, number]; kind: WallKind }>; remove?: string[]; clear?: boolean }
+  /**
+   * 开关门、上锁：by = 谁去开（要站在门边，锁着的打不开）；不给 by 是 DM 直接改。locked 只有 DM 能改（服务器把关）
+   */
+  | { type: 'door'; id: string; open?: boolean; locked?: boolean; by?: Id }
   | { type: 'advanceTime'; minutes: number }
   | { type: 'rest'; kind: 'short' | 'long'; ids?: Id[] }
   | { type: 'setSettings'; settings: Partial<Settings> };
