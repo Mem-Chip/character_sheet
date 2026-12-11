@@ -559,7 +559,9 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .map-rail-grp:not(:first-child) { border-top: 1px solid var(--line); margin-top: 3px; }
 /* 工具的选项面板、传送 / 摆棋子提示：贴在工具条右边，高度同样到人物框上沿为止 */
 .map-fly { position: absolute; z-index: 20; top: calc(var(--g) * 2 + var(--top)); left: calc(var(--g) * 2 + var(--left)); display: flex; flex-direction: column; align-items: flex-start; gap: var(--g); max-width: calc(100% - var(--rail) - var(--log) - var(--g) * 5); max-height: var(--avail); }
-.map-fly > * { flex: 0 0 auto; }
+/* 容器本身不接点击：面板之间的空隙、比最宽的面板窄的那几个旁边，点下去要落到地图上 */
+.map-fly { pointer-events: none; }
+.map-fly > * { flex: 0 0 auto; pointer-events: auto; }
 .map-fly .hud { position: static; }
 .map-fly .map-bar { border: 0; padding: 6px 10px; }
 .map-opts { width: 280px; max-width: 100%; display: flex; flex-direction: column; flex: 0 1 auto !important; min-height: 0; overflow: hidden; }
@@ -1132,6 +1134,9 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .map-rough { pointer-events: none; stroke: rgba(196, 150, 70, .55); stroke-width: 1; }
 .map-rough-line { stroke: rgba(196, 150, 70, .5); }
 .map-fog.dm { fill: #000; fill-opacity: .55; }
+/* 视线遮罩：没看过的全黑、看过的半暗（遮罩里画），看得见的透明；DM 预览时稍微透一点，免得什么都看不见 */
+.map-vision { fill: #050507; pointer-events: none; }
+.map-vision.dm { fill-opacity: .88; }
 .map-zone .zline { fill: none; stroke: #e8590c; pointer-events: none; }
 .map-zone text { text-anchor: middle; dominant-baseline: middle; fill: #e8590c; font-weight: 600; }
 .map-zone text.del { cursor: pointer; }

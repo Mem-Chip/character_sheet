@@ -344,9 +344,12 @@ export function makeEnv(tx: Tx, d: ScopeData, assumptions?: string[]): EvalEnv {
     },
     canSee: (a) => {
       const [p, q] = a as RefValue[];
+      // 地图答得了（开了视线）：墙挡住 = 看不见；没挡住、又没有目盲 / 隐形 = 看得见；
+      // 有目盲 / 隐形还是问人（盲视、真实视觉、见隐术这些地图不知道）
       const sp = tx.spatial?.canSee(p.id, q.id);
-      if (typeof sp === 'boolean') return sp;
+      if (sp === false) return false;
       const guess = !hasCondition(tx, p.id, '目盲') && !hasCondition(tx, q.id, '隐形');
+      if (sp === true && guess) return true;
       return ask({
         id: `see:${p.id}:${q.id}`,
         text: `${nameOf(tx, p.id)} 能看见 ${nameOf(tx, q.id)} 吗？`,

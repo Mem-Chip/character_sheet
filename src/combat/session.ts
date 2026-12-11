@@ -513,7 +513,8 @@ export class Session {
     if (this.pending) return { status: 'rejected', reason: `还有一个决定没有回答：${this.pending.decision.prompt}` };
     const positions = this.ctx.positions?.() ?? undefined;
     const diagonal = positions ? this.ctx.diagonal?.() : undefined;
-    return this.run({ cmd, by, tape: [], answers: {}, overrides: [], ...(positions ? { positions } : {}), ...(diagonal && diagonal !== '5' ? { diagonal } : {}) });
+    const vision = positions ? this.ctx.vision?.() : undefined;
+    return this.run({ cmd, by, tape: [], answers: {}, overrides: [], ...(positions ? { positions } : {}), ...(diagonal && diagonal !== '5' ? { diagonal } : {}), ...(vision ? { vision: true as const } : {}) });
   }
 
   /** 回答当前的决定。实体骰的回答是骰面（number[][]），会写进磁带 */

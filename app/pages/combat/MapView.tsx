@@ -15,7 +15,7 @@
  * - 改动先在本地生效（乐观更新），再发给服务器；服务器广播回来的地图为准。
  */
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { WALL_CN, cellsOf, difficultExtra, distToWall, footprint, gridFeet, lineCells, measureOf, moveWalls, nearWall, pathBlockedAt, pathFeet, reachOf, routeAround, type Session, type Wall, type WallKind } from '../../../src/combat';
+import { WALL_CN, cellsOf, inPolygon, lineOfSight, sightWalls, visibilityPolygon, difficultExtra, distToWall, footprint, gridFeet, lineCells, measureOf, moveWalls, nearWall, pathBlockedAt, pathFeet, reachOf, routeAround, type Session, type Wall, type WallKind } from '../../../src/combat';
 import { ZoneDialog } from './ZoneDialog';
 import { cellHit, coveredCells, directional, snapHalf, snapLen, spellTpl, tplLabel, tplOrigin, tplPath, type Tpl } from '../../lib/area';
 import { PING_LIFE } from '../../lib/combat';
@@ -107,6 +107,8 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   const [chain, setChain] = useState<{ at: { x: number; y: number }; start: { x: number; y: number } } | null>(null);
   /** 鼠标停在哪个格角（墙工具的预览） */
   const [corner, setCorner] = useState<{ x: number; y: number } | null>(null);
+  /** DM：按队伍的视线预览玩家看到的样子 */
+  const [visPreview, setVisPreview] = useState(false);
   /** 范围法术：鼠标在哪（预览），点了之后定下来的模板 */
   const [pt, setPt] = useState<{ x: number; y: number } | null>(null);
   const [fixed, setFixed] = useState<Tpl | null>(null);
@@ -258,7 +260,61 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     // 自由移动时棋子可能不在格点上：按它压住的格子看
     return !cellsOf({ x: t.x, y: t.y, s: n }).some((k) => fogOpenSet.has(k));
   };
-  const tokens = Object.entries(map.tokens).filter(([id, t]) => st.combatants[id] && visible(id) && (dm || !fog || combat.canControl(id) || !inFog(id, t)));
+  /*
+   * 视线（按墙遮挡）：玩家只看得到自己角色看得见的（DM 可以按整个队伍预览）。
+   * 看得见的范围从每个「眼睛」（自己的棋子中心）打射线算；别的棋子看不看得见和引擎一样用 lineOfSight（墙挡、窗不挡）。
+   * 看过的格子存在自己浏览器里（换了遭遇、DM 重置探索就作废），画成半暗。
+   */
+  const visionOn = !!map.vision?.on && (!dm || visPreview);
+  const eyes = visionOn
+    ? Object.keys(map.tokens).filter((id) => st.combatants[id] && !st.combatants[id].live.dead && (dm ? st.combatants[id].side === 'party' : combat.canControl(id)))
+    : [];
+  const sw = useMemo(() => sightWalls(st.walls), [st.walls]);
+  const posOf = (id: string) => { const t = map.tokens[id]; return { x: t.x, y: t.y, s: footprint(s.view(id).size) }; };
+  const eyeKey = eyes.map((id) => `${id}@${map.tokens[id].x},${map.tokens[id].y}`).join('|');
+  const visPolys = useMemo(() => {
+    if (!visionOn) return [];
+    const bounds = { x0: 0, y0: 0, x1: map.grid.cols, y1: map.grid.rows };
+    return eyes.map((id) => { const p = posOf(id); return visibilityPolygon({ x: p.x + p.s / 2, y: p.y + p.s / 2 }, sw, bounds); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visionOn, eyeKey, sw, map.grid.cols, map.grid.rows]);
+  const seen = (id: string) => !visionOn || eyes.includes(id) || eyes.some((e) => lineOfSight(sw, posOf(e), posOf(id)));
+  // 看过的格子：格子中心在看得见的范围里就算
+  const exploredKey = map.vision?.on ? `vtt-explored:${remote.id}:${remote.me}:${dm ? 'dm' : ''}:${map.vision.epoch ?? 0}` : '';
+  const [explored, setExplored] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    try { setExplored(new Set(exploredKey ? JSON.parse(localStorage.getItem(exploredKey) || '[]') as string[] : [])); } catch { setExplored(new Set()); }
+  }, [exploredKey]);
+  useEffect(() => {
+    if (!visPolys.length || !exploredKey) return;
+    const add: string[] = [];
+    for (let y = 0; y < map.grid.rows; y++) {
+      for (let x = 0; x < map.grid.cols; x++) {
+        const k = `${x},${y}`;
+        if (!explored.has(k) && visPolys.some((pl) => inPolygon({ x: x + 0.5, y: y + 0.5 }, pl))) add.push(k);
+      }
+    }
+    if (!add.length) return;
+    const next = new Set([...explored, ...add]);
+    setExplored(next);
+    try { localStorage.setItem(exploredKey, JSON.stringify([...next])); } catch { /* 存不下就只在这次打开时记着 */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visPolys, exploredKey]);
+  /** 遮罩：没看过的全黑，看过的半暗，看得见的透明 */
+  const visPath = visPolys.map((pl) => pl.map((p, i) => `${i ? 'L' : 'M'}${map.grid.ox + p.x * g} ${map.grid.oy + p.y * g}`).join('') + 'Z').join('');
+  const exploredPath = useMemo(() => {
+    let d = '';
+    for (const k of explored) { const [x, y] = k.split(',').map(Number); d += `M${map.grid.ox + x * g} ${map.grid.oy + y * g}h${g}v${g}h${-g}Z`; }
+    return d;
+  }, [explored, map.grid.ox, map.grid.oy, g]);
+  const tokens = Object.entries(map.tokens).filter(([id, t]) => st.combatants[id] && visible(id) && (dm || !fog || combat.canControl(id) || !inFog(id, t)) && seen(id));
+  /** 开着视线时，没看见过的门点不了（不然鼠标一扫就知道黑暗里哪有门）：门两边的格子有一格看过 / 正看得见才算知道 */
+  const doorKnown = (w: Wall) => {
+    if (!visionOn) return true;
+    const m = { x: (w.a[0] + w.b[0]) / 2, y: (w.a[1] + w.b[1]) / 2 };
+    const near = [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]].map(([dx, dy]) => ({ x: m.x + dx, y: m.y + dy }));
+    return near.some((p) => explored.has(`${Math.floor(p.x)},${Math.floor(p.y)}`) || visPolys.some((pl) => inPolygon(p, pl)));
+  };
   /** 选中的棋子在哪些敌人的触及范围里：把那些敌人的触及范围框出来（走出去会被借机攻击） */
   const threats = useMemo(() => {
     const id = ui.selected, me = id ? map.tokens[id] : undefined, c = id ? st.combatants[id] : undefined;
@@ -727,6 +783,8 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   const trail = (() => {
     const tr = map.trail;
     if (!tr || st.round === null || tr.id !== current || tr.key !== `${st.round}:${st.turnIndex}` || !tokens.some(([id]) => id === tr.id) || tr.cells.length < 2) return null;
+    // 开着视线：别人走过的路不画（会把黑暗里走的那段露出来）
+    if (visionOn && !eyes.includes(tr.id)) return null;
     return { ...tr, n: footprint(s.view(tr.id).size) };
   })();
   const aimed: Record<string, number> = {};
@@ -812,6 +870,9 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       </div>
       {/* 工具条右边：当前工具的选项面板，和传送、摆棋子这类临时提示 */}
       <div className="map-fly">
+      {visionOn && !dm && !eyes.length && (
+        <div className="hud map-bar tiny">你的角色不在地图上，看不到地图。</div>
+      )}
       {ui.tp && (
         <div className="hud map-bar" style={{ gap: 8 }}>
           <b className="serif">传送「{name(ui.tp.id)}」</b>
@@ -924,6 +985,29 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
               void combat.map({ action: 'fog', all: 'open' });
             }}>全部揭开</button>
           </div>
+          <div className="map-opts-head" style={{ marginTop: 6 }}><b>视线</b></div>
+          <label className="map-opts-row tiny" title="玩家只看得到自己角色看得见的地方，墙和关着的门挡视线、窗不挡；看过的地方变暗留着">
+            <input type="checkbox" checked={!!map.vision?.on} onChange={(e) => {
+              const on = e.target.checked;
+              combat.patchMap((m) => { m.vision = { ...(m.vision ?? {}), on }; });
+              void combat.map({ action: 'vision', on });
+            }} /> 按视线遮挡
+          </label>
+          {map.vision?.on && (
+            <>
+              <label className="map-opts-row tiny">
+                <input type="checkbox" checked={visPreview} onChange={(e) => setVisPreview(e.target.checked)} /> 用队伍的视线预览
+              </label>
+              <div className="map-opts-row">
+                <button className="btn ghost sm" onClick={() => {
+                  if (!confirm('清掉所有人「看过的地方」？玩家那边会重新变黑，只剩现在看得见的。')) return;
+                  combat.patchMap((m) => { m.vision = { on: true, epoch: (m.vision?.epoch ?? 0) + 1 }; });
+                  void combat.map({ action: 'vision', reset: true });
+                }}>重置探索记录</button>
+              </div>
+              <div className="tiny muted">开着时，「能不能看见」按墙自动判断，不再问；目盲、隐形的照旧问。</div>
+            </>
+          )}
         </ToolPanel>
       )}
       {tool === 'terrain' && dm && (
@@ -1044,7 +1128,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
             })}
             {Object.values(st.walls ?? {}).map((w) => {
               const [x1, y1, x2, y2] = [map.grid.ox + w.a[0] * g, map.grid.oy + w.a[1] * g, map.grid.ox + w.b[0] * g, map.grid.oy + w.b[1] * g];
-              const doorHit = w.kind === 'door' && tool === 'move' && !placing && !ui.aim && !ui.tp && (dm || !w.locked || !!w.open);
+              const doorHit = w.kind === 'door' && tool === 'move' && !placing && !ui.aim && !ui.tp && (dm || !w.locked || !!w.open) && doorKnown(w);
               const tip = w.kind === 'door'
                 ? (w.open ? '开着的门' : w.locked ? '锁着的门' : '关着的门') + (dm ? '：点击开关，按住 Shift 点击上锁 / 开锁' : w.locked && !w.open ? '' : '：点击开关（要站在门边）')
                 : WALL_CN[w.kind];
@@ -1128,6 +1212,17 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
             {drag?.kind === 'pen' && <polyline points={drag.pts.join(' ')} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />}
             {roughPath && <path d={roughPath} className="map-rough" fill="url(#map-rough-hatch)" />}
             {fogPath && <path d={fogPath} fillRule="evenodd" className={'map-fog' + (dm ? ' dm' : '')} />}
+            {visionOn && (
+              <>
+                <mask id="map-vis-mask" maskUnits="userSpaceOnUse" x={map.grid.ox - g} y={map.grid.oy - g} width={map.grid.cols * g + 2 * g} height={map.grid.rows * g + 2 * g}>
+                  <rect x={map.grid.ox - g} y={map.grid.oy - g} width={map.grid.cols * g + 2 * g} height={map.grid.rows * g + 2 * g} fill="white" />
+                  {exploredPath && <path d={exploredPath} fill="#8c8c8c" />}
+                  {visPath && <path d={visPath} fill="black" />}
+                </mask>
+                <rect className={'map-vision' + (dm ? ' dm' : '')} mask="url(#map-vis-mask)"
+                  x={map.grid.ox - g} y={map.grid.oy - g} width={map.grid.cols * g + 2 * g} height={map.grid.rows * g + 2 * g} />
+              </>
+            )}
             {tokens.map(([id, t]) => {
               const c = st.combatants[id];
               const v = s.view(id);

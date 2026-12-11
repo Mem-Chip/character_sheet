@@ -144,6 +144,11 @@ export interface MapState {
   trail?: { id: string; key: string; cells: Array<{ x: number; y: number }> } | null;
   /** 战争迷雾：开着时，玩家只看得到揭开了的格子（"x,y"） */
   fog?: { on: boolean; open: string[] };
+  /**
+   * 按视线遮挡：开着时玩家只看得到自己角色看得见的地方（墙挡），看过的地方变暗留着（存在各人浏览器里），
+   * 引擎的「能不能看见」也按墙自动答。epoch：DM「重置探索」时加一，各人的探索记录作废
+   */
+  vision?: { on: boolean; epoch?: number };
 }
 interface RemoteState {
   /** 开遭遇时抄进来的本团房规 */

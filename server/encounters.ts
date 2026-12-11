@@ -61,6 +61,11 @@ export interface MapState {
   trail: Trail | null;
   /** 战争迷雾：开着时，玩家只看得到揭开了的格子（"x,y"）；DM 用笔刷揭开 / 盖上 */
   fog?: { on: boolean; open: string[] };
+  /**
+   * 按视线遮挡：开着时玩家只看得到自己角色看得见的地方（墙挡），看过的地方变暗留着（存在各人浏览器里），
+   * 引擎的「能不能看见」也按墙自动答。epoch：DM「重置探索」时加一，各人的探索记录作废
+   */
+  vision?: { on: boolean; epoch?: number };
 }
 const MAX_FOG = 40000;
 /** '#abc' / '#aabbcc' / '#aabbcc80'；'' 清掉；其余保持原值 */
@@ -181,6 +186,7 @@ export function createEncounters(d: Deps) {
         return Object.keys(out).length ? out : null;
       },
       diagonal: () => measureOf(e.map.grid),
+      vision: () => !!e.map.vision?.on,
     };
   }
 
@@ -646,6 +652,13 @@ export function createEncounters(d: Deps) {
         for (const k of del) set.delete(k);
         if (set.size > MAX_FOG) return '揭开的格子太多了';
         fog.open = [...set];
+        return null;
+      }
+      case 'vision': {
+        if (!dm) return '只有 DM 能改视线设置';
+        const v = (m.vision ??= { on: false });
+        if (b.on != null) v.on = !!b.on;
+        if (b.reset) v.epoch = (v.epoch ?? 0) + 1;
         return null;
       }
       default: return '不认识的地图操作';

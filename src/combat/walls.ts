@@ -208,3 +208,73 @@ export const distToWall = (w: Wall, p: Pt): number => {
   const [a, b] = wallPts(w);
   return ptSeg(p, a, b);
 };
+
+/* ------------------------------ 视线 ------------------------------ */
+
+/** 状态里挡视线的那些 */
+export const sightWalls = (walls: Record<string, Wall> | undefined): Wall[] => Object.values(walls ?? {}).filter(blocksSight);
+
+/**
+ * a 看不看得见 b（只看墙；光照、目盲、隐形不管）：a 占的每一格中心，连到 b 占的每一格的中心和四个内角，
+ * 有一条线不碰挡视线的墙就看得见（墙先当无限高，飞到墙上面也挡）。
+ */
+export function lineOfSight(walls: Wall[], a: { x: number; y: number; s: number }, b: { x: number; y: number; s: number }): boolean {
+  if (!walls.length) return true;
+  const from: Pt[] = [], to: Pt[] = [];
+  const na = Math.max(1, Math.round(a.s)), nb = Math.max(1, Math.round(b.s));
+  for (let i = 0; i < na; i++) for (let j = 0; j < na; j++) from.push({ x: a.x + i + 0.5, y: a.y + j + 0.5 });
+  for (let i = 0; i < nb; i++) {
+    for (let j = 0; j < nb; j++) {
+      const x = b.x + i, y = b.y + j;
+      to.push({ x: x + 0.5, y: y + 0.5 }, { x: x + 0.15, y: y + 0.15 }, { x: x + 0.85, y: y + 0.15 }, { x: x + 0.15, y: y + 0.85 }, { x: x + 0.85, y: y + 0.85 });
+    }
+  }
+  return from.some((p) => to.some((q) => !lineBlocked(walls, p, q)));
+}
+
+/**
+ * 从 origin 看出去能看到的范围（多边形，格子单位）：往每段墙的端点两侧各打一条射线，取最近的交点，按角度连起来。
+ * bounds 是地图边框（也当墙）。墙不多（几百段以内）时够快。
+ */
+export function visibilityPolygon(origin: Pt, walls: Wall[], bounds: { x0: number; y0: number; x1: number; y1: number }): Pt[] {
+  const { x0, y0, x1, y1 } = bounds;
+  const segs: Array<[Pt, Pt]> = [
+    [{ x: x0, y: y0 }, { x: x1, y: y0 }], [{ x: x1, y: y0 }, { x: x1, y: y1 }],
+    [{ x: x1, y: y1 }, { x: x0, y: y1 }], [{ x: x0, y: y1 }, { x: x0, y: y0 }],
+    ...walls.map(wallPts),
+  ];
+  const angles: number[] = [];
+  for (const [a, b] of segs) {
+    for (const p of [a, b]) {
+      const t = Math.atan2(p.y - origin.y, p.x - origin.x);
+      angles.push(t - 1e-4, t, t + 1e-4);
+    }
+  }
+  const hits: Array<{ t: number; p: Pt }> = [];
+  for (const t of angles) {
+    const dx = Math.cos(t), dy = Math.sin(t);
+    let best = Infinity;
+    for (const [a, b] of segs) {
+      // 射线 origin + r·d 和线段 a + u·(b-a) 的交点
+      const ex = b.x - a.x, ey = b.y - a.y;
+      const den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const r = ((a.x - origin.x) * ey - (a.y - origin.y) * ex) / den;
+      const u = ((a.x - origin.x) * dy - (a.y - origin.y) * dx) / den;
+      if (r > 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 && r < best) best = r;
+    }
+    if (best < Infinity) hits.push({ t, p: { x: origin.x + best * dx, y: origin.y + best * dy } });
+  }
+  hits.sort((m, n) => m.t - n.t);
+  return hits.map((h) => h.p);
+}
+
+/** 点在不在多边形里（射线法） */
+export function inPolygon(p: Pt, poly: Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}

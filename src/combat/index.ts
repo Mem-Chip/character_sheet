@@ -11,5 +11,5 @@ export { normType } from './damage';
 export { auditRuleBook, WINDOW_EVENTS, EMITTED_EVENTS } from './audit';
 export * from './command';
 export { lineCells, cellsOf, reachOf, zonesAt, difficultExtra } from './space';
-export { WALL_CN, blocksMove, blocksSight, distToWall, moveWalls, nearWall, pathBlockedAt, routeAround, segHit, stepBlocked, type Wall, type WallKind } from './walls';
+export { WALL_CN, blocksMove, blocksSight, distToWall, inPolygon, lineOfSight, moveWalls, nearWall, pathBlockedAt, routeAround, segHit, sightWalls, stepBlocked, visibilityPolygon, type Wall, type WallKind } from './walls';
 export { isObject } from './turns';
