@@ -10,7 +10,7 @@ import { getApp, actions } from '../../lib/store';
 import { termOfEffect, termOfKey } from '../../lib/terms';
 import { Term } from '../../components/Term';
 import { NumInput } from '../../components/ui';
-import { avatarOf, cropAvatarFile, effectLabel, type Namer } from './shared';
+import { LIGHT_PRESETS, avatarOf, cropAvatarFile, effectLabel, type Namer } from './shared';
 import { isConditionKey, nameOfKey } from '../../../src/keys';
 
 let open: { id: string; x: number; y: number } | null = null;
@@ -160,6 +160,29 @@ export function TokenMenu({ s, ui, engine, name }: { s: Session; ui: CombatUi; e
           <span className="faint">尺</span>
         </div>
       )}
+      {/* 带在身上的光源（火把、光亮术）：跟着棋子走，开着视线时照亮周围 */}
+      {r && onMap && (dm || mine) && (() => {
+        const cur = r.map.light?.sources?.['on:' + m.id];
+        const pick = cur ? LIGHT_PRESETS.findIndex((p) => p.name === cur.name && p.bright === cur.bright && p.dim === cur.dim) : -1;
+        return (
+          <div className="ctx-elev" title="带在身上的光源：跟着棋子走。地图开着视线时，黑暗里靠它照亮">
+            <span>光源</span>
+            <select value={cur ? String(pick) : ''} onChange={(e) => {
+              const p = e.target.value === '' ? null : LIGHT_PRESETS[Number(e.target.value)];
+              const key = 'on:' + m.id;
+              combat.patchMap((mp) => {
+                const src = ((mp.light ??= {}).sources ??= {});
+                if (p) src[key] = { on: m.id, bright: p.bright, dim: p.dim, name: p.name }; else delete src[key];
+              });
+              void combat.map({ action: 'light', on: m.id, bright: p?.bright ?? 0, dim: p?.dim ?? 0, name: p?.name ?? '' });
+            }}>
+              <option value="">无</option>
+              {cur && pick < 0 && <option value="-1" disabled>{cur.name ?? '自定义'}</option>}
+              {LIGHT_PRESETS.map((p, i) => <option key={p.name} value={i}>{p.name}</option>)}
+            </select>
+          </div>
+        );
+      })()}
       {r && onMap && (dm || mine) && (
         <button onClick={act(() => {
           const raw = window.prompt('请输入最大传送距离（尺），留空表示不限：', '30');

@@ -80,7 +80,7 @@ const NODE_KEYS = {
   forEach: ['in', 'do'],
   repeat: ['n', 'do'],
   move: ['mode', 'ft', 'to', 'provoke'],
-  zone: ['name', 'on', 'affects', 'oncePerTurn', 'rounds', 'do', 'while', 'difficult', 'fully', 'withEffect'],
+  zone: ['name', 'on', 'affects', 'oncePerTurn', 'rounds', 'do', 'while', 'difficult', 'fully', 'withEffect', 'light'],
   moveZone: ['key'],
   summon: ['name', 'count', 'size', 'type', 'creatureType', 'ac', 'hp', 'speed', 'pb', 'score', 'attacksPerAction', 'attacks', 'actions', 'triggers', 'rollMods', 'resist', 'immune', 'conditionImmune', 'notes', 'link', 'group'],
   note: ['text'],

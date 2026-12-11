@@ -6,6 +6,7 @@
  */
 import { normType } from '../combat/damage';
 import { freshEconomy } from '../combat/view';
+import type { Senses } from '../combat/light';
 import type { AttackRow, Combatant, CombatantView, EncounterState, Entry, ItemPart, LiveState } from '../combat/types';
 import { plain } from './from-monster';
 import { RULE_FILES } from './rule-files';
@@ -57,6 +58,17 @@ function classTableRow(char: CharData): Record<string, string | number> {
 }
 
 /** 规则条目键：职业特性 `<来源>:<职业>:<名字>:<等级>`，其余 `<来源>:<名字>`，家规 `HR:<id>` */
+/** 卡上的感官（黑暗视觉 + 盲视 / 震颤感知 / 真实视觉）；有魔鬼视界的那 120 尺魔法黑暗也看得穿 */
+function sensesView(sheet: Json, keys: string[]): { senses?: Senses } {
+  const out: Senses = {};
+  if (Number(sheet.darkvision) > 0) out.darkvision = Number(sheet.darkvision);
+  for (const [k, v] of Object.entries((sheet.senses ?? {}) as Record<string, number>)) {
+    if ((k === 'blindsight' || k === 'tremorsense' || k === 'truesight') && v > 0) out[k] = v;
+  }
+  if (keys.includes('XPHB:魔鬼视界')) out.devilsight = Math.max(120, out.devilsight ?? 0);
+  return Object.keys(out).length ? { senses: out } : {};
+}
+
 export function sourceKeys(env: SheetEnv, char: CharData): string[] {
   const keys: string[] = [];
   for (const s of env.abilities.collectSources(char)) {
@@ -266,6 +278,7 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
         ...(sc.pact ? { pact: { level: Number(sc.pact.level), count: Number(sc.pact.count) } } : {}),
       }
     : undefined;
+  const keys = sourceKeys(env, char);
   return {
     name: char.name || '未命名',
     size: SIZE_CN[sheet.size] || sheet.size || '中型',
@@ -296,7 +309,8 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
     conditionImmune: sheet.conditionImmune || [],
     attacks,
     attacksPerAction,
-    sources: [...sourceKeys(env, char), ...items.keys],
+    sources: [...keys, ...items.keys],
+    ...sensesView(sheet, keys),
     resources: { ...res.max, ...items.max, [INSPIRATION]: 1 },
     resourceNames: { ...res.name, ...items.name, [INSPIRATION]: INSPIRATION },
     ...(inspiredByLongRest(char) ? {} : { keepOnLongRest: [INSPIRATION] }),

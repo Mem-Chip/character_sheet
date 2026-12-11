@@ -8,6 +8,7 @@ import { executeAction, findAction, onlyOneSpent } from './exec';
 import { difficultExtra, dragAlong, editZone, dragCostMult, fearBlocks, grappledBy, ignoresDifficult, placeSummon, placeZone, relocateZone, removeZone, travel } from './space';
 import { nameOf } from './scope';
 import { moveWalls, nearWall, pathBlockedAt, type Wall } from './walls';
+import { ZONE_LIGHTS as LIGHTS } from './light';
 import { advanceTime, isObject, joinInitiative, nextTurn, rest, setOrder, startCombat } from './turns';
 import { NeedDecision, Rejected, Tx, setPostEmit, type EngineCtx, type TapeEntry, type TxInput } from './tx';
 import type { Action, CombatantView, Command, Decision, EncounterState, GameEvent, Id, OverridePatch, Settings, UserId, Zone } from './types';
@@ -377,7 +378,7 @@ function handle(tx: Tx, cmd: Command): void {
       const round = tx.state.round;
       const zone: Zone = {
         id: tx.nextId('z'), name: z.name || '区域', cells: z.cells.slice(), ...(z.tpl ? { tpl: z.tpl } : {}), source: null, entryKey: 'zone',
-        on: z.on, do: z.do, ...(z.while?.length ? { while: z.while } : {}), ...(z.difficult ? { difficult: true } : {}), ...(z.fully ? { fully: true } : {}), affects: z.affects ?? 'all', oncePerTurn: z.oncePerTurn ?? true, confirm: !!z.confirm, link: null,
+        on: z.on, do: z.do, ...(z.while?.length ? { while: z.while } : {}), ...(z.difficult ? { difficult: true } : {}), ...(z.light && LIGHTS.includes(z.light) ? { light: z.light } : {}), ...(z.fully ? { fully: true } : {}), affects: z.affects ?? 'all', oncePerTurn: z.oncePerTurn ?? true, confirm: !!z.confirm, link: null,
         untilRound: z.rounds && round !== null ? round + z.rounds : null, hits: {},
       };
       placeZone(tx, zone, null);
@@ -392,6 +393,7 @@ function handle(tx: Tx, cmd: Command): void {
     case 'editZone': {
       const z = tx.state.zones?.[cmd.id];
       if (!z) throw new Rejected('没有这个区域');
+      if (cmd.patch.light != null && !LIGHTS.includes(cmd.patch.light)) throw new Rejected('不认识的光照');
       editZone(tx, z, cmd.patch as Record<string, unknown>, null);
       return;
     }
@@ -514,7 +516,8 @@ export class Session {
     const positions = this.ctx.positions?.() ?? undefined;
     const diagonal = positions ? this.ctx.diagonal?.() : undefined;
     const vision = positions ? this.ctx.vision?.() : undefined;
-    return this.run({ cmd, by, tape: [], answers: {}, overrides: [], ...(positions ? { positions } : {}), ...(diagonal && diagonal !== '5' ? { diagonal } : {}), ...(vision ? { vision: true as const } : {}) });
+    const light = vision ? this.ctx.light?.() ?? null : null;
+    return this.run({ cmd, by, tape: [], answers: {}, overrides: [], ...(positions ? { positions } : {}), ...(diagonal && diagonal !== '5' ? { diagonal } : {}), ...(vision ? { vision: true as const } : {}), ...(light ? { light } : {}) });
   }
 
   /** 回答当前的决定。实体骰的回答是骰面（number[][]），会写进磁带 */

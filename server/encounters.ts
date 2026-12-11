@@ -17,7 +17,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import {
   DICE_MODES, RuleBook, Session, createEncounter, defaultDiceMode, diceSourceFor, encounterLayers, footprint, gridFeet, measureOf, lineCells, moveWalls, pathBlockedAt, pathFeet, routeAround, chatEntry, type ChatRoll, type DiceMode,
-  type Command, type DispatchResult, type EngineCtx, type Diagonal, type HouseRule, type OverridePatch, type Positions, type RuleLayer, type SessionSave,
+  type Command, type DispatchResult, type EngineCtx, type Diagonal, type HouseRule, type LightInput, type LightSrc, type OverridePatch, type Positions, type RuleLayer, type SessionSave,
 } from '../src/combat';
 import { RULE_FILES } from '../src/bridge/rule-files';
 import { applyPending, pendingOf, type CardPending } from '../src/bridge/pending';
@@ -66,6 +66,19 @@ export interface MapState {
    * 引擎的「能不能看见」也按墙自动答。epoch：DM「重置探索」时加一，各人的探索记录作废
    */
   vision?: { on: boolean; epoch?: number };
+  /**
+   * 光照（开着视线才生效）：环境光 + 光源。光源 id → 摆在地图上的（x / y 格子单位，中心）或带在参与者身上的（on，id 是 `on:<参与者>`）。
+   * bright / dim 是尺（dim = 明亮之外再多亮多远）
+   */
+  light?: { ambient?: 'bright' | 'dim' | 'dark'; sources?: Record<string, LightSrc & { name?: string }> };
+}
+const MAX_LIGHTS = 200;
+/** 地图的光照 → 引擎记在操作上的那份（环境明亮 = 不用记） */
+export function lightInputOf(m: MapState): LightInput | null {
+  const a = m.light?.ambient ?? 'bright';
+  const n = Object.keys(m.light?.sources ?? {}).length;
+  if (!m.vision?.on || (a === 'bright' && !n)) return null;
+  return { ambient: a, lights: Object.values(m.light?.sources ?? {}).map(({ name: _n, ...l }) => l) };
 }
 const MAX_FOG = 40000;
 /** '#abc' / '#aabbcc' / '#aabbcc80'；'' 清掉；其余保持原值 */
@@ -187,6 +200,7 @@ export function createEncounters(d: Deps) {
       },
       diagonal: () => measureOf(e.map.grid),
       vision: () => !!e.map.vision?.on,
+      light: () => lightInputOf(e.map),
     };
   }
 
@@ -659,6 +673,46 @@ export function createEncounters(d: Deps) {
         const v = (m.vision ??= { on: false });
         if (b.on != null) v.on = !!b.on;
         if (b.reset) v.epoch = (v.epoch ?? 0) + 1;
+        return null;
+      }
+      case 'light': {
+        // 光照：DM 设环境光、摆光源；玩家只能给自己的角色点上 / 熄灭（火把、光亮术）
+        const L = (m.light ??= {});
+        const src = (L.sources ??= {});
+        const ft = (v: unknown) => num(v, 0, 1000);
+        const nm = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 20) : '') || undefined;
+        if (b.ambient != null) {
+          if (!dm) return '只有 DM 能改环境光';
+          if (!['bright', 'dim', 'dark'].includes(String(b.ambient))) return '环境光不对';
+          L.ambient = b.ambient as 'bright' | 'dim' | 'dark';
+          return null;
+        }
+        if (b.on != null) {
+          const id = String(b.on);
+          if (!e.session.state.combatants[id]) return '没有这个参与者';
+          if (!dm && ownerOf(e, id) !== u.id) return '只能给自己的角色点光源';
+          const key = 'on:' + id;
+          const br = ft(b.bright), di = ft(b.dim);
+          if (!br && !di) { delete src[key]; return null; }
+          if (!src[key] && Object.keys(src).length >= MAX_LIGHTS) return '光源太多了';
+          src[key] = { on: id, bright: br, dim: di, ...(nm(b.name) ? { name: nm(b.name) } : {}) };
+          return null;
+        }
+        if (!dm) return '只有 DM 能摆光源';
+        const pt = (v: unknown) => Math.max(-200, Math.min(1000, Math.round((Number(v) || 0) * 100) / 100));
+        if (b.id != null) {
+          const l = src[String(b.id)];
+          if (!l) return '没有这个光源';
+          if (b.del) { delete src[String(b.id)]; return null; }
+          if (b.x != null && !l.on) { l.x = pt(b.x); l.y = pt(b.y); }
+          if (b.bright != null) l.bright = ft(b.bright);
+          if (b.dim != null) l.dim = ft(b.dim);
+          if (b.name !== undefined) { const n = nm(b.name); if (n) l.name = n; else delete l.name; }
+          return null;
+        }
+        if (b.x == null) return '光源要有位置';
+        if (Object.keys(src).length >= MAX_LIGHTS) return '光源太多了';
+        src[randomUUID().slice(0, 8)] = { x: pt(b.x), y: pt(b.y), bright: ft(b.bright), dim: ft(b.dim), ...(nm(b.name) ? { name: nm(b.name) } : {}) };
         return null;
       }
       default: return '不认识的地图操作';

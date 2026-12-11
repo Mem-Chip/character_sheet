@@ -31,6 +31,11 @@ export function rosterOrder(s: Session): string[] {
 export const DAMAGE_TYPES = ['钝击', '穿刺', '挥砍', '火焰', '寒冷', '闪电', '雷鸣', '强酸', '毒素', '黯蚀', '光耀', '心灵', '力场'];
 export const CREATURE_TYPES = ['类人生物', '野兽', '不死生物', '邪魔', '天界生物', '精类', '构装生物', '龙类', '元素生物', '巨人', '怪兽', '泥怪', '植物', '异怪'];
 
+/** 常用光源（2024 规则；bright = 明亮光照半径，dim = 之外再多亮多远，单位尺） */
+export const LIGHT_PRESETS: Array<{ name: string; bright: number; dim: number }> = [
+  { name: '蜡烛', bright: 5, dim: 5 }, { name: '火把', bright: 20, dim: 20 }, { name: '灯', bright: 15, dim: 30 },
+  { name: '风帽提灯', bright: 30, dim: 30 }, { name: '光亮术', bright: 20, dim: 20 }, { name: '昼明术', bright: 60, dim: 60 },
+];
 export const CONDITIONS = ['目盲', '魅惑', '耳聋', '力竭', '恐慌', '受擒', '失能', '隐形', '麻痹', '石化', '中毒', '倒地', '束缚', '震慑', '昏迷'];
 /**
  * 效应怎么显示：法术带来的状态在数据里叫「睡眠术：失能」（带着法术自己的持续时间和触发），

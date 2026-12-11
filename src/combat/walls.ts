@@ -50,7 +50,7 @@ export function segHit(p1: Pt, p2: Pt, q1: Pt, q2: Pt, proper = false): boolean 
 }
 
 const wallPts = (w: Wall): [Pt, Pt] => [{ x: w.a[0], y: w.a[1] }, { x: w.b[0], y: w.b[1] }];
-const lineBlocked = (walls: Wall[], p: Pt, q: Pt, proper = false) => walls.some((w) => {
+export const lineBlocked = (walls: Wall[], p: Pt, q: Pt, proper = false) => walls.some((w) => {
   const [a, b] = wallPts(w);
   return segHit(p, q, a, b, proper);
 });

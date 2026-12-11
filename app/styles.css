@@ -1039,6 +1039,7 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .ctx-elev { display: flex; align-items: center; gap: 4px; padding: 4px 10px; font-size: 12.5px; }
 .ctx-elev > span:first-child { flex: 1; color: var(--ink-2); }
 .ctx-elev input { width: 56px; text-align: center; }
+.ctx-elev select { max-width: 110px; }
 .ctx-menu { position: fixed; z-index: 60; max-height: 80vh; overflow: auto; }
 .ctx-conds { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px 8px; max-width: 280px; }
 .ctx-conds button { font-size: 12px; padding: 2px 8px; border: 1px solid var(--line-2); border-radius: 12px; background: none; cursor: pointer; color: var(--ink-2); }
@@ -1137,6 +1138,16 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 /* 视线遮罩：没看过的全黑、看过的半暗（遮罩里画），看得见的透明；DM 预览时稍微透一点，免得什么都看不见 */
 .map-vision { fill: #050507; pointer-events: none; }
 .map-vision.dm { fill-opacity: .88; }
+/* 光照：DM 看到的暗处（不挡操作）、光照工具下的光源范围 */
+.map-shade path { fill: #050507; pointer-events: none; }
+.map-shade .dark { fill-opacity: .45; }
+.map-shade .dim { fill-opacity: .2; }
+.map-light { pointer-events: none; }
+.map-light circle.dim { fill: rgba(255, 196, 92, .05); stroke: rgba(255, 196, 92, .45); stroke-dasharray: 6 5; }
+.map-light circle.bright { fill: rgba(255, 214, 120, .08); stroke: rgba(255, 214, 120, .75); }
+.map-light circle.dot { fill: #ffcf6b; stroke: #6b4a12; stroke-width: 1.5; }
+.map-light text { fill: #ffe3a3; text-anchor: middle; paint-order: stroke; stroke: #1a1408; stroke-width: 3px; }
+.map-light.del circle.dot { fill: #e0574a; }
 .map-zone .zline { fill: none; stroke: #e8590c; pointer-events: none; }
 .map-zone text { text-anchor: middle; dominant-baseline: middle; fill: #e8590c; font-weight: 600; }
 .map-zone text.del { cursor: pointer; }

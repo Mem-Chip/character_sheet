@@ -40,6 +40,7 @@ export function applyEvent(s: EncounterState, ev: GameEvent): void {
         for (const [k, v] of Object.entries(p.patch as Record<string, unknown>)) {
           if (v === undefined) continue;
           if (k === 'while' && Array.isArray(v) && !v.length) delete z.while;
+          else if (k === 'light' && v === null) delete z.light;
           else (z as unknown as Record<string, unknown>)[k] = structuredClone(v);
         }
       }

@@ -3,7 +3,7 @@
  * 传 zone = 编辑已有的区域（名字、困难地形、结算方式、剩几轮；勾上「重设效果」才换掉伤害和状态）
  */
 import { useState } from 'react';
-import type { Node, Zone, ZoneWhen } from '../../../src/combat';
+import { LIGHT_CN, type Node, type Zone, type ZoneLight, type ZoneWhen } from '../../../src/combat';
 import { Dialog } from '../../components/ui';
 import { combat, useCombat } from '../../lib/combat';
 import { CONDITIONS, DAMAGE_TYPES } from './shared';
@@ -13,13 +13,14 @@ const ABILS: Array<[string, string]> = [['', '无需豁免'], ['str', '力量'],
 const WHEN: Array<[ZoneWhen, string]> = [['enter', '进入时'], ['turnStart', '区域内回合开始时'], ['turnEnd', '区域内回合结束时']];
 
 /** 常用的几种：点一下把下面的设置填好 */
-type Preset = { name: string; on: ZoneWhen[]; dice: string; type: string; abil: string; dc: string; cond: string; stay: string; rough: boolean };
+type Preset = { name: string; on: ZoneWhen[]; dice: string; type: string; abil: string; dc: string; cond: string; stay: string; rough: boolean; light?: ZoneLight };
+const LIGHT_OPTS: Array<[ZoneLight | '', string]> = [['', '不影响'], ['magicDark', LIGHT_CN.magicDark], ['dark', LIGHT_CN.dark], ['dim', LIGHT_CN.dim], ['bright', LIGHT_CN.bright]];
 const PRESETS: Preset[] = [
   { name: '烈焰地带', on: ['enter', 'turnStart'], dice: '2d6', type: '火焰', abil: 'dex', dc: '13', cond: '', stay: '', rough: false },
   { name: '毒雾', on: ['enter', 'turnStart'], dice: '1d6', type: '毒素', abil: 'con', dc: '12', cond: '中毒', stay: '', rough: false },
   { name: '荆棘丛', on: ['enter'], dice: '2d4', type: '穿刺', abil: '', dc: '', cond: '', stay: '', rough: true },
   { name: '泥沼', on: [], dice: '', type: '钝击', abil: '', dc: '', cond: '', stay: '', rough: true },
-  { name: '魔法黑暗', on: [], dice: '', type: '钝击', abil: '', dc: '', cond: '', stay: '目盲', rough: false },
+  { name: '魔法黑暗', on: [], dice: '', type: '钝击', abil: '', dc: '', cond: '', stay: '目盲', rough: false, light: 'magicDark' },
 ];
 
 export function ZoneDialog({ cells, tpl, zone, round, onDone, onClose }: {
@@ -47,7 +48,8 @@ export function ZoneDialog({ cells, tpl, zone, round, onDone, onClose }: {
   const [confirmEach, setConfirmEach] = useState(zone?.confirm ?? true);
   const [rounds, setRounds] = useState(zone?.untilRound != null && round != null ? String(Math.max(1, zone.untilRound - round)) : '');
   const [rough, setRough] = useState(zone?.difficult ?? false);
-  const preset = (p: Preset) => { setName(p.name); setOn(p.on); setDice(p.dice); setType(p.type); setAbil(p.abil); setDc(p.dc || '13'); setCond(p.cond); setStay(p.stay); setRough(p.rough); };
+  const [light, setLight] = useState<ZoneLight | ''>(zone?.light ?? '');
+  const preset = (p: Preset) => { setName(p.name); setOn(p.on); setDice(p.dice); setType(p.type); setAbil(p.abil); setDc(p.dc || '13'); setCond(p.cond); setStay(p.stay); setRough(p.rough); setLight(p.light ?? ''); };
   const [err, setErr] = useState('');
   const pending = !!useCombat().session?.pending;
 
@@ -68,14 +70,14 @@ export function ZoneDialog({ cells, tpl, zone, round, onDone, onClose }: {
     const hits = !!(dice.trim() || cond);
     if (redo) {
       if (dice.trim() && !/^[\d\s+\-d]+$/i.test(dice.trim())) { setErr('伤害格式无效，请使用如 2d6 或 1d10+3 的骰子表达式。'); return; }
-      if (!hits && !rough && !stay) { setErr('伤害、附加状态、待在里面的状态与困难地形至少需配置一项。'); return; }
+      if (!hits && !rough && !stay && !light) { setErr('伤害、附加状态、待在里面的状态、困难地形与光照至少需配置一项。'); return; }
       if (hits && !on.length) { setErr('请至少选择一个生效时机。'); return; }
     }
     if (zone) {
       combat.dispatch({
         type: 'editZone', id: zone.id,
         patch: {
-          name: name.trim(), difficult: rough, confirm: confirmEach, oncePerTurn: once, rounds: Number(rounds) > 0 ? Number(rounds) : null,
+          name: name.trim(), difficult: rough, light: light || null, confirm: confirmEach, oncePerTurn: once, rounds: Number(rounds) > 0 ? Number(rounds) : null,
           ...(redo ? { on: hits ? on : [], do: hits ? build() : [], while: stayNodes() } : {}),
         },
       });
@@ -88,6 +90,7 @@ export function ZoneDialog({ cells, tpl, zone, round, onDone, onClose }: {
         name: name.trim(), cells: cells ?? [], tpl, on: hits ? on : [], do: hits ? build() : [], affects: 'all', oncePerTurn: once, confirm: confirmEach,
         ...(stay ? { while: stayNodes() } : {}),
         ...(rough ? { difficult: true } : {}),
+        ...(light ? { light } : {}),
         ...(Number(rounds) > 0 ? { rounds: Number(rounds) } : {}),
       },
     });
@@ -161,6 +164,12 @@ export function ZoneDialog({ cells, tpl, zone, round, onDone, onClose }: {
           <span className="row" style={{ gap: 6 }}>
             <input type="checkbox" checked={rough} onChange={(e) => setRough(e.target.checked)} />
             <span className="tiny faint">进入时每格额外消耗 5 尺移动力{redo ? '（若仅作地形使用，请清空伤害并将状态设为无）' : ''}</span>
+          </span>
+        </label>
+        <label className="optrow"><span>光照</span>
+          <span className="row" style={{ gap: 6 }}>
+            <select value={light} onChange={(e) => setLight(e.target.value as ZoneLight | '')}>{LIGHT_OPTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            <span className="tiny faint">地图开着视线时生效。魔法黑暗：光照不亮、黑暗视觉看不穿</span>
           </span>
         </label>
         <label className="optrow"><span>每回合限触发一次</span><input type="checkbox" checked={once} onChange={(e) => setOnce(e.target.checked)} /></label>

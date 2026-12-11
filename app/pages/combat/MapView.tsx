@@ -15,13 +15,13 @@
  * - 改动先在本地生效（乐观更新），再发给服务器；服务器广播回来的地图为准。
  */
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { WALL_CN, cellsOf, inPolygon, lineOfSight, sightWalls, visibilityPolygon, difficultExtra, distToWall, footprint, gridFeet, lineCells, measureOf, moveWalls, nearWall, pathBlockedAt, pathFeet, reachOf, routeAround, type Session, type Wall, type WallKind } from '../../../src/combat';
+import { LIGHT_CN, WALL_CN, cellsOf, gridSpatial, inPolygon, lightAt, lightCenter, lightEnv, lightMatters, magicDarkBetween, sensesOf, sightWalls, visibilityPolygon, type LightInput, type Positions, difficultExtra, distToWall, footprint, gridFeet, lineCells, measureOf, moveWalls, nearWall, pathBlockedAt, pathFeet, reachOf, routeAround, type Session, type Wall, type WallKind } from '../../../src/combat';
 import { ZoneDialog } from './ZoneDialog';
 import { cellHit, coveredCells, directional, snapHalf, snapLen, spellTpl, tplLabel, tplOrigin, tplPath, type Tpl } from '../../lib/area';
 import { PING_LIFE } from '../../lib/combat';
 import { tokenMenu } from './TokenMenu';
 import { woundOf } from './Initiative';
-import { avatarOf, effectLabel } from './shared';
+import { LIGHT_PRESETS, avatarOf, effectLabel } from './shared';
 import { hoverTerm, leaveTerm } from '../../components/Term';
 import { termOfEffect } from '../../lib/terms';
 import { NumInput } from '../../components/ui';
@@ -30,28 +30,31 @@ import { combat, type CombatUi, type MapState, type Remote } from '../../lib/com
 import type { Namer } from './shared';
 import { isCondition } from '../../../src/keys';
 
-type Tool = 'move' | 'measure' | 'shape' | 'pen' | 'erase' | 'fog' | 'terrain' | 'wall' | 'bg';
-const TOOL_CN: Record<Tool, string> = { move: '移动', measure: '测距', shape: '形状', pen: '画笔', erase: '橡皮', fog: '迷雾', terrain: '地形', wall: '墙', bg: '底图' };
+type Tool = 'move' | 'measure' | 'shape' | 'pen' | 'erase' | 'fog' | 'terrain' | 'wall' | 'light' | 'bg';
+const TOOL_CN: Record<Tool, string> = { move: '移动', measure: '测距', shape: '形状', pen: '画笔', erase: '橡皮', fog: '迷雾', terrain: '地形', wall: '墙', light: '光照', bg: '底图' };
 /** 工具条按用途分组：常用 / 标注 / 布置（DM）；视图类（适应、网格）放最下面 */
 const TOOL_GROUPS: Array<{ name: string; tools: Tool[]; dm?: boolean }> = [
   { name: '常用', tools: ['move', 'measure', 'pen'] },
   { name: '标注', tools: ['shape', 'erase'] },
-  { name: '布置', tools: ['fog', 'terrain', 'wall', 'bg'], dm: true },
+  { name: '布置', tools: ['fog', 'terrain', 'wall', 'light', 'bg'], dm: true },
 ];
 /** 选项面板的标题 */
-const TOOL_TITLE: Record<Tool, string> = { move: '移动', measure: '测距', shape: '形状', pen: '画笔', erase: '橡皮', fog: '战争迷雾', terrain: '困难地形', wall: '墙、门、窗', bg: '底图' };
+const TOOL_TITLE: Record<Tool, string> = { move: '移动', measure: '测距', shape: '形状', pen: '画笔', erase: '橡皮', fog: '战争迷雾', terrain: '困难地形', wall: '墙、门、窗', light: '光照', bg: '底图' };
 const TOOL_TIP: Record<Tool, string> = {
   move: '拖动棋子移动；拖动空白处平移视图', measure: '测量两点距离（仅自己可见）；拖动时按 Q 添加折点',
   shape: '放置方形、圆形或锥形范围标记（所有成员可见）', pen: '自由绘制标记（所有成员可见）', erase: '擦除绘制的线条与形状',
   fog: '战争迷雾：揭开或遮盖格子，玩家仅可见已揭开区域（仅 DM 可用）',
   terrain: '困难地形：按格子刷在底图上，走进去每格多花 5 尺（仅 DM 可用）',
   wall: '墙、门、窗：沿格线画，挡住移动（仅 DM 可用）',
+  light: '光照：环境亮度和光源，开着视线时决定谁看得见谁（仅 DM 可用）',
   bg: '底图管理：上传、移动与缩放地图背景图片（仅 DM 可用）',
 };
 /** 底图选中框的四个角：x、y 方向（-1 = 左 / 上，1 = 右 / 下） */
 const CORNERS: Array<[number, number]> = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 type Rect = { x: number; y: number; w: number; h: number };
 const FOG_SIZES = [1, 3, 5];
+/** 视线遮罩的三档（越黑越清楚）：只靠黑暗视觉、微光、明亮 */
+const TONE = ['#575757', '#2b2b2b', '#000'];
 type ShapeKind = 'rect' | 'circle' | 'cone';
 const SHAPE_CN: Record<ShapeKind, string> = { rect: '方', circle: '圆', cone: '锥' };
 const COLORS = ['#c0392b', '#2f5241', '#1f5f99', '#8a5a12', '#2b241a', '#ffffff'];
@@ -109,6 +112,9 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   const [corner, setCorner] = useState<{ x: number; y: number } | null>(null);
   /** DM：按队伍的视线预览玩家看到的样子 */
   const [visPreview, setVisPreview] = useState(false);
+  /** 光照工具：放哪种光源（LIGHT_PRESETS 的下标）、删除模式 */
+  const [lightPick, setLightPick] = useState(1);
+  const [lightDel, setLightDel] = useState(false);
   /** 范围法术：鼠标在哪（预览），点了之后定下来的模板 */
   const [pt, setPt] = useState<{ x: number; y: number } | null>(null);
   const [fixed, setFixed] = useState<Tpl | null>(null);
@@ -271,6 +277,27 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     : [];
   const sw = useMemo(() => sightWalls(st.walls), [st.walls]);
   const posOf = (id: string) => { const t = map.tokens[id]; return { x: t.x, y: t.y, s: footprint(s.view(id).size) }; };
+  /*
+   * 光照（开着视线才算）：和服务器记在操作上的那份一样（环境光 + 光源 + 区域的光照）。
+   * 别的棋子看不看得见直接问引擎的 gridSpatial（墙、光照、感官都算上，和规则结算是同一个答案）。
+   */
+  const tokKey = Object.entries(map.tokens).map(([id, t]) => `${id}@${t.x},${t.y}`).join('|');
+  const allPos = useMemo(() => {
+    const out: Positions = {};
+    for (const id of Object.keys(map.tokens)) if (st.combatants[id]) out[id] = posOf(id);
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tokKey, st.combatants]);
+  const lightKey = JSON.stringify(map.light ?? null);
+  const lightIn = useMemo<LightInput | null>(() => {
+    const a = map.light?.ambient ?? 'bright', src = Object.values(map.light?.sources ?? {});
+    return map.vision?.on && (a !== 'bright' || src.length) ? { ambient: a, lights: src.map(({ name: _n, ...l }) => l) } : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lightKey, map.vision?.on]);
+  const lenv = useMemo(() => lightEnv(st, allPos, lightIn), [st.walls, st.zones, allPos, lightIn]);
+  /** 光照要不要一格格算（环境全亮、也没有黑暗区域时只看墙） */
+  const lit = !!map.vision?.on && lightMatters(lenv);
+  const sp = useMemo(() => gridSpatial(allPos, st, measureOf(map.grid), true, lightIn ?? undefined), [allPos, st, map.grid, lightIn]);
   const eyeKey = eyes.map((id) => `${id}@${map.tokens[id].x},${map.tokens[id].y}`).join('|');
   const visPolys = useMemo(() => {
     if (!visionOn) return [];
@@ -278,8 +305,39 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     return eyes.map((id) => { const p = posOf(id); return visibilityPolygon({ x: p.x + p.s / 2, y: p.y + p.s / 2 }, sw, bounds); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visionOn, eyeKey, sw, map.grid.cols, map.grid.rows]);
-  const seen = (id: string) => !visionOn || eyes.includes(id) || eyes.some((e) => lineOfSight(sw, posOf(e), posOf(id)));
-  // 看过的格子：格子中心在看得见的范围里就算
+  /**
+   * 开着光照时每只眼睛看得见的格子（墙挡的范围里）分三档：3 = 明亮、2 = 微光、1 = 只靠黑暗视觉 / 盲视看得见（画得灰一些）。
+   * 规则和引擎的 seesWith 一样：黑暗里要黑暗视觉够得着，魔法黑暗（包括隔着它）只有魔鬼视界、真实视觉、盲视行
+   */
+  const eyeTones = useMemo(() => {
+    if (!visionOn || !lit) return [];
+    const diag = measureOf(map.grid);
+    const hasMD = [...lenv.zoneCells.values()].some((l) => l.includes('magicDark'));
+    return eyes.map((id, i) => {
+      const poly = visPolys[i], me = posOf(id), sen = sensesOf(st, id);
+      const tones = new Map<string, number>();
+      for (let y = 0; y < map.grid.rows; y++) {
+        for (let x = 0; x < map.grid.cols; x++) {
+          const c = { x: x + 0.5, y: y + 0.5 };
+          if (!poly || !inPolygon(c, poly)) continue;
+          const dx = Math.max(0, x - (me.x + me.s - 1), me.x - x), dy = Math.max(0, y - (me.y + me.s - 1), me.y - y);
+          const ft = gridFeet(dx, dy, diag);
+          const within = (n?: number) => !!n && ft <= n;
+          const lv = lightAt(c, lenv);
+          let t = 0;
+          if (lv === 'magicDark' || (hasMD && magicDarkBetween(me, { x, y, s: 1 }, lenv))) t = within(sen?.devilsight) || within(sen?.truesight) || within(sen?.blindsight) ? 1 : 0;
+          else if (lv === 'bright') t = 3;
+          else if (lv === 'dim') t = 2;
+          else t = within(sen?.darkvision) || within(sen?.devilsight) || within(sen?.truesight) || within(sen?.blindsight) ? 1 : 0;
+          if (t) tones.set(`${x},${y}`, t);
+        }
+      }
+      return tones;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visionOn, lit, visPolys, lenv, st.effects, st.combatants, map.grid.cols, map.grid.rows]);
+  const seen = (id: string) => !visionOn || eyes.includes(id) || eyes.some((e) => sp.canSee(e, id) === true);
+  // 看过的格子：看得见的就算（不算光照时 = 格子中心在看得见的范围里）
   const exploredKey = map.vision?.on ? `vtt-explored:${remote.id}:${remote.me}:${dm ? 'dm' : ''}:${map.vision.epoch ?? 0}` : '';
   const [explored, setExplored] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -288,10 +346,14 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   useEffect(() => {
     if (!visPolys.length || !exploredKey) return;
     const add: string[] = [];
-    for (let y = 0; y < map.grid.rows; y++) {
-      for (let x = 0; x < map.grid.cols; x++) {
-        const k = `${x},${y}`;
-        if (!explored.has(k) && visPolys.some((pl) => inPolygon({ x: x + 0.5, y: y + 0.5 }, pl))) add.push(k);
+    if (lit) {
+      for (const t of eyeTones) for (const k of t.keys()) if (!explored.has(k)) add.push(k);
+    } else {
+      for (let y = 0; y < map.grid.rows; y++) {
+        for (let x = 0; x < map.grid.cols; x++) {
+          const k = `${x},${y}`;
+          if (!explored.has(k) && visPolys.some((pl) => inPolygon({ x: x + 0.5, y: y + 0.5 }, pl))) add.push(k);
+        }
       }
     }
     if (!add.length) return;
@@ -299,14 +361,35 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     setExplored(next);
     try { localStorage.setItem(exploredKey, JSON.stringify([...next])); } catch { /* 存不下就只在这次打开时记着 */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visPolys, exploredKey]);
-  /** 遮罩：没看过的全黑，看过的半暗，看得见的透明 */
-  const visPath = visPolys.map((pl) => pl.map((p, i) => `${i ? 'L' : 'M'}${map.grid.ox + p.x * g} ${map.grid.oy + p.y * g}`).join('') + 'Z').join('');
-  const exploredPath = useMemo(() => {
+  }, [visPolys, eyeTones, exploredKey]);
+  /** 遮罩：没看过的全黑，看过的半暗，看得见的透明（开着光照时按亮度分档） */
+  const polyPath = (pl: Array<{ x: number; y: number }>) => pl.map((p, i) => `${i ? 'L' : 'M'}${map.grid.ox + p.x * g} ${map.grid.oy + p.y * g}`).join('') + 'Z';
+  const cellPath = (keys: Iterable<string>) => {
     let d = '';
-    for (const k of explored) { const [x, y] = k.split(',').map(Number); d += `M${map.grid.ox + x * g} ${map.grid.oy + y * g}h${g}v${g}h${-g}Z`; }
+    for (const k of keys) { const [x, y] = k.split(',').map(Number); d += `M${map.grid.ox + x * g} ${map.grid.oy + y * g}h${g}v${g}h${-g}Z`; }
     return d;
-  }, [explored, map.grid.ox, map.grid.oy, g]);
+  };
+  const visPath = visPolys.map(polyPath).join('');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const exploredPath = useMemo(() => cellPath(explored), [explored, map.grid.ox, map.grid.oy, g]);
+  const tonePaths = useMemo(
+    () => eyeTones.map((t) => [1, 2, 3].map((n) => cellPath([...t].filter(([, v]) => v === n).map(([k]) => k)))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [eyeTones, map.grid.ox, map.grid.oy, g],
+  );
+  /** DM（没在预览时）：地图不是全亮的话，把暗处压暗一点，看得出光照到哪 */
+  const dmShade = useMemo(() => {
+    if (!dm || visionOn || !lit) return null;
+    const dim: string[] = [], dark: string[] = [];
+    for (let y = 0; y < map.grid.rows; y++) {
+      for (let x = 0; x < map.grid.cols; x++) {
+        const lv = lightAt({ x: x + 0.5, y: y + 0.5 }, lenv);
+        if (lv === 'dim') dim.push(`${x},${y}`); else if (lv !== 'bright') dark.push(`${x},${y}`);
+      }
+    }
+    return { dim: cellPath(dim), dark: cellPath(dark) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dm, visionOn, lit, lenv, map.grid.cols, map.grid.rows, map.grid.ox, map.grid.oy, g]);
   const tokens = Object.entries(map.tokens).filter(([id, t]) => st.combatants[id] && visible(id) && (dm || !fog || combat.canControl(id) || !inFog(id, t)) && seen(id));
   /** 开着视线时，没看见过的门点不了（不然鼠标一扫就知道黑暗里哪有门）：门两边的格子有一格看过 / 正看得见才算知道 */
   const doorKnown = (w: Wall) => {
@@ -447,6 +530,22 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       combat.dispatch({ type: 'setWalls', add: [{ a: [chain.at.x, chain.at.y], b: [c.x, c.y], kind: wallKind }] });
       // 点回起点 = 围成一圈，结束；否则接着从这个点画
       setChain(sameCell(c, chain.start) ? null : { at: c, start: chain.start });
+    } else if (tool === 'light' && dm) {
+      const p2 = { x: (p.x - map.grid.ox) / g, y: (p.y - map.grid.oy) / g };
+      if (lightDel) {
+        // 删：点到离鼠标最近的那盏（半格多以内；带在角色身上的在右键菜单里关）
+        let best: string | null = null, bd = 0.6;
+        for (const [id, l] of Object.entries(map.light?.sources ?? {})) {
+          if (l.on || l.x == null || l.y == null) continue;
+          const d = Math.hypot(l.x - p2.x, l.y - p2.y);
+          if (d < bd) { bd = d; best = id; }
+        }
+        if (best) { const id = best; combat.patchMap((m) => { delete m.light?.sources?.[id]; }); void combat.map({ action: 'light', id, del: true }); }
+        return;
+      }
+      const at = e.altKey ? p2 : { x: Math.floor(p2.x) + 0.5, y: Math.floor(p2.y) + 0.5 };
+      const pr = LIGHT_PRESETS[lightPick];
+      void combat.map({ action: 'light', x: at.x, y: at.y, bright: pr.bright, dim: pr.dim, name: pr.name });
     } else if (tool === 'erase') {
       const ids = new Set<string>();
       const id = eraseTarget(e.target);
@@ -1047,6 +1146,38 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
           </div>
         </ToolPanel>
       )}
+      {tool === 'light' && dm && (
+        <ToolPanel title={TOOL_TITLE.light} hint={lightDel ? '点击要删的光源。' : '选一种光源，点地图放在格子中间（按住 Alt 不吸附）。角色身上带的光源在棋子的右键菜单里设置。'}>
+          <div className="map-opts-row">
+            <span className="lbl">环境</span>
+            {(['bright', 'dim', 'dark'] as const).map((a) => (
+              <button key={a} className={'btn sm' + ((map.light?.ambient ?? 'bright') === a ? ' on' : '')} onClick={() => {
+                combat.patchMap((m) => { m.light = { ...(m.light ?? {}), ambient: a }; });
+                void combat.map({ action: 'light', ambient: a });
+              }}>{LIGHT_CN[a]}</button>
+            ))}
+          </div>
+          <div className="map-opts-row" style={{ flexWrap: 'wrap' }}>
+            {LIGHT_PRESETS.map((pr, i) => (
+              <button key={pr.name} className={'btn sm' + (!lightDel && lightPick === i ? ' on' : '')} title={`明亮 ${pr.bright} 尺，再往外微光 ${pr.dim} 尺`}
+                onClick={() => { setLightPick(i); setLightDel(false); }}>{pr.name}</button>
+            ))}
+            <button className={'btn sm' + (lightDel ? ' on' : '')} onClick={() => setLightDel(true)}>删除</button>
+          </div>
+          <div className="map-opts-row">
+            <button className="btn ghost sm danger" disabled={!Object.values(map.light?.sources ?? {}).some((l) => !l.on)} onClick={() => {
+              if (!confirm('删掉地图上摆的所有光源？（角色身上带的不删）')) return;
+              for (const [id, l] of Object.entries(map.light?.sources ?? {})) if (!l.on) void combat.map({ action: 'light', id, del: true });
+              combat.patchMap((m) => { for (const [id, l] of Object.entries(m.light?.sources ?? {})) if (!l.on) delete m.light!.sources![id]; });
+            }}>删掉所有光源</button>
+          </div>
+          <div className="tiny muted">
+            {map.vision?.on
+              ? '黑暗里要有光或黑暗视觉才看得见；魔法黑暗用「形状 → 区域」画，光照选「魔法黑暗」。'
+              : '光照要在「迷雾」里勾上「按视线遮挡」后才生效。'}
+          </div>
+        </ToolPanel>
+      )}
       {tool === 'bg' && dm && (
         <ToolPanel title={TOOL_TITLE.bg}>
           <BgBar
@@ -1217,12 +1348,33 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
                 <mask id="map-vis-mask" maskUnits="userSpaceOnUse" x={map.grid.ox - g} y={map.grid.oy - g} width={map.grid.cols * g + 2 * g} height={map.grid.rows * g + 2 * g}>
                   <rect x={map.grid.ox - g} y={map.grid.oy - g} width={map.grid.cols * g + 2 * g} height={map.grid.rows * g + 2 * g} fill="white" />
                   {exploredPath && <path d={exploredPath} fill="#8c8c8c" />}
-                  {visPath && <path d={visPath} fill="black" />}
+                  {!lit && visPath && <path d={visPath} fill="black" />}
+                  {lit && [0, 1, 2].map((n) => tonePaths.map((tp, i) => tp[n] && <path key={`${n}-${i}`} d={tp[n]} fill={TONE[n]} clipPath={`url(#map-eye-${i})`} />))}
                 </mask>
+                {lit && <defs>{visPolys.map((pl, i) => <clipPath key={i} id={`map-eye-${i}`}><path d={polyPath(pl)} /></clipPath>)}</defs>}
                 <rect className={'map-vision' + (dm ? ' dm' : '')} mask="url(#map-vis-mask)"
                   x={map.grid.ox - g} y={map.grid.oy - g} width={map.grid.cols * g + 2 * g} height={map.grid.rows * g + 2 * g} />
               </>
             )}
+            {dmShade && (
+              <g className="map-shade">
+                {dmShade.dark && <path d={dmShade.dark} className="dark" />}
+                {dmShade.dim && <path d={dmShade.dim} className="dim" />}
+              </g>
+            )}
+            {dm && tool === 'light' && Object.entries(map.light?.sources ?? {}).map(([id, l]) => {
+              const c = lightCenter(l, allPos);
+              if (!c) return null;
+              const cx = map.grid.ox + c.x * g, cy = map.grid.oy + c.y * g;
+              return (
+                <g key={id} className={'map-light' + (lightDel && !l.on ? ' del' : '')}>
+                  <circle cx={cx} cy={cy} r={((l.bright + l.dim) / 5) * g} className="dim" strokeWidth={1.5 / view.k} />
+                  <circle cx={cx} cy={cy} r={(l.bright / 5) * g} className="bright" strokeWidth={1.5 / view.k} />
+                  {!l.on && <circle cx={cx} cy={cy} r={g * 0.16} className="dot" />}
+                  {!l.on && l.name && <text x={cx} y={cy - g * 0.26} fontSize={11 / view.k}>{l.name}</text>}
+                </g>
+              );
+            })}
             {tokens.map(([id, t]) => {
               const c = st.combatants[id];
               const v = s.view(id);

@@ -2732,7 +2732,8 @@
         }
        ],
        "fully": true,
-       "difficult": true
+       "difficult": true,
+       "light": "magicDark"
       },
       {
        "kind": "zone",
@@ -3805,6 +3806,58 @@
      ]
     }
    }
+  },
+  "XPHB:spell:黑暗术": {
+   "name": "黑暗术",
+   "automation": "partial",
+   "text": "专注至多 10 分钟。在 60 尺内指定一点，扩散出半径 15 尺的球状魔法黑暗：区域画在地图上、随专注结束消失。地图开着「按视线遮挡」时，引擎按它判断能不能看见 —— 隔着它、站在它里面都看不见（黑暗视觉也不行，魔鬼视界、盲视、真实视觉可以），光源照不亮它；没开视线时请人工裁定。与 2 环或更低环阶造光法术重叠时解除那些法术（请人工处理）。也可以施展在未被着装或携带的物件上形成跟着物件走的 15 尺黑暗，用不透明的东西遮住物件就隔绝黑暗（这两条请人工处理）。",
+   "actions": [
+    {
+     "id": "cast",
+     "name": "黑暗术",
+     "activation": "action",
+     "tags": [
+      "spell",
+      "magical"
+     ],
+     "cost": [
+      {
+       "slot": {
+        "min": 2
+       }
+      }
+     ],
+     "concentration": {
+      "minutes": 10
+     },
+     "targeting": {
+      "type": "area",
+      "range": 60,
+      "area": {
+       "shape": "sphere",
+       "radius": 15
+      }
+     },
+     "root": [
+      {
+       "kind": "zone",
+       "on": [
+        "enter"
+       ],
+       "affects": "all",
+       "oncePerTurn": true,
+       "do": [
+        {
+         "kind": "note",
+         "text": "黑暗术：该生物进入了魔法黑暗（重度遮蔽；黑暗视觉看不穿）"
+        }
+       ],
+       "name": "黑暗术",
+       "light": "magicDark"
+      }
+     ]
+    }
+   ]
   }
  }
 }

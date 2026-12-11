@@ -149,6 +149,8 @@ export interface MapState {
    * 引擎的「能不能看见」也按墙自动答。epoch：DM「重置探索」时加一，各人的探索记录作废
    */
   vision?: { on: boolean; epoch?: number };
+  /** 光照（开着视线才生效）：环境光 + 光源（id → 摆在地图上的 x / y，或带在参与者身上的 on；id 是 `on:<参与者>`） */
+  light?: { ambient?: 'bright' | 'dim' | 'dark'; sources?: Record<string, { x?: number; y?: number; on?: string; bright: number; dim: number; name?: string }> };
 }
 interface RemoteState {
   /** 开遭遇时抄进来的本团房规 */

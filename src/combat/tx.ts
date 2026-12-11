@@ -4,7 +4,7 @@ import type { CastPlan } from './castplan';
 import type { ActionInstance } from './instance';
 import type { RuleBook } from './rulebook';
 import type { Command, Decision, DecisionKind, EncounterState, GameEvent, Id, OverridePatch, UserId } from './types';
-import { lineOfSight, sightWalls } from './walls';
+import { lightEnv, seesWith, sensesOf, type LightInput } from './light';
 
 /**
  * 一笔事务 = 一条命令的完整结算。
@@ -72,6 +72,8 @@ export interface TxInput {
   diagonal?: Diagonal;
   /** 地图开着「按视线遮挡」（发起时的设置）：能不能看见按墙自动判断，不再问人 */
   vision?: true;
+  /** 发起时地图的光照（开着视线、环境不是明亮时才有） */
+  light?: LightInput;
   /**
    * 这一笔是「重放」过的：这些控制者（'all' = 所有人）关掉的可选能力（「不问我」）照样问。
    * 一直留在这笔事务上 —— 以后撤销 / 读档重跑它时，问的东西得和当时一样多，回答才对得上号。
@@ -108,6 +110,8 @@ export interface EngineCtx {
   diagonal?: () => Diagonal;
   /** 地图开没开「按视线遮挡」 */
   vision?: () => boolean;
+  /** 地图现在的光照（环境明亮 → null） */
+  light?: () => LightInput | null;
 }
 
 type PostEmit = (tx: Tx, ev: GameEvent) => void;
@@ -161,7 +165,7 @@ export class Tx {
   }
   /** 空间查询：这笔操作记了棋子位置就按位置算，否则用 ctx 给的（没有就是 null → 问人） */
   get spatial(): Spatial | null {
-    if (this.sp === undefined) this.sp = this.pos ? gridSpatial(this.pos, this.state, this.input.diagonal, !!this.input.vision) : this.ctx.spatial ?? null;
+    if (this.sp === undefined) this.sp = this.pos ? gridSpatial(this.pos, this.state, this.input.diagonal, !!this.input.vision, this.input.light) : this.ctx.spatial ?? null;
     return this.sp;
   }
 
@@ -318,7 +322,7 @@ export function pathFeet(cells: Array<{ x: number; y: number }>, diagonal: Diago
  * 按格子算的空间查询。距离 = 两者占的格子之间最近的那两格之间走过去的距离（gridFeet）。
  * 不在地图上的 → null（问人）。
  */
-export function gridSpatial(pos: Positions, state: EncounterState, diagonal: Diagonal = '5', vision = false): Spatial {
+export function gridSpatial(pos: Positions, state: EncounterState, diagonal: Diagonal = '5', vision = false, light?: LightInput): Spatial {
   const gap = (a: string, b: string): number | null => {
     const p = pos[a], q = pos[b];
     if (!p || !q) return null;
@@ -341,11 +345,12 @@ export function gridSpatial(pos: Positions, state: EncounterState, diagonal: Dia
       if (!near.length && allies.some((c) => !pos[c.id])) return null;
       return near;
     },
-    // 开了视线才自动答（只看墙；目盲、隐形在 scope 里再看）；没开、不在地图上 → null（问人）
+    // 开了视线才自动答（墙、光照、感官；目盲、隐形在 scope 里再看）；没开、不在地图上 → null（问人）
     canSee(a, b) {
       const p = pos[a], q = pos[b];
       if (!vision || !p || !q) return null;
-      return a === b || lineOfSight(sightWalls(state.walls), p, q);
+      if (a === b) return true;
+      return seesWith(lightEnv(state, pos, light), p, q, sensesOf(state, a), gap(a, b) ?? 0);
     },
   };
 }

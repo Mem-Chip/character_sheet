@@ -4,6 +4,7 @@
  */
 import type { Ability, ExprSrc } from '../expr';
 import type { Wall, WallKind } from './walls';
+import type { LightInput, Senses, ZoneLight } from './light';
 
 export type Id = string;
 export type EffectId = string;
@@ -631,6 +632,8 @@ export type Node =
   | {
       kind: 'zone'; name?: string; on?: ZoneWhen[]; do?: Node[]; while?: Node[]; withEffect?: string;
       affects?: 'all' | 'enemies' | 'allies'; oncePerTurn?: boolean; rounds?: number; difficult?: boolean; fully?: boolean;
+      /** 区域自带的光照：magicDark = 魔法黑暗（黑暗术）、bright / dim = 照亮（昼明术）、dark = 普通黑暗。地图开着视线时引擎按它判断看不看得见 */
+      light?: ZoneLight;
     }
   /**
    * 把自己之前放下的区域挪到这次动作选的范围（月华之光「移动光柱」、炽焰法球、匕首之云）。
@@ -685,6 +688,8 @@ export interface Zone {
   vars?: Record<string, number | string>;
   /** 困难地形 */
   difficult?: boolean;
+  /** 区域自带的光照（见 zone 节点的 light） */
+  light?: ZoneLight;
   /** 完全位于才算在里面 */
   fully?: boolean;
   affects: 'all' | 'enemies' | 'allies';
@@ -778,6 +783,8 @@ export interface CombatantView {
   /** 荒野形态：角色卡上勾选的「已知形态」（战斗里的形态选择器优先列这些） */
   knownForms?: string[];
   speed: number;
+  /** 感官（尺）：黑暗视觉、盲视、震颤感知、真实视觉、魔鬼视界。地图开着视线时引擎按它判断黑暗里看不看得见 */
+  senses?: Senses;
   /** 步行以外的速度（fly / climb / swim / burrow → 尺）。现在只给人看，移动规则还是按步行速度算 */
   speeds?: Record<string, number>;
   pb: number;
@@ -1045,7 +1052,7 @@ export type Command =
    */
   | { type: 'move'; id: Id; ft: number; force?: boolean; path?: Array<{ x: number; y: number }> }
   /** DM 在地图上画的区域（伤害 / 效果） */
-  | { type: 'createZone'; zone: Pick<Zone, 'name' | 'cells' | 'tpl' | 'on' | 'do' | 'affects' | 'oncePerTurn' | 'confirm'> & { rounds?: number; while?: Node[]; difficult?: boolean; fully?: boolean } }
+  | { type: 'createZone'; zone: Pick<Zone, 'name' | 'cells' | 'tpl' | 'on' | 'do' | 'affects' | 'oncePerTurn' | 'confirm'> & { rounds?: number; while?: Node[]; difficult?: boolean; fully?: boolean; light?: ZoneLight } }
   | { type: 'removeZone'; id: string }
   /** 把区域挪到新的格子（DM；玩家只能挪自己的人放下的） */
   | { type: 'moveZone'; id: string; cells: string[]; tpl?: Record<string, unknown> }
@@ -1053,7 +1060,7 @@ export type Command =
    * DM 改一块区域：名字、困难地形、结算方式、剩几轮（rounds: null = 一直在）；
    * on / do / while 给了就整个换掉（while 换了：里面的人身上的旧效应摘掉、挂上新的）
    */
-  | { type: 'editZone'; id: string; patch: { name?: string; difficult?: boolean; confirm?: boolean; oncePerTurn?: boolean; rounds?: number | null; on?: ZoneWhen[]; do?: Node[]; while?: Node[] } }
+  | { type: 'editZone'; id: string; patch: { name?: string; difficult?: boolean; light?: ZoneLight | null; confirm?: boolean; oncePerTurn?: boolean; rounds?: number | null; on?: ZoneWhen[]; do?: Node[]; while?: Node[] } }
   /** DM 刷底图地形：加上 / 擦掉几格困难地形，clear = 全部擦掉 */
   | { type: 'setTerrain'; add?: string[]; remove?: string[]; clear?: boolean }
   /** DM 画 / 删墙、门、窗（坐标是格子单位），clear = 全部删掉 */

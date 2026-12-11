@@ -11,5 +11,6 @@ export { normType } from './damage';
 export { auditRuleBook, WINDOW_EVENTS, EMITTED_EVENTS } from './audit';
 export * from './command';
 export { lineCells, cellsOf, reachOf, zonesAt, difficultExtra } from './space';
-export { WALL_CN, blocksMove, blocksSight, distToWall, inPolygon, lineOfSight, moveWalls, nearWall, pathBlockedAt, routeAround, segHit, sightWalls, stepBlocked, visibilityPolygon, type Wall, type WallKind } from './walls';
+export { WALL_CN, blocksMove, blocksSight, distToWall, inPolygon, lineBlocked, lineOfSight, moveWalls, nearWall, pathBlockedAt, routeAround, segHit, sightWalls, stepBlocked, visibilityPolygon, type Wall, type WallKind } from './walls';
+export { LIGHT_CN, SENSE_CN, ZONE_LIGHTS, lightAt, lightCenter, lightEnv, lightMatters, lightOn, magicDarkBetween, parseSenses, seesWith, sensesOf, type Ambient, type LightEnv, type LightInput, type LightLevel, type LightSrc, type SenseKind, type Senses, type ZoneLight } from './light';
 export { isObject } from './turns';

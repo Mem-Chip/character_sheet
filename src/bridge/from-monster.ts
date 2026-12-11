@@ -9,6 +9,7 @@
  */
 import type { Ability } from '../expr';
 import type { Action, AttackRow, Entry, Node, Trigger, ViewInit } from '../combat';
+import { parseSenses } from '../combat/light';
 
 type Json = any;
 
@@ -283,6 +284,7 @@ export function parseMonster(m: Json): ParsedMonster {
     score, save, skill, initiative: mod('dex') + initProf * pb,
     resist: strs(m.resist), immune: strs(m.immune), vuln: strs(m.vulnerable), conditionImmune: strs(m.conditionImmune),
     attacks, attacksPerAction: perAction,
+    ...(parseSenses(m.senses) ? { senses: parseSenses(m.senses) } : {}),
     resources, resourceNames: Object.fromEntries(Object.keys(resources).map((k) => [k, k])),
     ...(hasEntry ? { sources: [key], entries: { [key]: entry } } : {}),
     ...(notes.length ? { notes } : {}),

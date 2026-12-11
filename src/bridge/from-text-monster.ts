@@ -93,6 +93,7 @@ export function textToMonster(text: string): Json {
   const imm = listField('伤害免疫'); if (imm.length) m.immune = imm;
   const vul = listField('伤害易伤'); if (vul.length) m.vulnerable = vul;
   const ci = listField('状态免疫'); if (ci.length) m.conditionImmune = ci;
+  const sen = listField('感官').filter((x) => !/被动/.test(x)); if (sen.length) m.senses = sen;
 
   // 分节：特性 / 动作 / 附赠动作 / 反应 / 传奇动作（次数写在标题里）
   let sec: string | null = null;
