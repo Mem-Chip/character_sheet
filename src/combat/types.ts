@@ -1008,11 +1008,14 @@ export type Command =
   | { type: 'removeCombatant'; id: Id }
   /** 战斗中改先攻顺序（拖动排序；少了的人 = 移出先攻，人还在遭遇里）。正在行动的人不能移出 */
   | { type: 'setOrder'; order: Id[] }
+  /** 移出战斗（留在场景里，不轮回合）；正在行动的先结束回合 */
+  | { type: 'leaveCombat'; id: Id }
   /** 战斗中把某人加进先攻（或重新排）：value 给了就用这个数，没给就掷；按数值插到对应位置，召唤物跟着走 */
   | { type: 'joinInitiative'; id: Id; value?: number }
   /** 人物卡改了（升级、换装备）：换掉参与者的数值，当前生命值和已用次数留着 */
   | { type: 'refreshCombatant'; id: Id; view: CombatantView }
-  | { type: 'startCombat'; order?: Id[] }
+  /** ids = 进战斗的人（掷先攻排序；他们的召唤物跟着进），没给 = 所有活着的（物件除外）；order = DM 直接给好的顺序（不掷先攻） */
+  | { type: 'startCombat'; order?: Id[]; ids?: Id[] }
   | { type: 'nextTurn' }
   | { type: 'endCombat' }
   /** area：范围法术选的那些格子（"x,y"）和画图用的形状 —— 留下区域的法术（zone 节点）用 */

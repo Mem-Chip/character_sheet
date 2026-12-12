@@ -57,10 +57,11 @@ describe('战斗中改先攻', () => {
     expect(s.state.order[s.state.turnIndex], '还是 b 的回合').toBe('b');
   });
 
-  it('中途加入、不带 joinInitiative（旧存档）：照旧排到队尾，不掷骰', () => {
+  it('中途加入、不带 joinInitiative：留在战斗外，不掷骰', () => {
     const { s } = scene();
     done(s.dispatch({ type: 'addCombatant', combatant: monster('m') }));
-    expect(s.state.order).toEqual(['a', 'b', 'c', 'm']);
+    expect(s.state.order).toEqual(['a', 'b', 'c']);
+    expect(s.state.combatants.m).toBeTruthy();
     expect(s.state.combatants.m.initiative).toBe(null);
   });
 

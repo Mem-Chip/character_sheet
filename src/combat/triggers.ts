@@ -298,7 +298,7 @@ export function fireWindow(tx: Tx, spec: WindowSpec): TriggerCand[] {
           // 同一个人、都要花反应（或都要花附赠动作…）的几项：一次只用得了一个，界面按单选画
           // 共用一个「每回合一次」的几项（limitGroup）同理
           ...(c.trigger?.limitGroup && c.trigger.limit ? { group: `${c.owner}:limit:${c.trigger.limitGroup}` }
-            : tx.state.round !== null && economyOf(c.cost) ? { group: `${c.owner}:${economyOf(c.cost)}` } : {}),
+            : tx.state.round !== null && tx.state.order.includes(c.owner) && economyOf(c.cost) ? { group: `${c.owner}:${economyOf(c.cost)}` } : {}),
           label: `${nameOf(tx, c.owner)}：${c.label}`,
           detail: [
             c.cost.length ? `代价：${c.cost.map((k) => describeCost(k, effectiveView(tx, c.owner).resourceNames ?? {})).join('、')}` : '',
@@ -368,7 +368,7 @@ export function economyAvailable(tx: Tx, id: Id, kind: 'action' | 'bonus' | 'rea
   if (blockedEconomy(tx, id).has(kind)) return false;
   const c = tx.state.combatants[id];
   if (!c) return false;
-  return tx.state.round === null || c.economy[kind] > 0;
+  return tx.state.round === null || !tx.state.order.includes(id) || c.economy[kind] > 0;
 }
 /**
  * 应用一条窗口修改。大部分 op 直接交给窗口的处理函数；

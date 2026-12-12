@@ -189,7 +189,7 @@ export function actionValue(tx: Tx, a: ActionInstance | null): Value {
  * 战斗外不记。换了回合（at 对不上）就从空的开始。
  */
 export function logTurn(tx: Tx, id: Id, add: { used?: string[]; attacked?: Id; hit?: Id; damaged?: Id }, cause: number | null): void {
-  if (tx.state.round === null) return;
+  if (tx.state.round === null || !tx.state.order.includes(id)) return;
   const c = tx.state.combatants[id];
   if (!c) return;
   const at = tx.turnKey();

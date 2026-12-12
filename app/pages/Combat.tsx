@@ -24,6 +24,7 @@ import type { GameEvent } from '../../src/combat';
 import { DiceCaption } from './combat/DiceCaption';
 import { namer } from './combat/shared';
 import { Roster } from './combat/Roster';
+import { StartCombatDialog } from './combat/StartCombat';
 import { MusicBar } from './combat/Music';
 import { Tag } from '../components/ui';
 import { loadMonsters } from '../lib/library';
@@ -39,7 +40,7 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
   const ui = useCombat();
   const uiRef = useRef(ui);
   uiRef.current = ui;
-  const [dlg, setDlg] = useState<null | 'pc' | 'monster' | 'settings'>(null);
+  const [dlg, setDlg] = useState<null | 'pc' | 'monster' | 'settings' | 'start'>(null);
   // 没进战役遭遇时：显示遭遇管理（默认），还是本地遭遇（不联网试玩）
   const [local, setLocalState] = useState(() => { try { return localStorage.getItem(LOCAL_KEY) === '1'; } catch { return false; } });
   const setLocal = (v: boolean) => { setLocalState(v); try { localStorage.setItem(LOCAL_KEY, v ? '1' : '0'); } catch { /* 无所谓 */ } };
@@ -201,7 +202,7 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
     ? <>{archiveHere}<button className="btn primary" onClick={() => combat.setReplay(null)}>退出回放</button></>
     : archived ? null
     : !inCombat
-      ? (dm ? <button className="btn primary" disabled={!count} onClick={() => combat.dispatch({ type: 'startCombat' })} title="为所有参与者掷先攻并开始战斗">开始战斗</button> : null)
+      ? (dm ? <button className="btn primary" disabled={!count} onClick={() => setDlg('start')} title="选择进入战斗的参与者，掷先攻并开始">开始战斗</button> : null)
       : dm
         ? <button className="btn primary" onClick={() => combat.dispatch({ type: 'nextTurn' })}>下一回合</button>
         : <button className="btn primary" disabled={!myTurn} onClick={() => combat.dispatch({ type: 'nextTurn' })} title={myTurn ? '' : '尚未轮到你的回合'}>结束我的回合</button>;
@@ -232,6 +233,7 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
     {dlg === 'pc' && <AddPcDialog engine={engine} ui={ui} onClose={() => setDlg(null)} />}
     {dlg === 'monster' && <AddMonsterDialog canHide={!!remote && dm} loadMonsters={() => loadMonsters(engine, remote?.campaignId)} onClose={() => setDlg(null)} />}
     {dlg === 'settings' && <SettingsDialog s={fullS} ui={ui} onClose={() => setDlg(null)} />}
+    {dlg === 'start' && <StartCombatDialog s={fullS} onClose={() => setDlg(null)} />}
     {ui.formPick && <WildShapeDialog s={s} pick={ui.formPick} loadMonsters={() => loadMonsters(engine, remote?.campaignId)} onClose={() => combat.cancelFormPick()} />}
     {ui.summonFor && s.state.combatants[ui.summonFor] && <SummonDialog s={s} summonerId={ui.summonFor} loadMonsters={() => loadMonsters(engine, remote?.campaignId)} onClose={() => combat.openSummon(null)} />}
     {ui.toast && <div className={'toast ' + ui.toast.tone} role="status">{ui.toast.text}</div>}

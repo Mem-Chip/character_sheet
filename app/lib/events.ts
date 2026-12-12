@@ -191,7 +191,8 @@ export function txTitle(cmd: { type: string } & P, name: (id: unknown) => string
     case 'refreshCombatant': return `${name(cmd.id)} 按人物卡更新`;
     case 'startCombat': return '开始战斗';
     case 'setOrder': return '调整先攻顺序';
-    case 'joinInitiative': return cmd.value != null ? `${name(cmd.id)} 先攻改为 ${cmd.value}` : `${name(cmd.id)} 掷先攻加入`;
+    case 'leaveCombat': return `${name(cmd.id)} 移出战斗`;
+    case 'joinInitiative': return cmd.value != null ? `${name(cmd.id)} 先攻改为 ${cmd.value}` : `${name(cmd.id)} 加入战斗`;
     case 'nextTurn': return '下一回合';
     case 'endCombat': return '结束战斗';
     case 'useAction': return `${name(cmd.actor)} 的动作`;

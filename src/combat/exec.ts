@@ -987,7 +987,8 @@ function runSummon(tx: Tx, n: Extract<Node, { kind: 'summon' }>, ctx: ExecCtx): 
       linkEffect,
       ...(linkEffect ? {} : { summonGroup: group }),
     });
-    const seq = tx.emit('combatantAdded', { combatant: cb }, ctx.cause);
+    // 召唤者在战斗外：召唤物也在战斗外
+    const seq = tx.emit('combatantAdded', { combatant: cb, ...(tx.state.round !== null && !tx.state.order.includes(ctx.self) ? { outside: true } : {}) }, ctx.cause);
     placeSummon(tx, ctx.self, id, view.size, seq);
     // 召唤出来了：开 summoned 窗口（承受者 = 召唤物，发起者 = 召唤者；action 就是这道召唤法术）——
     // 强韧召唤（给虚血、抗性）、不死坚韧（加生命上限）这些挂在这里，用现成的节点对 target 做
@@ -1407,7 +1408,7 @@ function refund(tx: Tx, n: Extract<Node, { kind: 'refund' }>, ctx: ExecCtx): voi
     if (lv === undefined) return;
     inst.paid.slot = undefined;
     slotBack(tx, inst.by, lv, ctx.cause, inst.paid.slotPact);
-    if (inCombat(tx)) tx.emit('economyChanged', { id: inst.by, patch: { slotSpellCast: false } }, ctx.cause);
+    if (inCombat(tx, inst.by)) tx.emit('economyChanged', { id: inst.by, patch: { slotSpellCast: false } }, ctx.cause);
     tx.emit('note', { text: `${ctx.actionName}：退还「${inst.name}」的 ${lv} 环法术位`, owner: inst.by }, ctx.cause);
     return;
   }
@@ -1488,7 +1489,8 @@ export function describeCost(c: Cost, names: Record<string, string> = {}): strin
   return `${c.charges} 充能`;
 }
 
-const inCombat = (tx: Tx) => tx.state.round !== null;
+/** 在不在战斗里：开战了、而且（给了 id 时）这个人在先攻里。战斗外的人（场景里旁观、在别处探索的）和没开战时一样：不轮回合、不算动作经济 */
+export const inCombat = (tx: Tx, id?: Id | null) => tx.state.round !== null && (id == null || tx.state.order.includes(id));
 
 function slotAvailable(tx: Tx, id: Id, level: number): boolean {
   const v = effectiveView(tx, id);
@@ -1509,7 +1511,7 @@ export const rechargeKey = (k: { recharge: '5-6' | '6'; id?: string }) => `充�
  * 自己回合里花了其中一样，其余几样清零。
  */
 export function onlyOneSpent(tx: Tx, id: Id, used: 'action' | 'bonus' | 'move', cause: number | null): void {
-  if (!inCombat(tx) || tx.state.order[tx.state.turnIndex] !== id) return;
+  if (!inCombat(tx, id) || tx.state.order[tx.state.turnIndex] !== id) return;
   const lists = activeTemplates(tx, id).map((a) => a.tpl.flags?.onlyOne).filter((x): x is Array<'action' | 'bonus' | 'move'> => !!x?.includes(used));
   if (!lists.length) return;
   const c = tx.state.combatants[id];
@@ -1530,10 +1532,10 @@ export function canPay(tx: Tx, id: Id, costs: Cost[]): boolean {
     if ('economy' in k) {
       if (k.economy === 'action' || k.economy === 'bonus' || k.economy === 'reaction') {
         if (blocked.has(k.economy)) return false;
-        if (inCombat(tx) && c.economy[k.economy] < 1) return false;
+        if (inCombat(tx, id) && c.economy[k.economy] < 1) return false;
         // 2024：动作和附赠动作只能在自己的回合里用（别人的回合里只有反应）。
         // 引擎统一管，数据里就不用每条都写 requires: turn.isMine
-        if (inCombat(tx) && k.economy !== 'reaction' && tx.state.order[tx.state.turnIndex] !== id) return false;
+        if (inCombat(tx, id) && k.economy !== 'reaction' && tx.state.order[tx.state.turnIndex] !== id) return false;
       }
     } else if ('resource' in k) {
       const max = effectiveView(tx, id).resources[k.resource] ?? 0;
@@ -1574,7 +1576,7 @@ export function payCosts(tx: Tx, id: Id, costs: Cost[], label: string, cause: nu
     if ('economy' in k) {
       if (k.economy === 'attack') continue;   // 由 executeAction 处理（「攻击」动作的次数）
       if (k.economy === 'move') continue;
-      if (inCombat(tx)) {
+      if (inCombat(tx, id)) {
         tx.emit('economyChanged', { id, patch: { [k.economy]: c.economy[k.economy] - 1 } }, cause);
         if (k.economy !== 'reaction') onlyOneSpent(tx, id, k.economy, cause);
       }
@@ -1760,7 +1762,7 @@ export function triggeredActionUsable(tx: Tx, owner: Id, action: Action): { ok: 
   if (cannot.has(action.id)) return no;
   if (isSpell && cannotCastSpell(tx, owner, action)) return no;
   if (action.concentration && cannot.has('concentrate')) return no;
-  if (inCombat(tx) && isSpell && costs.some((k) => 'slot' in k) && c.economy.slotSpellCast) return no;
+  if (inCombat(tx, owner) && isSpell && costs.some((k) => 'slot' in k) && c.economy.slotSpellCast) return no;
   if (action.requires === undefined) return { ok: true, questions: [] };
   const v = runBool(action.requires, makeEnv(tx, { self: owner }));
   if (v === false) return no;
@@ -1880,14 +1882,14 @@ export function executeAction(tx: Tx, o: ExecuteOpts): void {
       const ok = resolveBool(tx, action.requires, { self: actor, slot: slotLevel0 }, actor, action.name);
       if (!ok) throw new Rejected(`「${action.name}」的使用条件不满足`);
     }
-    if (inCombat(tx) && costs.some((k) => 'economy' in k && k.economy === 'attack') && tx.state.order[tx.state.turnIndex] !== actor) {
+    if (inCombat(tx, actor) && costs.some((k) => 'economy' in k && k.economy === 'attack') && tx.state.order[tx.state.turnIndex] !== actor) {
       throw new Rejected(`现在不是${c.name}的回合：在别人的回合里攻击要用反应（借机攻击）`);
     }
     if (!canPay(tx, actor, costs)) {
       const names = effectiveView(tx, actor).resourceNames ?? {};
       throw new Rejected(`「${action.name}」的代价付不起（${costs.map((k) => describeCost(k, names)).join('、')}）`);
     }
-    if (inCombat(tx) && isSpell && costs.some((k) => 'slot' in k) && c.economy.slotSpellCast) {
+    if (inCombat(tx, actor) && isSpell && costs.some((k) => 'slot' in k) && c.economy.slotSpellCast) {
       throw new Rejected('2024 规则：一个回合里只能消耗一个法术位来施法');
     }
     const t = action.targeting;
@@ -1929,7 +1931,7 @@ export function executeAction(tx: Tx, o: ExecuteOpts): void {
     kind: isSpell ? 'spell' : tags.includes('weapon') ? 'weapon' : tags.includes('item') ? 'item' : 'feature',
     tags: tags.slice(),
     economy: act,
-    onMyTurn: !inCombat(tx) || tx.state.order[tx.state.turnIndex] === actor,
+    onMyTurn: !inCombat(tx, actor) || tx.state.order[tx.state.turnIndex] === actor,
     spell: meta ? { ...meta, slot: slotLevel0 ?? meta.level } : null,
     attack: null, targets: o.targets.slice(), marks: {}, markRoll: {}, paid: { resources: [] }, results: {}, last: null, damage: null,
     parent: currentAction(tx), pending: null,
@@ -1951,7 +1953,7 @@ function runAction(tx: Tx, o: ExecuteOpts, x: {
 
   // 武器攻击：消耗「攻击」动作给的攻击次数（额外攻击）；n = 一次花几次攻击（精通战争魔法：两次攻击换一道法术）
   const atkCost = costs.find((k): k is Extract<Cost, { economy: unknown }> => 'economy' in k && k.economy === 'attack');
-  if (inCombat(tx) && atkCost) {
+  if (inCombat(tx, actor) && atkCost) {
     const need = atkCost.n === undefined ? 1 : Math.max(1, num(tx, { self: actor, targets: [], entryKey, actionName: action.name, cause: seq, locals: {} }, atkCost.n, '花几次攻击'));
     const per = effectiveView(tx, actor).attacksPerAction;
     if (c.economy.attacksLeft >= need) {
@@ -1992,7 +1994,7 @@ function runAction(tx: Tx, o: ExecuteOpts, x: {
   inst.paid.slot = slot;
   if (inst.spell && slot !== undefined) inst.spell.slot = slot;
   if (quick?.mod.once) endEffect(tx, quick.effect.id, `用在了「${action.name}」上（${ACT_CN[quick.mod.activation!] ?? quick.mod.activation}施放）`, seq);
-  if (slot !== undefined && inCombat(tx) && isSpell) tx.emit('economyChanged', { id: actor, patch: { slotSpellCast: true } }, seq);
+  if (slot !== undefined && inCombat(tx, actor) && isSpell) tx.emit('economyChanged', { id: actor, patch: { slotSpellCast: true } }, seq);
   let castPlan: CastPlan | null = null;
   if (isSpell) {
     // 窗口里能读到这次施法的目标（role: 'target' 就是「被打的那个」；范围法术读 event.targets）
@@ -2028,7 +2030,7 @@ function runAction(tx: Tx, o: ExecuteOpts, x: {
       const { by, refundSlot } = plan.canceled;
       if (slot !== undefined && refundSlot) {
         slotBack(tx, actor, slot, seq, inst.paid.slotPact);
-        if (inCombat(tx)) tx.emit('economyChanged', { id: actor, patch: { slotSpellCast: false } }, seq);
+        if (inCombat(tx, actor)) tx.emit('economyChanged', { id: actor, patch: { slotSpellCast: false } }, seq);
       }
       tx.emit('note', {
         text: `「${action.name}」被「${by}」打断，法术失效${slot !== undefined ? (refundSlot ? '（法术位不消耗）' : '（法术位已消耗）') : ''}`,

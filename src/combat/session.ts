@@ -9,7 +9,7 @@ import { difficultExtra, dragAlong, editZone, dragCostMult, fearBlocks, grappled
 import { nameOf } from './scope';
 import { moveWalls, nearWall, pathBlockedAt, type Wall } from './walls';
 import { ZONE_LIGHTS as LIGHTS } from './light';
-import { advanceTime, isObject, joinInitiative, nextTurn, rest, setOrder, startCombat } from './turns';
+import { advanceTime, isObject, joinByFight, joinInitiative, leaveCombat, nextTurn, rest, setOrder, startCombat } from './turns';
 import { NeedDecision, Rejected, Tx, setPostEmit, type EngineCtx, type TapeEntry, type TxInput } from './tx';
 import type { Action, CombatantView, Command, Decision, EncounterState, GameEvent, Id, OverridePatch, Settings, UserId, Zone } from './types';
 import { isConditionKey } from '../keys';
@@ -81,7 +81,10 @@ function handle(tx: Tx, cmd: Command): void {
   switch (cmd.type) {
     case 'addCombatant': {
       if (tx.state.combatants[cmd.combatant.id]) throw new Rejected(`已经有 id 为 ${cmd.combatant.id} 的参与者`);
-      const seq = tx.emit('combatantAdded', { combatant: cmd.combatant });
+      // 战斗中加进来的：要求进先攻的（joinInitiative）、跟着在战斗里的主人的召唤物进；别的留在战斗外
+      const st0 = tx.state, sum = cmd.combatant.summoner;
+      const outside = st0.round !== null && !isObject(cmd.combatant) && !cmd.joinInitiative && !(sum && st0.order.includes(sum));
+      const seq = tx.emit('combatantAdded', { combatant: cmd.combatant, ...(outside ? { outside: true } : {}) });
       // 卡上带进来的效应：原样挂上（施加时的副作用早就发生过了，不再跑 onApply），再按叠加规则排一次
       if (cmd.effects?.length) {
         for (const e of cmd.effects) tx.emit('effectApplied', { effect: { ...structuredClone(e), bearer: cmd.combatant.id, appliedSeq: tx.state.seq + 1 }, bearer: cmd.combatant.id, key: e.key, name: e.name, source: e.source, carried: true }, seq);
@@ -108,7 +111,10 @@ function handle(tx: Tx, cmd: Command): void {
       return;
     }
     case 'startCombat':
-      startCombat(tx, cmd.order, null);
+      startCombat(tx, cmd.order, null, cmd.ids);
+      return;
+    case 'leaveCombat':
+      leaveCombat(tx, cmd.id, null);
       return;
     case 'nextTurn':
       nextTurn(tx, null);
@@ -137,6 +143,8 @@ function handle(tx: Tx, cmd: Command): void {
         force: cmd.force, cause: null, options: cmd.options,
         ...(cmd.area ? { area: cmd.area } : {}),
       });
+      // 战斗外的人和战斗里的人动手了：战斗外的自动加入（结算完再加，这次动作照战斗外的算）
+      joinByFight(tx, cmd.actor, cmd.targets ?? [], null);
       return;
     }
     case 'roll': {
@@ -334,7 +342,8 @@ function handle(tx: Tx, cmd: Command): void {
     case 'move': {
       const c = tx.state.combatants[cmd.id];
       if (!c) throw new Rejected(`没有参与者 ${cmd.id}`);
-      if (tx.state.round === null) return;
+      // 没开战、或这个人在战斗外：不扣移动力
+      if (tx.state.round === null || !tx.state.order.includes(cmd.id)) return;
       // 困难地形：路上每走进一格多花 5 尺（服务器给的 ft 只按格数算）
       const me = tx.pos?.[cmd.id];
       const extra = cmd.path && me && !ignoresDifficult(tx, cmd.id) ? difficultExtra(tx.state.zones, cmd.path, me.s, tx.state.terrain) : 0;

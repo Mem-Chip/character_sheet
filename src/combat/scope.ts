@@ -419,7 +419,7 @@ export function makeEnv(tx: Tx, d: ScopeData, assumptions?: string[]): EvalEnv {
         case 'turn': {
           const cur = tx.state.order[tx.state.turnIndex];
           // 战斗外没有回合：视为「随时都是自己的回合」（单卡测试狂暴延长等）
-          return { isMine: tx.state.round === null || cur === self, of: cur ? refOf(tx, cur) : null };
+          return { isMine: tx.state.round === null || cur === self || !tx.state.order.includes(self), of: cur ? refOf(tx, cur) : null };
         }
         case 'core': return tx.rules.coreAll() as Record<string, Value>;
         default:

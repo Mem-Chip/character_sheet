@@ -425,7 +425,7 @@ function withZoneInstance(tx: Tx, z: Zone, victim: Id, seq: number, fn: () => vo
   const meta = isSpell ? spellMetaOf(z.entryKey, entry, action ?? { id: '', name: z.name, activation: 'none', root: [] }) : null;
   const inst: ActionInstance = {
     seq, by: z.source, name: entry?.name ?? z.name, key: z.entryKey, kind: isSpell ? 'spell' : 'feature',
-    economy: 'none', onMyTurn: tx.state.round === null || tx.state.order[tx.state.turnIndex] === z.source,
+    economy: 'none', onMyTurn: tx.state.round === null || tx.state.order[tx.state.turnIndex] === z.source || !tx.state.order.includes(z.source),
     spell: meta ? { ...meta, slot: z.slot ?? meta.level } : null,
     attack: null, targets: [victim], marks: { ...((z.marks ?? {}) as ActionInstance['marks']) }, markRoll: {}, paid: { resources: [] },
     parent: currentAction(tx), pending: null, zone: z.id, results: {}, last: victim, damage: null,

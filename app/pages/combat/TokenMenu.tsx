@@ -3,7 +3,7 @@
  * 选目标模式里右键不开菜单，还是「去掉一个」。
  */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { Session } from '../../../src/combat';
+import { isObject, type Session } from '../../../src/combat';
 import { combat, type CombatUi } from '../../lib/combat';
 import type { Engine } from '../../lib/engine';
 import { getApp, actions } from '../../lib/store';
@@ -198,8 +198,9 @@ export function TokenMenu({ s, ui, engine, name }: { s: Session; ui: CombatUi; e
           void combat.map({ action: 'token', id: m.id, x: null });
         })}>移出地图</button>
       )}
-      {/* 战斗中改先攻：移出 / 加入（掷骰或填数）/ 改数值重排。轮到的人不能动（他的回合进行到一半） */}
-      {dm && s.state.round !== null && s.state.order[s.state.turnIndex] !== m.id && (() => {
+      {/* 战斗中：移出战斗（留在场景里）/ 加入战斗（掷骰或填数）/ 改先攻重排。轮到的人只能移出（先把回合交出去） */}
+      {dm && s.state.round !== null && (s.state.order[s.state.turnIndex] !== m.id || s.state.order.length > 1) && !isObject(c) && (() => {
+        const now = s.state.order[s.state.turnIndex] === m.id;
         const inOrder = s.state.order.includes(m.id);
         const askValue = (title: string) => {
           const raw = window.prompt(title, c.initiative != null ? String(c.initiative) : '');
@@ -210,15 +211,17 @@ export function TokenMenu({ s, ui, engine, name }: { s: Session; ui: CombatUi; e
         };
         return inOrder ? (
           <>
-            <button onClick={act(() => askValue(`修改「${name(m.id)}」的先攻数值（将按新数值重新排序）：`))}>修改先攻…</button>
-            <button onClick={act(() => combat.dispatch({ type: 'setOrder', order: s.state.order.filter((x) => x !== m.id) }))}>
-              移出先攻{c.live.dead ? '（已死亡）' : ''}
-            </button>
+            {!now && <button onClick={act(() => askValue(`修改「${name(m.id)}」的先攻数值（将按新数值重新排序）：`))}>修改先攻…</button>}
+            {s.state.order.length > 1 && (
+              <button onClick={act(() => combat.dispatch({ type: 'leaveCombat', id: m.id }))} title="留在场景里，不再轮回合、不算动作经济">
+                移出战斗{c.live.dead ? '（已死亡）' : now ? '（结束当前回合）' : ''}
+              </button>
+            )}
           </>
         ) : (
           <>
-            <button onClick={act(() => combat.dispatch({ type: 'joinInitiative', id: m.id }))}>掷先攻加入</button>
-            <button onClick={act(() => askValue(`请输入「${name(m.id)}」的先攻数值：`))}>指定先攻加入…</button>
+            <button onClick={act(() => combat.dispatch({ type: 'joinInitiative', id: m.id }))}>加入战斗（掷先攻）</button>
+            <button onClick={act(() => askValue(`请输入「${name(m.id)}」的先攻数值：`))}>加入战斗（填先攻）…</button>
           </>
         );
       })()}

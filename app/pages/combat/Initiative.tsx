@@ -81,7 +81,7 @@ export function Initiative({ s, ui, name }: { s: Session; ui: CombatUi; name: Na
           return (
             <button
               key={id} className={cls}
-              title={`${c.name} · ${hp}${c.initiative != null ? ` · 先攻 ${c.initiative}` : ''}${out ? ' · 未进入先攻（右键加入或拖入队列）' : ''}${canDrag(id) ? ' · 拖动调整顺序' : ''}`}
+              title={`${c.name} · ${hp}${c.initiative != null ? ` · 先攻 ${c.initiative}` : ''}${out ? ' · 战斗外（右键「加入战斗」）' : ''}${canDrag(id) ? ' · 拖动调整顺序' : ''}`}
               onClick={() => combat.clickCombatant(id)}
               onContextMenu={(e) => tokenMenu(e, id, ui)}
               draggable={canDrag(id)}

@@ -98,8 +98,8 @@ export function applyEvent(s: EncounterState, ev: GameEvent): void {
       s.combatants[cb.id] = structuredClone(cb);
       const n = Number(/^s(\d+)$/.exec(cb.id)?.[1]);
       if (Number.isFinite(n) && s.nextId <= n) s.nextId = n + 1;
-      // 物件（门、箱子）不进先攻
-      if (s.round !== null && !s.order.includes(cb.id) && cb.base.type !== '物件') {
+      // 物件（门、箱子）不进先攻；outside = 战斗中加进来、留在战斗外的（以前的事件没有这个字段：照旧进先攻）
+      if (s.round !== null && !p.outside && !s.order.includes(cb.id) && cb.base.type !== '物件') {
         const sumIdx = cb.summoner ? s.order.indexOf(cb.summoner) : -1;
         if (sumIdx >= 0) {
           let idx = sumIdx + 1;

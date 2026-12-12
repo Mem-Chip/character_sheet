@@ -35,7 +35,7 @@ export function rollInitiative(tx: Tx, id: Id, cause: number | null): number {
 /** 物件（门、箱子）：能当目标，不进先攻 */
 export const isObject = (c: { base: { type?: string } }): boolean => c.base.type === '物件';
 
-export function startCombat(tx: Tx, order: Id[] | undefined, cause: number | null): void {
+export function startCombat(tx: Tx, order: Id[] | undefined, cause: number | null, picks?: Id[]): void {
   if (tx.state.round !== null) throw new Rejected('战斗已经开始了');
   const ids = Object.keys(tx.state.combatants);
   if (!ids.length) throw new Rejected('遭遇里还没有参与者');
@@ -43,8 +43,10 @@ export function startCombat(tx: Tx, order: Id[] | undefined, cause: number | nul
   if (!finalOrder?.length) {
     // 已经死了的怪物不排进先攻（上一场留下的尸体）；PC 死了也照排，方便 DM 处理。DM 自己给了顺序（order）的照他的来
     // 物件（门、箱子：类型「物件」）只是能被打的目标，不行动
-    const alive = ids.filter((id) => { const c = tx.state.combatants[id]; return !(c.live.dead && c.kind !== 'pc') && !isObject(c); });
-    if (!alive.length) throw new Rejected('遭遇里的参与者都已经死了');
+    // 选了进战斗的人：只排他们（和他们的召唤物），别的留在场景里、战斗外
+    const pool = picks ? ids.filter((id) => picks.includes(id) || picks.includes(tx.state.combatants[id].summoner ?? '')) : ids;
+    const alive = pool.filter((id) => { const c = tx.state.combatants[id]; return !(c.live.dead && c.kind !== 'pc') && !isObject(c); });
+    if (!alive.length) throw new Rejected(picks ? '没有选进战斗的人（或选的都已经死了）' : '遭遇里的参与者都已经死了');
     const roots = alive.filter((id) => {
       const s = tx.state.combatants[id].summoner;
       return !s || !alive.includes(s);
@@ -78,6 +80,46 @@ export function startCombat(tx: Tx, order: Id[] | undefined, cause: number | nul
   }
   for (const id of finalOrder) fireWindow(tx, { event: 'initiativeRolled', window: 'after', actor: id, scope: {}, cause: seq });
   beginTurn(tx, finalOrder[0], seq);
+}
+
+/**
+ * 移出战斗：留在场景里，不再轮回合、不算动作经济（他的召唤物跟着出去）。正在行动的先结束回合。
+ * 先攻里只剩他（和他的召唤物）时不让移：直接结束战斗
+ */
+export function leaveCombat(tx: Tx, id: Id, cause: number | null): void {
+  const st = tx.state;
+  if (st.round === null) throw new Rejected('还没有开始战斗');
+  const c = st.combatants[id];
+  if (!c) throw new Rejected('没有这个参与者');
+  if (!st.order.includes(id)) throw new Rejected(`${c.name} 不在战斗里`);
+  const going = [id, ...st.order.filter((x) => st.combatants[x]?.summoner === id)];
+  const rest = st.order.filter((x) => !going.includes(x));
+  if (!rest.length) throw new Rejected('先攻里只剩他了：要结束就点「结束战斗」');
+  // 正在行动的是他（或他的召唤物）：一直往下轮到别人
+  for (let i = 0; i < going.length && going.includes(st.order[st.turnIndex]); i++) nextTurn(tx, cause);
+  const cur = st.order[st.turnIndex];
+  tx.emit('orderSet', { order: rest, turnIndex: Math.max(0, rest.indexOf(cur)) }, cause);
+}
+
+/**
+ * 战斗外的人和战斗里的人动手了（不同阵营之间的动作）：战斗外的那些自动加入（掷先攻插队）。
+ * 在动作结算完以后调（这次动作照战斗外的算，不花动作经济）
+ */
+export function joinByFight(tx: Tx, actor: Id, targets: Id[], cause: number | null): void {
+  const st = tx.state;
+  if (st.round === null) return;
+  const a = st.combatants[actor];
+  if (!a) return;
+  const foes = targets.filter((t) => t !== actor && st.combatants[t] && st.combatants[t].side !== a.side && !isObject(st.combatants[t]));
+  if (!foes.length) return;
+  const join: Id[] = [];
+  if (!st.order.includes(actor) && foes.some((t) => st.order.includes(t))) join.push(actor);
+  if (st.order.includes(actor) || join.length) for (const t of foes) if (!st.order.includes(t) && !st.combatants[t].live.dead) join.push(t);
+  for (const id of join) {
+    if (st.order.includes(id)) continue;
+    const seq = tx.emit('note', { text: `${st.combatants[id].name} 加入战斗`, owner: id }, cause);
+    joinInitiative(tx, id, undefined, seq);
+  }
 }
 
 /** 战斗中改先攻顺序：每人最多出现一次；正在行动的人必须还在（他的回合进行到一半） */

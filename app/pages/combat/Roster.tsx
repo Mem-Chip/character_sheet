@@ -64,7 +64,7 @@ export function Roster({ s, ui, onAddPc, onAddMonster }: { s: Session; ui: Comba
             onDragOver={(e) => { if (dragId && !out) { e.preventDefault(); if (overId !== id) setOverId(id); } }}
             onDragLeave={() => { if (overId === id) setOverId(null); }}
             onDrop={(e) => { e.preventDefault(); drop(id); }}
-            title={out ? '未进入先攻：右键选择「掷先攻加入」或拖入队列' : canDrag(id) ? '拖动调整顺序' : undefined}
+            title={out && c.base.type === '物件' ? '物件：能被攻击，不进先攻' : out ? '战斗外：不轮回合、可以随便行动；DM 右键「加入战斗」，和战斗里的人动手时自动加入' : canDrag(id) ? '拖动调整顺序' : undefined}
           >
             <span className="init">{out ? '外' : c.initiative ?? '—'}</span>
             <span className="nm">
