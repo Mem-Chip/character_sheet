@@ -4,7 +4,7 @@
  * 3 条 = 四分之三掩护（+5），4 条都被墙挡住 = 全身掩护（不能被直接指定，范围效果碰不到）。
  * 攻击者挑最有利的那个角、目标最有利的那一格。
  *
- * 挡线的：墙、关着的门、窗（和挡移动的一样；墙先当无限高）；别的生物（最多给半身掩护，2024 规则里生物算「半身掩护」的例子）。
+ * 挡线的：墙、关着的门、窗（和挡移动的一样；墙先当无限高）；别的生物、矮墙（最多给半身掩护：挡不住上半身）。
  * 线贴着墙走、擦过墙的端点、擦过生物的边不算挡（起止点往格子里收一点点，墙两头缩一点点）。
  * 坐标是格子单位（棋子左上角那一格 x / y，占 s 格）。
  */
@@ -67,11 +67,12 @@ function cornersOf(b: Box): Pt[] {
 
 /**
  * from（攻击者的空间，或范围效果的原点）对 to 的掩护。walls = 挡移动的墙（moveWalls），
- * bodies = 中间可能挡着的生物（不含攻击者和目标自己）
+ * bodies = 中间可能挡着的生物（不含攻击者和目标自己），low = 矮墙
  */
-export function coverBetween(walls: Wall[], bodies: Box[], from: Box | Pt, to: Box): CoverLevel {
+export function coverBetween(walls: Wall[], bodies: Box[], from: Box | Pt, to: Box, low: Wall[] = []): CoverLevel {
   const ws = trimmed(walls);
-  if (!ws.length && !bodies.length) return 0;
+  const ls = trimmed(low);
+  if (!ws.length && !bodies.length && !ls.length) return 0;
   const starts = 's' in from ? cornersOf(from) : [from];
   const n = Math.max(1, Math.round(to.s));
   let best: CoverLevel = 'total';
@@ -87,7 +88,7 @@ export function coverBetween(walls: Wall[], bodies: Box[], from: Box | Pt, to: B
         for (const q of ends) {
           const w = ws.some(([a, b]) => segHit(c, q, a, b, true));
           if (w) byWall++;
-          if (w || bodies.some((b) => hitsBody(c, q, b))) byAny++;
+          if (w || bodies.some((b) => hitsBody(c, q, b)) || ls.some(([a, b]) => segHit(c, q, a, b, true))) byAny++;
         }
         let lv: CoverLevel = byWall === 4 ? 'total' : byWall === 3 ? 5 : byWall > 0 ? 2 : 0;
         if (lv === 0 && byAny > 0) lv = 2;

@@ -1124,6 +1124,7 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .map-wall.door.open .wl { stroke: #c28a4a; }
 .map-wall.window .wl { stroke: #4f7fa8; }
 .map-wall.window .wl2 { stroke: #dbeeff; }
+.map-wall.low .wl { stroke: #a39274; stroke-linecap: butt; }
 .map-wall .lock { fill: #f5d76e; stroke: #2b241a; }
 .map-wall .hit { stroke: transparent; pointer-events: stroke; cursor: pointer; }
 .map-wall:has(.hit:hover) .wl { stroke: #e8590c; }

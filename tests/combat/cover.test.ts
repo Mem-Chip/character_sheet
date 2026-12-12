@@ -36,6 +36,12 @@ describe('掩护怎么判断', () => {
     expect(coverBetween([W([2, -5], [2, 5])], [], { x: 3.5, y: 0.5 }, b)).toBe(0);
     expect(coverBetween([W([2, -5], [2, 5])], [], { x: 0.5, y: 0.5 }, b)).toBe('total');
   });
+
+  it('矮墙：整道挡着也只给半身掩护；和墙一起取墙的', () => {
+    const low = [W([2, -5], [2, 5], 'low')];
+    expect(coverBetween([], [], a, b, low)).toBe(2);
+    expect(coverBetween([W([3, -5], [3, 1]), W([3, 1], [6, 1])], [], box(0, 2), b, low)).toBe(5);
+  });
 });
 
 const TEST: RuleFile = {
@@ -55,10 +61,10 @@ const TEST: RuleFile = {
   },
 } as unknown as RuleFile;
 
-function setup(cs: Who[], at: Record<string, [number, number]>, cover = true) {
+function setup(cs: Who[], at: Record<string, [number, number] | [number, number, number]>, cover = true) {
   // 骰子都掷 10（够用就行：这里只看加值和回执）
   const dice = scriptedDice(Array(40).fill(10));
-  const positions = { current: Object.fromEntries(Object.entries(at).map(([id, [x, y]]) => [id, { x, y, s: 1 }])) as Positions };
+  const positions = { current: Object.fromEntries(Object.entries(at).map(([id, [x, y, z]]) => [id, { x, y, s: 1, z }])) as Positions };
   const s = new Session(createEncounter('t'), { rules: new RuleBook([...FILES, TEST], []), diceFor: () => dice, positions: () => positions.current, cover: () => cover });
   for (const c of cs) done(s.dispatch({ type: 'addCombatant', combatant: makeCombatant({ id: c.id, kind: c.kind, side: c.side, hp: c.hp, view: makeView(c.view) }) }));
   done(s.dispatch({ type: 'startCombat', order: cs.map((c) => c.id) }));
@@ -79,6 +85,17 @@ describe('引擎里的掩护', () => {
     done(s2.dispatch({ type: 'setWalls', add: [{ a: [3, -5], b: [3, 1], kind: 'wall' }, { a: [3, 1], b: [6, 1], kind: 'wall' }] }));
     done(s2.dispatch({ type: 'useAction', actor: 'w', action: 'T:射#shoot', targets: ['g'] }));
     expect(lastRoll(s2).vs).toBe(20);
+  });
+
+  it('矮墙：不挡移动和视线，后面的人半身掩护；从高处 10 尺以上射下来不算', () => {
+    const s = setup([shooter(), goblin('g', {}, 30)], { w: [0, 0], g: [4, 0] });
+    done(s.dispatch({ type: 'setWalls', add: [{ a: [3, -5], b: [3, 5], kind: 'low' }] }));
+    done(s.dispatch({ type: 'useAction', actor: 'w', action: 'T:射#shoot', targets: ['g'] }));
+    expect(lastRoll(s).vs).toBe(17);
+    const up = setup([shooter(), goblin('g', {}, 30)], { w: [0, 0, 10], g: [4, 0] });
+    done(up.dispatch({ type: 'setWalls', add: [{ a: [3, -5], b: [3, 5], kind: 'low' }] }));
+    done(up.dispatch({ type: 'useAction', actor: 'w', action: 'T:射#shoot', targets: ['g'] }));
+    expect(lastRoll(up).vs).toBe(15);
   });
 
   it('全身掩护：打不到，整个动作退回', () => {

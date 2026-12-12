@@ -257,7 +257,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
 
   const st = s.state;
   const current = st.round !== null ? st.order[st.turnIndex] : null;
-  const visible = (id: string) => !combat.isHidden(id);
+  const visible = (id: string) => !st.combatants[id] || dm || !remote.hidden.includes(id);
   // 战争迷雾：揭开了的格子；玩家看不到整个身子都在迷雾里的别人的棋子（自己能操控的照样看得到）
   const fog = map.fog?.on ? map.fog : null;
   const fogOpenSet = useMemo(() => new Set(fog?.open ?? []), [fog]);
@@ -391,6 +391,9 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dm, visionOn, lit, lenv, map.grid.cols, map.grid.rows, map.grid.ox, map.grid.oy, g]);
   const tokens = Object.entries(map.tokens).filter(([id, t]) => st.combatants[id] && visible(id) && (dm || !fog || combat.canControl(id) || !inFog(id, t)) && seen(id));
+  // 玩家看不见的怪物、NPC（迷雾、视线挡着）：先攻条、参与者列表、人物框、骰子动画也跟着藏（combat.isHidden）；队友照样列着
+  const unseenKey = dm ? '' : Object.keys(map.tokens).filter((id) => st.combatants[id] && st.combatants[id].side !== 'party' && !tokens.some(([t]) => t === id)).sort().join('|');
+  useEffect(() => { if (!dm) combat.setUnseen(unseenKey ? unseenKey.split('|') : []); }, [dm, unseenKey]);
   /** 开着视线时，没看见过的门点不了（不然鼠标一扫就知道黑暗里哪有门）：门两边的格子有一格看过 / 正看得见才算知道 */
   const doorKnown = (w: Wall) => {
     if (!visionOn) return true;
@@ -1143,9 +1146,9 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       {tool === 'wall' && dm && (
         <ToolPanel title={TOOL_TITLE.wall} hint={wallDel
           ? '点击要删的那一段。'
-          : '在格子的角上逐点点击，连成一段段墙；点回起点、同一点点两下、右键或 Esc 结束。按住 Alt 不吸附格角。墙、关着的门、窗都挡住移动；切到移动工具点门开关，按住 Shift 点门上锁。'}>
+          : '在格子的角上逐点点击，连成一段段墙；点回起点、同一点点两下、右键或 Esc 结束。按住 Alt 不吸附格角。墙、关着的门、窗都挡住移动；矮墙不挡移动和视线，只给后面的人半身掩护。切到移动工具点门开关，按住 Shift 点门上锁。'}>
           <div className="map-opts-row">
-            {(['wall', 'door', 'window'] as WallKind[]).map((k) => (
+            {(['wall', 'door', 'window', 'low'] as WallKind[]).map((k) => (
               <button key={k} className={'btn sm' + (!wallDel && wallKind === k ? ' on' : '')} onClick={() => { setWallKind(k); setWallDel(false); }}>{WALL_CN[k]}</button>
             ))}
             <button className={'btn sm' + (wallDel ? ' on' : '')} onClick={() => { setWallDel(true); setChain(null); }}>删除</button>
@@ -1278,8 +1281,8 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
                 : WALL_CN[w.kind];
               return (
                 <g key={w.id} className={`map-wall ${w.kind}${w.open ? ' open' : ''}${w.locked ? ' locked' : ''}${tool === 'wall' && wallDel ? ' del' : ''}`}>
-                  <line x1={x1} y1={y1} x2={x2} y2={y2} className="wl" strokeWidth={g * (w.kind === 'door' && w.open ? 0.05 : 0.12)}
-                    strokeDasharray={w.kind === 'door' && w.open ? `${g * 0.12} ${g * 0.1}` : undefined}>
+                  <line x1={x1} y1={y1} x2={x2} y2={y2} className="wl" strokeWidth={g * (w.kind === 'door' && w.open ? 0.05 : w.kind === 'low' ? 0.08 : 0.12)}
+                    strokeDasharray={w.kind === 'door' && w.open ? `${g * 0.12} ${g * 0.1}` : w.kind === 'low' ? `${g * 0.2} ${g * 0.08}` : undefined}>
                     <title>{tip}</title>
                   </line>
                   {w.kind === 'window' && <line x1={x1} y1={y1} x2={x2} y2={y2} className="wl2" strokeWidth={g * 0.04} />}

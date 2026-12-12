@@ -1,7 +1,8 @@
 /**
  * 墙、门、窗：DM 沿格线画的线段（坐标是格子单位，格子的角是整数），存在遭遇状态里（`state.walls`）。
  *
- * - 墙：挡移动、挡视线（视线下一步做）；门：关着 = 墙，开着什么都不挡；窗：挡移动、不挡视线。
+ * - 墙：挡移动、挡视线；门：关着 = 墙，开着什么都不挡；窗：挡移动、不挡视线；
+ *   矮墙（石栏、箱子、翻倒的桌子）：不挡移动、不挡视线，只给半身掩护（见 cover.ts）。
  * - 走一步算不算穿墙：棋子占的每一格各自从格子中心连到下一步的格子中心，这条线碰到墙就算穿。
  *   斜着走一步正好擦过墙角：只有两条「先横后竖 / 先竖后横」的绕法都被挡住才算穿（墙的尽头可以斜着绕过去）。
  * - 直线被挡住时，`routeAround` 按格子找一条绕过去的最短路（拖棋子绕过墙角、穿过开着的门）。
@@ -10,7 +11,7 @@
  */
 import type { Diagonal } from './tx';
 
-export type WallKind = 'wall' | 'door' | 'window';
+export type WallKind = 'wall' | 'door' | 'window' | 'low';
 export interface Wall {
   id: string;
   a: [number, number];
@@ -25,15 +26,17 @@ export interface Wall {
 type Pt = { x: number; y: number };
 const EPS = 1e-9;
 
-export const WALL_CN: Record<WallKind, string> = { wall: '墙', door: '门', window: '窗' };
+export const WALL_CN: Record<WallKind, string> = { wall: '墙', door: '门', window: '窗', low: '矮墙' };
 
-/** 挡不挡移动：开着的门不挡，其余都挡 */
-export const blocksMove = (w: Wall): boolean => !(w.kind === 'door' && w.open);
+/** 挡不挡移动：开着的门、矮墙不挡，其余都挡 */
+export const blocksMove = (w: Wall): boolean => w.kind !== 'low' && !(w.kind === 'door' && w.open);
 /** 挡不挡视线：墙、关着的门挡，窗不挡 */
 export const blocksSight = (w: Wall): boolean => w.kind === 'wall' || (w.kind === 'door' && !w.open);
 
 /** 状态里挡移动的那些 */
 export const moveWalls = (walls: Record<string, Wall> | undefined): Wall[] => Object.values(walls ?? {}).filter(blocksMove);
+/** 矮墙（只管掩护） */
+export const lowWalls = (walls: Record<string, Wall> | undefined): Wall[] => Object.values(walls ?? {}).filter((w) => w.kind === 'low');
 
 const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
 const onSeg = (p: Pt, a: Pt, b: Pt) =>

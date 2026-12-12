@@ -6,7 +6,7 @@ import type { RuleBook } from './rulebook';
 import type { Command, Decision, DecisionKind, EncounterState, GameEvent, Id, OverridePatch, UserId } from './types';
 import { lightEnv, seesWith, sensesOf, type LightInput } from './light';
 import { coverBetween, type CoverLevel } from './cover';
-import { moveWalls } from './walls';
+import { lowWalls, moveWalls } from './walls';
 
 /**
  * 一笔事务 = 一条命令的完整结算。
@@ -369,7 +369,9 @@ export function gridSpatial(pos: Positions, state: EncounterState, diagonal: Dia
       const bodies = Object.entries(pos)
         .filter(([id]) => id !== to && id !== from && state.combatants[id] && !state.combatants[id].live.dead && state.combatants[id].base.size !== '微型')
         .map(([, b]) => b);
-      return coverBetween(moveWalls(state.walls), bodies, src, q);
+      // 矮墙：攻击者比目标高出 10 尺以上就越过去了（范围效果的原点当地面）
+      const above = ((typeof from === 'string' ? pos[from]?.z : 0) ?? 0) - (q.z ?? 0) >= 10;
+      return coverBetween(moveWalls(state.walls), bodies, src, q, above ? [] : lowWalls(state.walls));
     },
   };
 }

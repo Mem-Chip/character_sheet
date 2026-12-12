@@ -411,7 +411,7 @@ function handle(tx: Tx, cmd: Command): void {
       for (const w of cmd.add ?? []) {
         if (![...w.a, ...w.b].every(ok)) throw new Rejected('墙的坐标不对');
         if (w.a[0] === w.b[0] && w.a[1] === w.b[1]) continue;
-        const kind = w.kind === 'door' || w.kind === 'window' ? w.kind : 'wall';
+        const kind = w.kind === 'door' || w.kind === 'window' || w.kind === 'low' ? w.kind : 'wall';
         const r = (v: number) => Math.round(v * 100) / 100;
         add.push({ id: tx.nextId('w'), a: [r(w.a[0]), r(w.a[1])], b: [r(w.b[0]), r(w.b[1])], kind });
       }

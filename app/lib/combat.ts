@@ -108,6 +108,8 @@ export interface Remote {
   dice: Record<string, DiceMode>;
   /** DM 藏起来的参与者 */
   hidden: string[];
+  /** 玩家这边地图上看不见的参与者（迷雾、视线挡着；地图算好放这里，先攻条、列表、骰子跟着藏）。只在本地，不发服务器 */
+  unseen?: string[];
   map: MapState;
   chat: ChatRoll[];
   /** DM 正在替这个控制者操作（这一笔里的决定归 DM） */
@@ -570,7 +572,7 @@ export const combat = {
   /** 玩家视角下藏起来的参与者（DM 和本地遭遇：没有） */
   isHidden(id: string | null | undefined): boolean {
     const r = ui.remote;
-    return !!id && !!r && r.role !== 'dm' && r.hidden.includes(id);
+    return !!id && !!r && r.role !== 'dm' && (r.hidden.includes(id) || !!r.unseen?.includes(id));
   },
   /** 玩家视角下要保密的参与者：不是自己的、也不是队友（怪物、DM 的 NPC）—— 数值和骰子明细只给 DM 看 */
   isSecret(id: string | null | undefined): boolean {
@@ -655,6 +657,14 @@ export const combat = {
     host().setDiceColor(color);
   },
   /** 乐观更新地图（拖棋子、画线不用等服务器回来） */
+  /** 地图算出来的「玩家看不见的」（MapView 调） */
+  setUnseen(ids: string[]): void {
+    const r = ui.remote;
+    if (!r || r.role === 'dm') return;
+    const prev = r.unseen ?? [];
+    if (prev.length === ids.length && prev.every((id, i) => id === ids[i])) return;
+    set({ remote: { ...r, unseen: ids } }, false);
+  },
   patchMap(fn: (m: MapState) => void): void {
     if (!ui.remote) return;
     const map = structuredClone(ui.remote.map);

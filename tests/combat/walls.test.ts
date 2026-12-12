@@ -1,7 +1,7 @@
 // 墙、门、窗：穿墙判断（斜着擦过墙角）、绕路、开关门、锁门、挡推离、能撤销
 import { describe, expect, it } from 'vitest';
 import {
-  RuleBook, Session, createEncounter, inPolygon, lineOfSight, makeCombatant, makeView, nearWall, pathBlockedAt, pathFeet, routeAround, scriptedDice, stepBlocked, visibilityPolygon,
+  RuleBook, Session, createEncounter, inPolygon, lineOfSight, makeCombatant, makeView, nearWall, pathBlockedAt, pathFeet, routeAround, scriptedDice, sightWalls, moveWalls, stepBlocked, visibilityPolygon,
   type Positions, type RuleFile, type Wall,
 } from '../../src/combat';
 import { FILES, done, evs, goblin, pending, wizard, type Who } from './helpers';
@@ -183,5 +183,13 @@ describe('视线', () => {
     done(s.dispatch({ type: 'applyEffect', to: 'w', template: 'XPHB:condition:目盲' }));
     done(s.dispatch({ type: 'setSettings', settings: { useGuesses: false } }));
     expect(pending(s.dispatch({ type: 'useAction', actor: 'w', action: 'T:spell:看一眼#cast', targets: ['g'] }))).toMatchObject({ questions: [{ text: expect.stringContaining('能看见') }] });
+  });
+});
+
+describe('矮墙', () => {
+  it('不挡移动、不挡视线', () => {
+    const walls = { l: W([1, -5], [1, 5], 'low') };
+    expect(stepBlocked(moveWalls(walls), P(0, 0), P(1, 0))).toBe(false);
+    expect(sightWalls(walls)).toHaveLength(0);
   });
 });
