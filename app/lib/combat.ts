@@ -282,11 +282,33 @@ export function localEncounterId(): string | null {
 }
 const newLocalId = () => `local-${Math.random().toString(36).slice(2, 10)}`;
 
-function persist(): void {
+let persistTimer: ReturnType<typeof setTimeout> | undefined;
+let persistDirty = false;
+
+/** 立即将本地遭遇状态落盘到 localStorage（页面卸载或切入战役遭遇前同步调用） */
+export function flushCombatPersist(): void {
+  if (persistTimer !== undefined) {
+    clearTimeout(persistTimer);
+    persistTimer = undefined;
+  }
+  if (!persistDirty) return;
+  persistDirty = false;
   if (!ui.session || ui.remote) return;   // 战役遭遇存在服务器上
   try {
-    localStorage.setItem(KEY, JSON.stringify({ save: ui.session.save(), links: ui.links, dice: ui.dice, selected: ui.selected, targets: ui.targets, chat: ui.chat.slice(-100), archived: ui.archived }));
+    localStorage.setItem(KEY, JSON.stringify({ save: ui.session.rawSave(), links: ui.links, dice: ui.dice, selected: ui.selected, targets: ui.targets, chat: ui.chat.slice(-100), archived: ui.archived }));
   } catch { /* 存不下：这次会话照常用 */ }
+}
+
+function persist(): void {
+  if (!ui.session || ui.remote) return;   // 战役遭遇存在服务器上
+  persistDirty = true;
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(flushCombatPersist, 300);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', flushCombatPersist);
+  window.addEventListener('pagehide', flushCombatPersist);
 }
 
 export function useCombat(): CombatUi {
@@ -626,6 +648,7 @@ export function lastEncounter(): string | null {
 export const combat = {
   /** 进入一场战役遭遇 */
   async join(engine: Engine, encounterId: string): Promise<void> {
+    flushCombatPersist();
     engineRef = engine;
     stream?.close();
     remoteSeq = -1;
@@ -816,10 +839,10 @@ export const combat = {
 
   /** 进入传送模式：下一次点地图上的格子就把这个棋子放过去（不扣移动力、不引发借机攻击，服务器查距离） */
   startTeleport(id: string, maxFt: number | null = null): void {
-    set({ tp: { id, maxFt }, selected: id });
+    set({ tp: { id, maxFt }, selected: id }, false);
   },
   cancelTeleport(): void {
-    if (ui.tp) set({ tp: null });
+    if (ui.tp) set({ tp: null }, false);
   },
   /** 真的传过去（服务器校验距离 / 归属，回来失败会 toast） */
   teleport(id: string, x: number, y: number, maxFt: number | null): Promise<boolean> {
@@ -882,16 +905,16 @@ export const combat = {
     host().reset(engine);
   },
   select(id: string | null, add = false): void {
-    if (!add) { set({ selected: id, manySel: [] }, true); return; }
+    if (!add) { set({ selected: id, manySel: [] }, false); return; }
     // Shift 点：在多选里加 / 去掉（选中的那个算主选，不重复进 manySel）
     if (!id) return;
     const has = ui.manySel.includes(id) || ui.selected === id;
     if (has) {
       const rest = ui.manySel.filter((x) => x !== id);
-      set({ manySel: rest, ...(ui.selected === id ? { selected: rest[0] ?? null } : {}) }, true);
+      set({ manySel: rest, ...(ui.selected === id ? { selected: rest[0] ?? null } : {}) }, false);
       return;
     }
-    set({ manySel: [...ui.manySel, id], ...(ui.selected ? {} : { selected: id }) }, true);
+    set({ manySel: [...ui.manySel, id], ...(ui.selected ? {} : { selected: id }) }, false);
   },
   /** 当前要批量处理的那些（主选 + 多选，去重） */
   picked(): string[] {
@@ -899,7 +922,7 @@ export const combat = {
     const all = [ui.selected, ...ui.manySel].filter((x): x is string => !!x && !!s?.state.combatants[x]);
     return [...new Set(all)];
   },
-  clearMany(): void { set({ manySel: [] }, true); },
+  clearMany(): void { set({ manySel: [] }, false); },
   /** 批量：heal / damage / tempHp / cond（每个目标各发一条命令） */
   /** kind = 'cond' 时 amount 是加几次（力竭这种分等级的：/cond 力竭 2 = 加两级）；'uncond' = 去掉这个状态 */
   batch(kind: 'heal' | 'damage' | 'tempHp' | 'cond' | 'uncond', amount: number | string, extra?: string, quiet = false): string | null {
@@ -950,7 +973,7 @@ export const combat = {
     return null;
   },
   toggleTarget(id: string): void {
-    set({ targets: ui.targets.includes(id) ? ui.targets.filter((t) => t !== id) : [...ui.targets, id] });
+    set({ targets: ui.targets.includes(id) ? ui.targets.filter((t) => t !== id) : [...ui.targets, id] }, false);
   },
   /* ───── 荒野形态 / 魔宠 / 召唤物 ───── */
   startFormPick(formPick: FormPick): void {
@@ -1052,7 +1075,7 @@ export const combat = {
     host().chat(entry, { term });
   },
   clearTargets(): void {
-    set({ targets: [] });
+    set({ targets: [] }, false);
   },
   /** mode 为空 = 跟随默认 */
   setDice(user: string, mode: DiceMode | ''): void {

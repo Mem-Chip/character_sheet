@@ -244,7 +244,34 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
   // 自制法术的记录来自资料库：库取回来 / 改了要重算
   const libV = useLibraryVersion();
   const spells: Json[] = useMemo(() => engine.env.store.spellsAny, [engine, ui.version, libV]);
-  const items = useMemo(() => (id && !combat.isSecret(id) ? actionsFor(s, engine.rules, spells, id) : []), [s, engine.rules, spells, id, ui.version]);
+  const secret = !!id && combat.isSecret(id);
+  const inCombat = s.state.round !== null;
+  const items = useMemo(
+    () => (id && !secret ? actionsFor(s, engine.rules, spells, id) : []),
+    [s, s.state, s.state.seq, engine.rules, spells, id, secret, ui.version],
+  );
+  // 按 items 与战斗状态缓存按钮列表与三列分组，避免拖拽列宽或切换子面板时重复构造
+  const { byKey, mainActs, general, bonusCol, otherActs, timed } = useMemo(() => {
+    const entries: Entry[] = items.flatMap((it) => [
+      { it, r: false, key: it.ref },
+      ...(inCombat && it.group === '武器攻击' ? [{ it, r: true, key: `${it.ref}#r` }] : []),
+    ]);
+    const byKey = new Map(entries.map((e) => [e.key, e]));
+    const actionCol: Entry[] = [];
+    const bonusCol: Entry[] = [];
+    const otherActs: Entry[] = [];
+    const timed: Entry[] = [];
+    for (const e of entries) {
+      const col = colOf(e);
+      if (col === 'action') actionCol.push(e);
+      else if (col === 'bonus') bonusCol.push(e);
+      else if (e.it.passive) timed.push(e);
+      else otherActs.push(e);
+    }
+    const mainActs = actionCol.filter((e) => !isGeneral(e.it));
+    const general = actionCol.filter((e) => isGeneral(e.it));
+    return { byKey, mainActs, general, bonusCol, otherActs, timed };
+  }, [items, inCombat]);
   const [castAt, setCastAt] = useCastAt();
   // 快捷栏：按角色名存（换一场遭遇照样在）
   const who = id ? s.state.combatants[id]?.name ?? id : '';
@@ -302,7 +329,6 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
   if (combat.isSecret(id)) return <div className={'hotbar' + (collapsed ? ' folded' : '')}><div className="hot-empty muted small">敌方或中立单位的动作列表仅 DM 可见。</div>{end}</div>;
 
   const v = s.view(id);
-  const inCombat = s.state.round !== null;
   const econ = c.economy;
   const at = castAt?.id === id ? castAt.L : null;
   /** 选了环阶时，这个法术能不能用这一环放 */
@@ -315,12 +341,6 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
     if (it.slot && at != null) setCastAt(null);
   };
 
-  // 所有按钮：每个动作一个；战斗中武器再以「借机攻击」（花反应）出现一次
-  const entries: Entry[] = items.flatMap((it) => [
-    { it, r: false, key: it.ref },
-    ...(inCombat && it.group === '武器攻击' ? [{ it, r: true, key: `${it.ref}#r` }] : []),
-  ]);
-  const byKey = new Map(entries.map((e) => [e.key, e]));
   const quick = pins.map((k) => byKey.get(k)).filter((e): e is Entry => !!e);
   fireQuick.current = (n) => {
     const e = quick[n];
@@ -385,14 +405,6 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
       </span>
     );
   };
-  const inCol = (k: Col) => entries.filter((e) => colOf(e) === k);
-  const actionCol = inCol('action');
-  const mainActs = actionCol.filter((e) => !isGeneral(e.it));
-  const general = actionCol.filter((e) => isGeneral(e.it));
-  const bonusCol = inCol('bonus');
-  const otherCol = inCol('other');
-  const otherActs = otherCol.filter((e) => !e.it.passive);
-  const timed = otherCol.filter((e) => e.it.passive);
   const econState = (k: 'action' | 'bonus' | 'reaction') => !inCombat ? '' : k === 'action' && econ.attacksLeft > 0
     ? `攻击还剩 ${econ.attacksLeft} 次` : econ[k] > 0 ? (econ[k] > 1 ? `可用 ×${econ[k]}` : '可用') : '已用';
   const targets = ui.targets.filter((t) => s.state.combatants[t]);

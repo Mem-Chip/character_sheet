@@ -161,22 +161,51 @@ function load(): AppState {
 let state: AppState = load();
 const listeners = new Set<() => void>();
 
-function persist(): void {
+const HEAVY_KEYS: ReadonlyArray<keyof AppState> = ['cards', 'order', 'currentId', 'page'];
+let heavyTimer: ReturnType<typeof setTimeout> | undefined;
+let heavyDirty = false;
+
+/** 立即将重数据（cards / order / currentId / page）落盘到 localStorage */
+export function flushStorePersist(): void {
+  if (heavyTimer !== undefined) {
+    clearTimeout(heavyTimer);
+    heavyTimer = undefined;
+  }
+  if (!heavyDirty) return;
+  heavyDirty = false;
   try {
     localStorage.setItem(KEY, JSON.stringify({ cards: state.cards, order: state.order, currentId: state.currentId, page: state.page }));
-    localStorage.setItem(THEME_KEY, state.theme);
-    localStorage.setItem(PALETTE_KEY, state.palette);
-    localStorage.setItem(WIDTH_KEY, state.width);
-    localStorage.setItem(TERM_DELAY_KEY, String(state.termDelay));
-    localStorage.setItem(HOT_LABELS_KEY, state.hotLabels ? '1' : '0');
+  } catch { /* 存不下（配额）：这次会话照常用 */ }
+}
+
+function scheduleHeavyPersist(): void {
+  heavyDirty = true;
+  clearTimeout(heavyTimer);
+  heavyTimer = setTimeout(flushStorePersist, 150);
+}
+
+/** 轻偏好独立同步写入，切主题/配色/宽度/悬浮延迟/图标名时不序列化整份 cards */
+function persistPrefs(next: Partial<AppState>): void {
+  try {
+    if ('theme' in next) localStorage.setItem(THEME_KEY, state.theme);
+    if ('palette' in next) localStorage.setItem(PALETTE_KEY, state.palette);
+    if ('width' in next) localStorage.setItem(WIDTH_KEY, state.width);
+    if ('termDelay' in next) localStorage.setItem(TERM_DELAY_KEY, String(state.termDelay));
+    if ('hotLabels' in next) localStorage.setItem(HOT_LABELS_KEY, state.hotLabels ? '1' : '0');
   } catch { /* 存不下（配额）：这次会话照常用 */ }
 }
 
 function set(next: Partial<AppState>): void {
   state = { ...state, ...next };
-  persist();
+  persistPrefs(next);
+  if (HEAVY_KEYS.some((k) => k in next)) scheduleHeavyPersist();
   for (const l of listeners) l();
   if (next.cards) hooks.changed();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', flushStorePersist);
+  window.addEventListener('pagehide', flushStorePersist);
 }
 
 /** 同步层用：直接换掉卡（不标「改过」） */

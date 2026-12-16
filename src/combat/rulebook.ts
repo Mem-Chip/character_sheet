@@ -1,5 +1,5 @@
 import type { EffectTemplate, Entry } from './types';
-import { entryKeyOf, isHomeruleKey, nameOfKey, splitRef } from '../keys';
+import { entryKeyOf, isActionKey, isConditionKey, isHomeruleKey, nameOfKey, splitRef } from '../keys';
 
 /**
  * 规则书：官方数据（多份文件按顺序逐字段合并）+ 房规层（§十五）。
@@ -63,23 +63,103 @@ export interface Overridden {
 
 const SCOPE_CN: Record<RuleLayer['scope'], string> = { server: '全服规则', camp: '本团房规', card: '本卡家规', scene: '场景裁定' };
 
+/** 官方规则文件合并后的不可变共享基线：所有叠加房规层的 RuleBook 按 Copy-on-Write 共享未改动的官方条目 */
+interface RuleBaseline {
+  readonly entries: ReadonlyMap<string, Entry>;
+  readonly core: Readonly<Record<string, unknown>>;
+  readonly globals: ReadonlyArray<[string, Entry]>;
+  readonly actionKeys: ReadonlyArray<string>;
+  readonly conditionKeys: ReadonlyArray<string>;
+}
+
+/** 按 RuleFile 对象引用构成的前缀树（WeakMap 保证临时测试文件可被 GC 回收，零内存泄漏） */
+interface BaselineNode {
+  baseline?: RuleBaseline;
+  children: WeakMap<RuleFile, BaselineNode>;
+}
+
+const baselineRoot: BaselineNode = { children: new WeakMap() };
+
+function getRuleBaseline(files: RuleFile[]): RuleBaseline {
+  let node = baselineRoot;
+  let deepest: RuleBaseline | null = null;
+  let deepestLen = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    let next = node.children.get(f);
+    if (!next) {
+      next = { children: new WeakMap() };
+      node.children.set(f, next);
+    }
+    node = next;
+    if (node.baseline) {
+      deepest = node.baseline;
+      deepestLen = i + 1;
+    }
+  }
+  if (node.baseline) return node.baseline;
+
+  const entries = deepest ? new Map<string, Entry>(deepest.entries) : new Map<string, Entry>();
+  const core: Record<string, unknown> = deepest ? structuredClone(deepest.core) : {};
+  for (let i = deepestLen; i < files.length; i++) {
+    const f = files[i];
+    if (f.core) Object.assign(core, structuredClone(f.core));
+    for (const [k, e] of Object.entries(f.entries)) {
+      const prev = entries.get(k);
+      // 官方文件之间逐字段合并：动态层覆盖文件只补自己的字段，不冲掉静态数据
+      entries.set(k, prev ? { ...prev, ...structuredClone(e) } : structuredClone(e));
+    }
+  }
+  const baseline: RuleBaseline = {
+    entries,
+    core,
+    globals: [...entries].filter(([, e]) => e.global),
+    actionKeys: [...entries.keys()].filter(isActionKey),
+    conditionKeys: [...entries.keys()].filter(isConditionKey),
+  };
+  node.baseline = baseline;
+  return baseline;
+}
+
 export class RuleBook {
-  private readonly entries = new Map<string, Entry>();
-  private readonly core: Record<string, unknown> = {};
+  private readonly entries: ReadonlyMap<string, Entry>;
+  private readonly core: Record<string, unknown>;
   private readonly overrides = new Map<string, Overridden>();
+  private readonly globalsCache: ReadonlyArray<[string, Entry]>;
+  private readonly actionKeysCache: ReadonlyArray<string>;
+  private readonly conditionKeysCache: ReadonlyArray<string>;
   /** 房规合并时发现的问题（路径不存在、覆盖了不存在的键…）—— 不静默吞掉，交给界面显示 */
   readonly problems: string[] = [];
 
   constructor(files: RuleFile[], readonly layers: RuleLayer[] = []) {
-    for (const f of files) {
-      Object.assign(this.core, f.core ?? {});
-      for (const [k, e] of Object.entries(f.entries)) {
-        const prev = this.entries.get(k);
-        // 官方文件之间逐字段合并：动态层覆盖文件只补自己的字段，不冲掉静态数据
-        this.entries.set(k, prev ? { ...prev, ...structuredClone(e) } : structuredClone(e));
+    const baseline = getRuleBaseline(files);
+    this.core = structuredClone(baseline.core);
+    if (!layers.length) {
+      // 无房规层：直接共享不可变基线与预过滤索引，零克隆、零遍历
+      this.entries = baseline.entries;
+      this.globalsCache = baseline.globals;
+      this.actionKeysCache = baseline.actionKeys;
+      this.conditionKeysCache = baseline.conditionKeys;
+      return;
+    }
+    // 有房规层：浅复制基线 Map，仅对被 entry / patch 改动的条目做 Copy-on-Write 克隆
+    const mutable = new Map<string, Entry>(baseline.entries);
+    this.entries = mutable;
+    let touchedEntries = false;
+    for (const layer of layers) {
+      for (const r of layer.rules) {
+        if (this.applyHouseRule(mutable, layer, r)) touchedEntries = true;
       }
     }
-    for (const layer of layers) for (const r of layer.rules) this.applyHouseRule(layer, r);
+    if (touchedEntries) {
+      this.globalsCache = [...mutable].filter(([, e]) => e.global);
+      this.actionKeysCache = [...mutable.keys()].filter(isActionKey);
+      this.conditionKeysCache = [...mutable.keys()].filter(isConditionKey);
+    } else {
+      this.globalsCache = baseline.globals;
+      this.actionKeysCache = baseline.actionKeys;
+      this.conditionKeysCache = baseline.conditionKeys;
+    }
   }
 
   /** 换一组房规层，得到新的规则书（官方数据共用同一份文件） */
@@ -87,45 +167,48 @@ export class RuleBook {
     return new RuleBook(files, layers);
   }
 
-  private applyHouseRule(layer: RuleLayer, r: HouseRule): void {
+  /** 应用一条房规；返回是否改动了 entries 映射 */
+  private applyHouseRule(entries: Map<string, Entry>, layer: RuleLayer, r: HouseRule): boolean {
     const where = `${SCOPE_CN[layer.scope]}「${layer.name}」的 ${r.id}`;
     if (!r.text?.trim()) this.problems.push(`${where}：缺少正文 text（房规必须写清楚它是什么）`);
     const mark = () => this.overrides.set(r.key, { layer: layer.name, scope: layer.scope, ruleId: r.id, text: r.text });
 
     if (r.key.startsWith('core.')) {
       const name = r.key.slice(5);
-      if (!(name in this.core)) { this.problems.push(`${where}：没有核心参数「${name}」`); return; }
+      if (!(name in this.core)) { this.problems.push(`${where}：没有核心参数「${name}」`); return false; }
       this.core[name] = r.value;
       mark();
-      return;
+      return false;
     }
     const isNew = isHomeruleKey(r.key);
     if (r.remove) {
-      if (isNew) { this.problems.push(`${where}：只能删除官方条目`); return; }
-      this.entries.delete(r.key);
+      if (isNew) { this.problems.push(`${where}：只能删除官方条目`); return false; }
+      const deleted = entries.delete(r.key);
       mark();
-      return;
+      return deleted;
     }
-    const cur = this.entries.get(r.key);
+    const cur = entries.get(r.key);
     // 官方键还没有战斗数据：写明了 fill（给它补上）才行，不然多半是键拼错了
-    if (!isNew && !cur && !(r.entry && r.fill)) { this.problems.push(`${where}：要覆盖的官方条目「${r.key}」不存在`); return; }
-    if (r.entry && r.patch) { this.problems.push(`${where}：一条房规不能同时整条替换和字段覆盖`); return; }
+    if (!isNew && !cur && !(r.entry && r.fill)) { this.problems.push(`${where}：要覆盖的官方条目「${r.key}」不存在`); return false; }
+    if (r.entry && r.patch) { this.problems.push(`${where}：一条房规不能同时整条替换和字段覆盖`); return false; }
 
     if (r.entry) {
-      this.entries.set(r.key, structuredClone(r.entry));
+      entries.set(r.key, structuredClone(r.entry));
       mark();
-      return;
+      return true;
     }
     if (r.patch) {
-      if (!cur) { this.problems.push(`${where}：新条目不能用 patch，请写 entry`); return; }
+      if (!cur) { this.problems.push(`${where}：新条目不能用 patch，请写 entry`); return false; }
       const next = structuredClone(cur);
       for (const [path, value] of Object.entries(r.patch)) {
         const err = setPath(next, path, value);
-        if (err) { this.problems.push(`${where}：路径「${path}」${err}`); return; }
+        if (err) { this.problems.push(`${where}：路径「${path}」${err}`); return false; }
       }
-      this.entries.set(r.key, next);
+      entries.set(r.key, next);
       mark();
+      return true;
     }
+    return false;
   }
 
   entry(key: string): Entry | undefined { return this.entries.get(key); }
@@ -149,9 +232,19 @@ export class RuleBook {
   }
   coreAll(): Readonly<Record<string, unknown>> { return this.core; }
 
-  /** 对所有参与者生效的条目（武器精通、可选核心规则） */
-  globals(): Array<[string, Entry]> {
-    return [...this.entries].filter(([, e]) => e.global);
+  /** 对所有参与者生效的条目（武器精通、可选核心规则；构造期已缓存） */
+  globals(): ReadonlyArray<[string, Entry]> {
+    return this.globalsCache;
+  }
+
+  /** 规则书里的通用动作键（构造期已缓存，避免界面重复遍历全量条目） */
+  actionKeys(): ReadonlyArray<string> {
+    return this.actionKeysCache;
+  }
+
+  /** 规则书里的状态键（构造期已缓存，避免界面重复遍历全量条目） */
+  conditionKeys(): ReadonlyArray<string> {
+    return this.conditionKeysCache;
   }
 
   /**

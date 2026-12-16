@@ -1,17 +1,20 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { AccountButton } from './components/Account';
 import { SettingsButton } from './components/Settings';
 import { TermLayer, setTermEngine } from './components/Term';
 import { openLoc, useNotes } from './lib/notes';
 import { actions, useApp, type Page } from './lib/store';
 import { useEngine } from './lib/useSheet';
-import { CampaignsPage } from './pages/Campaigns';
-import { CombatPage } from './pages/Combat';
-import { DataPanel } from './pages/DataPanel';
-import { Library } from './pages/Library';
-import { NotesPage, NotesPanel } from './pages/Notes';
 import { NotesPreviewLayer, clearHoverNote } from './pages/notes/Preview';
-import { SheetPage } from './pages/Sheet';
+
+// 6 个大页面按需分块懒加载，减少首屏与独立备团窗口（?notes=1）的同步体积
+const CampaignsPage = lazy(() => import('./pages/Campaigns').then((m) => ({ default: m.CampaignsPage })));
+const CombatPage = lazy(() => import('./pages/Combat').then((m) => ({ default: m.CombatPage })));
+const DataPanel = lazy(() => import('./pages/DataPanel').then((m) => ({ default: m.DataPanel })));
+const Library = lazy(() => import('./pages/Library').then((m) => ({ default: m.Library })));
+const NotesPage = lazy(() => import('./pages/Notes').then((m) => ({ default: m.NotesPage })));
+const NotesPanel = lazy(() => import('./pages/Notes').then((m) => ({ default: m.NotesPanel })));
+const SheetPage = lazy(() => import('./pages/Sheet').then((m) => ({ default: m.SheetPage })));
 
 const NAV: Array<[Page, string]> = [['library', '卡片库'], ['data', '资料库'], ['sheet', '人物卡'], ['combat', '战斗'], ['campaigns', '战役'], ['notes', '备团']];
 const SPLIT_KEY = 'dnd2024-engine:split';
@@ -39,7 +42,9 @@ function StandaloneNotes() {
   return (
     <div className="app standalone">
       <main className="main">
-        <NotesPage standalone />
+        <Suspense fallback={<div className="page empty">正在加载备团资料…</div>}>
+          <NotesPage standalone />
+        </Suspense>
       </main>
     </div>
   );
@@ -117,15 +122,19 @@ function MainApp() {
   };
 
   const activePage = split && app.page === 'notes' ? lastMain.current : app.page;
-  const pageContent = activePage === 'notes'
-    ? <NotesPage />
-    : error ? <div className="page dangerline">规则数据加载失败：{error}</div>
-      : !engine ? <div className="page empty">正在加载规则数据…</div>
-        : activePage === 'library' ? <Library />
-          : activePage === 'data' ? <DataPanel engine={engine} />
-            : activePage === 'sheet' ? <SheetPage engine={engine} />
-              : activePage === 'campaigns' ? <CampaignsPage />
-                : <CombatPage engine={engine} inSplit={split} />;
+  const pageContent = (
+    <Suspense fallback={<div className="page empty">正在加载页面…</div>}>
+      {activePage === 'notes'
+        ? <NotesPage />
+        : error ? <div className="page dangerline">规则数据加载失败：{error}</div>
+          : !engine ? <div className="page empty">正在加载规则数据…</div>
+            : activePage === 'library' ? <Library />
+              : activePage === 'data' ? <DataPanel engine={engine} />
+                : activePage === 'sheet' ? <SheetPage engine={engine} />
+                  : activePage === 'campaigns' ? <CampaignsPage />
+                    : <CombatPage engine={engine} inSplit={split} />}
+    </Suspense>
+  );
 
   return (
     <div className="app">
@@ -168,7 +177,9 @@ function MainApp() {
             onDoubleClick={resetSplit}
           />
           <aside className="split-right" aria-label="备团分屏">
-            <NotesPanel compact active autoFocus={false} onClose={() => setSplit(false)} />
+            <Suspense fallback={<div className="page empty">正在加载备团资料…</div>}>
+              <NotesPanel compact active autoFocus={false} onClose={() => setSplit(false)} />
+            </Suspense>
           </aside>
         </div>
       ) : (

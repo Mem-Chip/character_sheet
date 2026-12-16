@@ -37,6 +37,10 @@ export interface LightEnv {
   lights: Array<{ c: Pt; bright: number; dim: number }>;
   /** 带光照的区域：格子 → 这格的光照 */
   zoneCells: Map<string, LightLevel[]>;
+  /** 预计算标记：是否存在魔法黑暗区域格子 */
+  hasMagicDark: boolean;
+  /** 预计算标记：是否存在普通黑暗区域格子 */
+  hasDark: boolean;
 }
 
 const RANK: Record<LightLevel, number> = { magicDark: 0, dark: 1, dim: 2, bright: 3 };
@@ -53,8 +57,12 @@ export function lightCenter(l: LightSrc, pos: Positions | null | undefined): Pt 
 
 export function lightEnv(state: Pick<EncounterState, 'walls' | 'zones'>, pos: Positions | null | undefined, input?: LightInput | null): LightEnv {
   const zoneCells = new Map<string, LightLevel[]>();
+  let hasMagicDark = false;
+  let hasDark = false;
   for (const z of Object.values(state.zones ?? {}) as Zone[]) {
-    if (!z.light) continue;
+    if (!z.light || !z.cells.length) continue;
+    if (z.light === 'magicDark') hasMagicDark = true;
+    else if (z.light === 'dark') hasDark = true;
     for (const k of z.cells) {
       const arr = zoneCells.get(k);
       if (arr) arr.push(z.light); else zoneCells.set(k, [z.light]);
@@ -65,15 +73,15 @@ export function lightEnv(state: Pick<EncounterState, 'walls' | 'zones'>, pos: Po
     const c = lightCenter(l, pos);
     if (c && l.bright + l.dim > 0) lights.push({ c, bright: Math.max(0, l.bright), dim: Math.max(0, l.dim) });
   }
-  return { walls: sightWalls(state.walls), ambient: input?.ambient ?? 'bright', lights, zoneCells };
+  return { walls: sightWalls(state.walls), ambient: input?.ambient ?? 'bright', lights, zoneCells, hasMagicDark, hasDark };
 }
 
 /** 有没有什么会让人看不见（环境不亮，或者有魔法黑暗 / 黑暗区域）：没有就不用一格格算 */
-export const lightMatters = (env: LightEnv): boolean => env.ambient !== 'bright' || [...env.zoneCells.values()].some((a) => a.some((l) => l === 'magicDark' || l === 'dark'));
+export const lightMatters = (env: LightEnv): boolean => env.ambient !== 'bright' || env.hasMagicDark || env.hasDark;
 
 /** 一点（格子单位）有多亮 */
 export function lightAt(p: Pt, env: LightEnv): LightLevel {
-  const zs = env.zoneCells.get(cellKey(p));
+  const zs = env.zoneCells.size ? env.zoneCells.get(cellKey(p)) : undefined;
   // 魔法黑暗盖过一切（非魔法的光照不亮它；昼明术驱散黑暗术要人来处理：删掉区域）
   if (zs?.includes('magicDark')) return 'magicDark';
   // 区域的光照：黑暗区域把这格压暗（光源还照得亮它），明亮 / 微光区域（昼明术）把它照亮
@@ -114,7 +122,7 @@ const isMagicDark = (p: Pt, env: LightEnv) => !!env.zoneCells.get(cellKey(p))?.i
 
 /** 两人中间隔着魔法黑暗（自己站在里面、对方整个在里面、或者视线穿过去） */
 export function magicDarkBetween(a: Box, b: Box, env: LightEnv): boolean {
-  if (![...env.zoneCells.values()].some((l) => l.includes('magicDark'))) return false;
+  if (!env.hasMagicDark) return false;
   const ca = cellsOf(a), cb = cellsOf(b);
   if (ca.every((p) => isMagicDark(p, env)) || cb.every((p) => isMagicDark(p, env))) return true;
   const own = new Set([...ca, ...cb].map(cellKey));

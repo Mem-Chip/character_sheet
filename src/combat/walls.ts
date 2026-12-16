@@ -38,25 +38,64 @@ export const moveWalls = (walls: Record<string, Wall> | undefined): Wall[] => Ob
 /** 矮墙（只管掩护） */
 export const lowWalls = (walls: Record<string, Wall> | undefined): Wall[] => Object.values(walls ?? {}).filter((w) => w.kind === 'low');
 
-const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-const onSeg = (p: Pt, a: Pt, b: Pt) =>
-  Math.min(a.x, b.x) - EPS <= p.x && p.x <= Math.max(a.x, b.x) + EPS && Math.min(a.y, b.y) - EPS <= p.y && p.y <= Math.max(a.y, b.y) + EPS;
+/** 两条线段相交（零分配标量版本，含快速 AABB 包围盒剪枝）；proper = 只算真的穿过去（碰到端点、擦边不算） */
+function segHitXY(
+  p1x: number, p1y: number, p2x: number, p2y: number,
+  q1x: number, q1y: number, q2x: number, q2y: number,
+  proper = false,
+): boolean {
+  // 快速 AABB 包围盒不相交剪枝
+  const pMinX = p1x < p2x ? p1x : p2x;
+  const pMaxX = p1x < p2x ? p2x : p1x;
+  const qMinX = q1x < q2x ? q1x : q2x;
+  const qMaxX = q1x < q2x ? q2x : q1x;
+  if (pMaxX + EPS < qMinX || qMaxX + EPS < pMinX) return false;
+  const pMinY = p1y < p2y ? p1y : p2y;
+  const pMaxY = p1y < p2y ? p2y : p1y;
+  const qMinY = q1y < q2y ? q1y : q2y;
+  const qMaxY = q1y < q2y ? q2y : q1y;
+  if (pMaxY + EPS < qMinY || qMaxY + EPS < pMinY) return false;
+
+  const qx = q2x - q1x, qy = q2y - q1y;
+  const d1 = qx * (p1y - q1y) - qy * (p1x - q1x);
+  const d2 = qx * (p2y - q1y) - qy * (p2x - q1x);
+  const s1 = d1 >= EPS ? 1 : d1 <= -EPS ? -1 : 0;
+  const s2 = d2 >= EPS ? 1 : d2 <= -EPS ? -1 : 0;
+  if (proper && s1 * s2 >= 0) return false;
+
+  const px = p2x - p1x, py = p2y - p1y;
+  const d3 = px * (q1y - p1y) - py * (q1x - p1x);
+  const d4 = px * (q2y - p1y) - py * (q2x - p1x);
+  const s3 = d3 >= EPS ? 1 : d3 <= -EPS ? -1 : 0;
+  const s4 = d4 >= EPS ? 1 : d4 <= -EPS ? -1 : 0;
+  if (s1 * s2 < 0 && s3 * s4 < 0) return true;
+  if (proper) return false;
+  return (
+    (s1 === 0 && qMinX - EPS <= p1x && p1x <= qMaxX + EPS && qMinY - EPS <= p1y && p1y <= qMaxY + EPS) ||
+    (s2 === 0 && qMinX - EPS <= p2x && p2x <= qMaxX + EPS && qMinY - EPS <= p2y && p2y <= qMaxY + EPS) ||
+    (s3 === 0 && pMinX - EPS <= q1x && q1x <= pMaxX + EPS && pMinY - EPS <= q1y && q1y <= pMaxY + EPS) ||
+    (s4 === 0 && pMinX - EPS <= q2x && q2x <= pMaxX + EPS && pMinY - EPS <= q2y && q2y <= pMaxY + EPS)
+  );
+}
 
 /** 两条线段相交；proper = 只算真的穿过去（碰到端点、擦边不算） */
 export function segHit(p1: Pt, p2: Pt, q1: Pt, q2: Pt, proper = false): boolean {
-  const d1 = cross(q1, q2, p1), d2 = cross(q1, q2, p2), d3 = cross(p1, p2, q1), d4 = cross(p1, p2, q2);
-  const s = (v: number) => (Math.abs(v) < EPS ? 0 : Math.sign(v));
-  const [s1, s2, s3, s4] = [s(d1), s(d2), s(d3), s(d4)];
-  if (s1 * s2 < 0 && s3 * s4 < 0) return true;
-  if (proper) return false;
-  return (s1 === 0 && onSeg(p1, q1, q2)) || (s2 === 0 && onSeg(p2, q1, q2)) || (s3 === 0 && onSeg(q1, p1, p2)) || (s4 === 0 && onSeg(q2, p1, p2));
+  return segHitXY(p1.x, p1.y, p2.x, p2.y, q1.x, q1.y, q2.x, q2.y, proper);
 }
 
 const wallPts = (w: Wall): [Pt, Pt] => [{ x: w.a[0], y: w.a[1] }, { x: w.b[0], y: w.b[1] }];
-export const lineBlocked = (walls: Wall[], p: Pt, q: Pt, proper = false) => walls.some((w) => {
-  const [a, b] = wallPts(w);
-  return segHit(p, q, a, b, proper);
-});
+
+/** 零分配判断线段 (p1x,p1y)→(p2x,p2y) 是否碰到任一墙体 */
+function lineBlockedXY(walls: Wall[], p1x: number, p1y: number, p2x: number, p2y: number, proper = false): boolean {
+  for (let i = 0; i < walls.length; i++) {
+    const w = walls[i];
+    if (segHitXY(p1x, p1y, p2x, p2y, w.a[0], w.a[1], w.b[0], w.b[1], proper)) return true;
+  }
+  return false;
+}
+
+export const lineBlocked = (walls: Wall[], p: Pt, q: Pt, proper = false) =>
+  lineBlockedXY(walls, p.x, p.y, q.x, q.y, proper);
 
 /** 棋子停在 at 时，自身占用的空间会不会骑在墙上（大型生物两格之间夹着墙，或自由移动时身体压住墙） */
 function boxStraddlesWall(walls: Wall[], at: Pt, s: number): boolean {
@@ -64,9 +103,9 @@ function boxStraddlesWall(walls: Wall[], at: Pt, s: number): boolean {
   if (n > 1) {
     for (let i = 0; i < n; i++) {
       for (let j = 0; j < n; j++) {
-        const c = { x: at.x + i + 0.5, y: at.y + j + 0.5 };
-        if (i + 1 < n && lineBlocked(walls, c, { x: c.x + 1, y: c.y })) return true;
-        if (j + 1 < n && lineBlocked(walls, c, { x: c.x, y: c.y + 1 })) return true;
+        const cx = at.x + i + 0.5, cy = at.y + j + 0.5;
+        if (i + 1 < n && lineBlockedXY(walls, cx, cy, cx + 1, cy)) return true;
+        if (j + 1 < n && lineBlockedXY(walls, cx, cy, cx, cy + 1)) return true;
       }
     }
   }
@@ -74,8 +113,8 @@ function boxStraddlesWall(walls: Wall[], at: Pt, s: number): boolean {
     const pad = 0.15;
     const x0 = at.x + pad, y0 = at.y + pad, x1 = at.x + s - pad, y1 = at.y + s - pad;
     if (x1 > x0 && y1 > y0) {
-      if (lineBlocked(walls, { x: x0, y: y0 }, { x: x1, y: y1 })) return true;
-      if (lineBlocked(walls, { x: x1, y: y0 }, { x: x0, y: y1 })) return true;
+      if (lineBlockedXY(walls, x0, y0, x1, y1)) return true;
+      if (lineBlockedXY(walls, x1, y0, x0, y1)) return true;
     }
   }
   return false;
@@ -90,21 +129,20 @@ export function stepBlocked(walls: Wall[], a: Pt, b: Pt, s = 1): boolean {
   const dx = b.x - a.x, dy = b.y - a.y;
   if (!dx && !dy) return false;
   if (boxStraddlesWall(walls, b, s)) return true;
-  const unit = [a.x, a.y, b.x, b.y].every(Number.isInteger) && Math.abs(dx) <= 1 && Math.abs(dy) <= 1;
+  const unit = Number.isInteger(a.x) && Number.isInteger(a.y) && Number.isInteger(b.x) && Number.isInteger(b.y) && Math.abs(dx) <= 1 && Math.abs(dy) <= 1;
   const n = Math.max(1, Math.round(s));
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
-      const p = { x: a.x + i + 0.5, y: a.y + j + 0.5 };
-      const q = { x: p.x + dx, y: p.y + dy };
+      const px = a.x + i + 0.5, py = a.y + j + 0.5;
+      const qx = px + dx, qy = py + dy;
       if (!unit || !dx || !dy) {
-        if (lineBlocked(walls, p, q)) return true;
+        if (lineBlockedXY(walls, px, py, qx, qy)) return true;
         continue;
       }
       // 斜一格：真的穿过一道墙 → 挡；否则两种绕法都被挡才算挡（夹在两道墙的拐角里）
-      if (lineBlocked(walls, p, q, true)) return true;
-      const viaX = { x: p.x + dx, y: p.y }, viaY = { x: p.x, y: p.y + dy };
-      const r1 = lineBlocked(walls, p, viaX) || lineBlocked(walls, viaX, q);
-      const r2 = lineBlocked(walls, p, viaY) || lineBlocked(walls, viaY, q);
+      if (lineBlockedXY(walls, px, py, qx, qy, true)) return true;
+      const r1 = lineBlockedXY(walls, px, py, qx, py) || lineBlockedXY(walls, qx, py, qx, qy);
+      const r2 = lineBlockedXY(walls, px, py, px, qy) || lineBlockedXY(walls, px, qy, qx, qy);
       if (r1 && r2) return true;
     }
   }
@@ -119,7 +157,7 @@ export function pathBlockedAt(walls: Wall[], path: Pt[], s = 1): number {
 }
 
 /**
- * 直线被墙挡住时绕过去：按格子（横竖斜一格一步）找花移动力最少的路，返回含两端的一串格子；走不到 → null。
+ * 直线被墙挡住时绕过去：按格子（横竖斜一格一步）用 A* 找花移动力最少的路，返回含两端的一串格子；走不到 → null。
  * 只在起点终点外扩 margin 格的方框里找（墙围起来的房间外面绕很远的路不找）。
  * 5-10-5 规则下斜走的单双数也算进去（同一格「已经斜走过单数次」和「双数次」当两个状态）。
  */
@@ -128,8 +166,7 @@ export function routeAround(
   allowed?: (x: number, y: number) => boolean,
   bounds?: { x0: number; y0: number; x1: number; y1: number },
 ): Pt[] | null {
-  if (![from.x, from.y, to.x, to.y].every(Number.isInteger)) return null;
-  if (boxStraddlesWall(walls, to, s)) return null;
+  if (!Number.isInteger(from.x) || !Number.isInteger(from.y) || !Number.isInteger(to.x) || !Number.isInteger(to.y)) return null;
   let x0 = Math.min(from.x, to.x) - margin, x1 = Math.max(from.x, to.x) + margin;
   let y0 = Math.min(from.y, to.y) - margin, y1 = Math.max(from.y, to.y) + margin;
   if (bounds) {
@@ -139,73 +176,130 @@ export function routeAround(
     x1 = Math.min(x1, Math.max(bounds.x1, from.x, to.x));
     y1 = Math.min(y1, Math.max(bounds.y1, from.y, to.y));
   }
+  // 寻路前按搜索区域 AABB 快筛墙体，跳过完全不在搜索盒内的墙
+  const nSize = Math.max(1, Math.round(s));
+  const bx0 = x0, by0 = y0, bx1 = x1 + nSize, by1 = y1 + nSize;
+  const nearWalls: Wall[] = [];
+  for (let i = 0; i < walls.length; i++) {
+    const w = walls[i];
+    const wx0 = w.a[0] < w.b[0] ? w.a[0] : w.b[0];
+    const wx1 = w.a[0] < w.b[0] ? w.b[0] : w.a[0];
+    const wy0 = w.a[1] < w.b[1] ? w.a[1] : w.b[1];
+    const wy1 = w.a[1] < w.b[1] ? w.b[1] : w.a[1];
+    if (wx1 + EPS >= bx0 && wx0 - EPS <= bx1 && wy1 + EPS >= by0 && wy0 - EPS <= by1) {
+      nearWalls.push(w);
+    }
+  }
+  if (boxStraddlesWall(nearWalls, to, s)) return null;
   const W = x1 - x0 + 1, H = y1 - y0 + 1;
   const alt = diagonal === '5-10-5';
+  const free = diagonal === 'free';
   const states = W * H * (alt ? 2 : 1);
   if (states > 400_000) return null;
   const idx = (x: number, y: number, par: number) => ((y - y0) * W + (x - x0)) * (alt ? 2 : 1) + par;
   const dist = new Float64Array(states).fill(Infinity);
   const prev = new Int32Array(states).fill(-1);
-  // 小顶堆：[距离, 状态]
-  const heap: Array<[number, number]> = [];
-  const push = (d: number, v: number) => {
-    heap.push([d, v]);
-    let i = heap.length - 1;
+
+  // 容许且一致的 A* 启发函数（保证首次弹出终点即全局最优）：
+  // - '5'：Chebyshev 下界 5 * max(dx, dy)
+  // - 'free'：Octile 下界 5 * max(dx, dy) + 5 * (sqrt(2) - 1) * min(dx, dy)
+  // - '5-10-5'：含奇偶状态的一致下界 5 * max(dx, dy) + 5 * floor((min(dx, dy) + par) / 2)
+  //   （par=0 时即 5 * max(dx, dy) + 5 * floor(min(dx, dy) / 2)，par=1 时下一斜步起记 10 尺）
+  const OCTILE_DIAG = 5 * (Math.SQRT2 - 1);
+  const heur = (x: number, y: number, par: number): number => {
+    const adx = x > to.x ? x - to.x : to.x - x;
+    const ady = y > to.y ? y - to.y : to.y - y;
+    const hi = adx > ady ? adx : ady;
+    const lo = adx > ady ? ady : adx;
+    if (free) return 5 * hi + OCTILE_DIAG * lo;
+    if (alt) return 5 * hi + 5 * ((lo + par) >> 1);
+    return 5 * hi;
+  };
+
+  // 小顶堆（平行数组避免每次 push 分配元组）：按 f = g + h 排序
+  const heapF: number[] = [];
+  const heapG: number[] = [];
+  const heapV: number[] = [];
+  const push = (f: number, g: number, v: number) => {
+    let i = heapF.length;
+    heapF.push(f);
+    heapG.push(g);
+    heapV.push(v);
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (heap[p][0] <= heap[i][0]) break;
-      [heap[p], heap[i]] = [heap[i], heap[p]];
+      if (heapF[p] <= f) break;
+      heapF[i] = heapF[p];
+      heapG[i] = heapG[p];
+      heapV[i] = heapV[p];
       i = p;
     }
+    heapF[i] = f;
+    heapG[i] = g;
+    heapV[i] = v;
   };
-  const pop = (): [number, number] => {
-    const top = heap[0];
-    const last = heap.pop()!;
-    if (heap.length) {
-      heap[0] = last;
+  const pop = (): number => {
+    const topV = heapV[0];
+    const lastF = heapF.pop()!;
+    const lastG = heapG.pop()!;
+    const lastV = heapV.pop()!;
+    const len = heapF.length;
+    if (len) {
       let i = 0;
       for (;;) {
-        const l = 2 * i + 1, r = l + 1;
+        const l = (i << 1) + 1, r = l + 1;
         let m = i;
-        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
-        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        let mF = lastF;
+        if (l < len && heapF[l] < mF) { m = l; mF = heapF[l]; }
+        if (r < len && heapF[r] < mF) { m = r; }
         if (m === i) break;
-        [heap[m], heap[i]] = [heap[i], heap[m]];
+        heapF[i] = heapF[m];
+        heapG[i] = heapG[m];
+        heapV[i] = heapV[m];
         i = m;
       }
+      heapF[i] = lastF;
+      heapG[i] = lastG;
+      heapV[i] = lastV;
     }
-    return top;
+    return topV;
   };
+
   const start = idx(from.x, from.y, 0);
   dist[start] = 0;
-  push(0, start);
-  const decode = (v: number) => {
-    const par = alt ? v % 2 : 0;
-    const c = alt ? (v - par) / 2 : v;
-    return { x: (c % W) + x0, y: Math.floor(c / W) + y0, par };
-  };
+  push(heur(from.x, from.y, 0), 0, start);
+  const curPt: Pt = { x: 0, y: 0 };
+  const nextPt: Pt = { x: 0, y: 0 };
   let goal = -1;
-  while (heap.length) {
-    const [d, v] = pop();
-    if (d > dist[v]) continue;
-    const cur = decode(v);
-    if (cur.x === to.x && cur.y === to.y) { goal = v; break; }
+  while (heapF.length) {
+    const gCur = heapG[0];
+    const v = pop();
+    if (gCur > dist[v]) continue;
+    const par = alt ? (v & 1) : 0;
+    const c = alt ? (v >> 1) : v;
+    const cx = (c % W) + x0;
+    const cy = Math.floor(c / W) + y0;
+    if (cx === to.x && cy === to.y) { goal = v; break; }
+    curPt.x = cx;
+    curPt.y = cy;
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
         if (!dx && !dy) continue;
-        const nx = cur.x + dx, ny = cur.y + dy;
+        const nx = cx + dx, ny = cy + dy;
         if (nx < x0 || nx > x1 || ny < y0 || ny > y1) continue;
         if (allowed && !(nx === to.x && ny === to.y) && !allowed(nx, ny)) continue;
-        if (stepBlocked(walls, cur, { x: nx, y: ny }, s)) continue;
-        const diag = dx && dy;
+        nextPt.x = nx;
+        nextPt.y = ny;
+        if (stepBlocked(nearWalls, curPt, nextPt, s)) continue;
+        const diag = dx !== 0 && dy !== 0;
         // 一样远的几条路里挑斜走少的（斜着多加一点点），免得最后几步无故拐来拐去；真正的尺数由调用方按 pathFeet 算
-        const cost = (!diag ? 5 : diagonal === 'free' ? 5 * Math.SQRT2 : alt ? (cur.par ? 10 : 5) : 5) + (diag ? 0.001 : 0);
-        const par = alt && diag ? 1 - cur.par : cur.par;
-        const nv = idx(nx, ny, par);
-        if (d + cost < dist[nv] - EPS) {
-          dist[nv] = d + cost;
+        const cost = (!diag ? 5 : free ? 5 * Math.SQRT2 : alt ? (par ? 10 : 5) : 5) + (diag ? 0.001 : 0);
+        const npar = alt && diag ? 1 - par : par;
+        const nv = idx(nx, ny, npar);
+        const ng = gCur + cost;
+        if (ng < dist[nv] - EPS) {
+          dist[nv] = ng;
           prev[nv] = v;
-          push(dist[nv], nv);
+          push(ng + heur(nx, ny, npar), ng, nv);
         }
       }
     }
@@ -213,8 +307,8 @@ export function routeAround(
   if (goal < 0) return null;
   const out: Pt[] = [];
   for (let v = goal; v >= 0; v = prev[v]) {
-    const c = decode(v);
-    out.push({ x: c.x, y: c.y });
+    const c = alt ? (v >> 1) : v;
+    out.push({ x: (c % W) + x0, y: Math.floor(c / W) + y0 });
     if (v === start) break;
   }
   return out.reverse();
@@ -302,38 +396,75 @@ export function lineOfSight(walls: Wall[], a: { x: number; y: number; s: number 
   return from.some((p) => to.some((q) => !lineBlocked(walls, p, q)));
 }
 
+/** 将角度规范化回 [-π, π)，避免 ±π 附近射线排序错位产生尖刺伪影 */
+const TWO_PI = Math.PI * 2;
+function normAngle(a: number): number {
+  let v = a;
+  while (v >= Math.PI) v -= TWO_PI;
+  while (v < -Math.PI) v += TWO_PI;
+  return v;
+}
+
 /**
- * 从 origin 看出去能看到的范围（多边形，格子单位）：往每段墙的端点两侧各打一条射线，取最近的交点，按角度连起来。
+ * 从 origin 看出去能看到的范围（多边形，格子单位）：往每段墙去重后的端点两侧各打一条射线，取最近的交点，按规范化角度连起来。
  * bounds 是地图边框（也当墙）。墙不多（几百段以内）时够快。
  */
 export function visibilityPolygon(origin: Pt, walls: Wall[], bounds: { x0: number; y0: number; x1: number; y1: number }): Pt[] {
   const { x0, y0, x1, y1 } = bounds;
-  const segs: Array<[Pt, Pt]> = [
-    [{ x: x0, y: y0 }, { x: x1, y: y0 }], [{ x: x1, y: y0 }, { x: x1, y: y1 }],
-    [{ x: x1, y: y1 }, { x: x0, y: y1 }], [{ x: x0, y: y1 }, { x: x0, y: y0 }],
-    ...walls.map(wallPts),
-  ];
+  const ox = origin.x, oy = origin.y;
+  // 预计算每条线段相对 origin 的偏移与向量，热循环零对象分配
+  const segCount = 4 + walls.length;
+  const sx = new Float64Array(segCount);
+  const sy = new Float64Array(segCount);
+  const ex = new Float64Array(segCount);
+  const ey = new Float64Array(segCount);
+  const numR = new Float64Array(segCount);
+
+  const seenPts = new Set<string>();
   const angles: number[] = [];
-  for (const [a, b] of segs) {
-    for (const p of [a, b]) {
-      const t = Math.atan2(p.y - origin.y, p.x - origin.x);
-      angles.push(t - 1e-4, t, t + 1e-4);
-    }
+  const addPoint = (px: number, py: number) => {
+    const k = `${px || 0},${py || 0}`;
+    if (seenPts.has(k)) return;
+    seenPts.add(k);
+    const t = Math.atan2(py - oy, px - ox);
+    angles.push(normAngle(t - 1e-4), normAngle(t), normAngle(t + 1e-4));
+  };
+  const addSeg = (i: number, ax: number, ay: number, bx: number, by: number) => {
+    const rx = ax - ox, ry = ay - oy;
+    const vx = bx - ax, vy = by - ay;
+    sx[i] = rx;
+    sy[i] = ry;
+    ex[i] = vx;
+    ey[i] = vy;
+    numR[i] = rx * vy - ry * vx;
+    addPoint(ax, ay);
+    addPoint(bx, by);
+  };
+
+  addSeg(0, x0, y0, x1, y0);
+  addSeg(1, x1, y0, x1, y1);
+  addSeg(2, x1, y1, x0, y1);
+  addSeg(3, x0, y1, x0, y0);
+  for (let i = 0; i < walls.length; i++) {
+    const w = walls[i];
+    addSeg(4 + i, w.a[0], w.a[1], w.b[0], w.b[1]);
   }
+
   const hits: Array<{ t: number; p: Pt }> = [];
-  for (const t of angles) {
+  for (let ai = 0; ai < angles.length; ai++) {
+    const t = angles[ai];
     const dx = Math.cos(t), dy = Math.sin(t);
     let best = Infinity;
-    for (const [a, b] of segs) {
+    for (let i = 0; i < segCount; i++) {
       // 射线 origin + r·d 和线段 a + u·(b-a) 的交点
-      const ex = b.x - a.x, ey = b.y - a.y;
-      const den = dx * ey - dy * ex;
+      const den = dx * ey[i] - dy * ex[i];
       if (Math.abs(den) < 1e-12) continue;
-      const r = ((a.x - origin.x) * ey - (a.y - origin.y) * ex) / den;
-      const u = ((a.x - origin.x) * dy - (a.y - origin.y) * dx) / den;
-      if (r > 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 && r < best) best = r;
+      const r = numR[i] / den;
+      if (r <= 1e-9 || r >= best) continue;
+      const u = (sx[i] * dy - sy[i] * dx) / den;
+      if (u >= -1e-9 && u <= 1 + 1e-9) best = r;
     }
-    if (best < Infinity) hits.push({ t, p: { x: origin.x + best * dx, y: origin.y + best * dy } });
+    if (best < Infinity) hits.push({ t, p: { x: ox + best * dx, y: oy + best * dy } });
   }
   hits.sort((m, n) => m.t - n.t);
   return hits.map((h) => h.p);

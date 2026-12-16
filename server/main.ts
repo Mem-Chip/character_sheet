@@ -17,7 +17,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { createEncounters } from './encounters';
 import { clientIp, createGate } from './gate';
 import { createHub } from './hub';
@@ -35,6 +35,8 @@ mkdirSync(dirname(DB_FILE), { recursive: true });
 const db = new DatabaseSync(DB_FILE);
 db.exec(`
   PRAGMA journal_mode = WAL;
+  PRAGMA synchronous = NORMAL;
+  PRAGMA busy_timeout = 5000;
   PRAGMA foreign_keys = ON;
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -67,9 +69,40 @@ db.exec(`
 if (!(db.prepare('PRAGMA table_info(cards)').all() as Array<{ name: string }>).some((c) => c.name === 'pending')) db.exec('ALTER TABLE cards ADD COLUMN pending TEXT');
 
 type Row = Record<string, unknown>;
-const one = (sql: string, ...args: Array<string | number | null>) => db.prepare(sql).get(...args) as Row | undefined;
-const all = (sql: string, ...args: Array<string | number | null>) => db.prepare(sql).all(...args) as Row[];
-const run = (sql: string, ...args: Array<string | number | null | Uint8Array>) => db.prepare(sql).run(...args);
+const STMT_CACHE_MAX = 200;
+const stmtCache = new Map<string, StatementSync>();
+/** 按 SQL 文本缓存 PreparedStatement（带上限保护的简单 LRU） */
+function stmt(sql: string): StatementSync {
+  let s = stmtCache.get(sql);
+  if (s) {
+    stmtCache.delete(sql);
+    stmtCache.set(sql, s);
+    return s;
+  }
+  if (stmtCache.size >= STMT_CACHE_MAX) {
+    const oldest = stmtCache.keys().next().value;
+    if (oldest !== undefined) stmtCache.delete(oldest);
+  }
+  s = db.prepare(sql);
+  stmtCache.set(sql, s);
+  return s;
+}
+const one = (sql: string, ...args: Array<string | number | null>) => stmt(sql).get(...args) as Row | undefined;
+const all = (sql: string, ...args: Array<string | number | null>) => stmt(sql).all(...args) as Row[];
+const run = (sql: string, ...args: Array<string | number | null | Uint8Array>) => stmt(sql).run(...args);
+
+/** 将多语句写操作包在单个 SQLite 事务内，失败自动回滚 */
+function transaction<T>(fn: () => T): T {
+  db.exec('BEGIN');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (err) {
+    try { db.exec('ROLLBACK'); } catch { /* 未处于事务中则忽略 */ }
+    throw err;
+  }
+}
 
 /* ───────────── 密码与会话 ───────────── */
 
@@ -306,8 +339,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (!name) throw bad('起个名字');
     const id = randomUUID();
     const now = Date.now();
-    run('INSERT INTO campaigns (id, name, owner_id, code, created) VALUES (?, ?, ?, ?, ?)', id, name, u.id, newCode(), now);
-    run(`INSERT INTO members (campaign_id, user_id, role, joined) VALUES (?, ?, 'dm', ?)`, id, u.id, now);
+    transaction(() => {
+      run('INSERT INTO campaigns (id, name, owner_id, code, created) VALUES (?, ?, ?, ?, ?)', id, name, u.id, newCode(), now);
+      run(`INSERT INTO members (campaign_id, user_id, role, joined) VALUES (?, ?, 'dm', ?)`, id, u.id, now);
+    });
     return send(res, 200, { campaign: campaignJson(one('SELECT * FROM campaigns WHERE id = ?', id)!, u) });
   }
   if (method === 'POST' && path === '/api/campaigns/join') {
@@ -327,8 +362,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     if (method === 'PATCH' && sub === '') {
       if (role !== 'dm') throw new HttpError(403, '只有 DM 能改');
       const b = await bodyOf(req);
-      if (b.name) run('UPDATE campaigns SET name = ? WHERE id = ?', String(b.name).trim().slice(0, 40), hit[1]);
-      if (b.newCode) run('UPDATE campaigns SET code = ? WHERE id = ?', newCode(), hit[1]);
+      if (b.name || b.newCode) {
+        transaction(() => {
+          if (b.name) run('UPDATE campaigns SET name = ? WHERE id = ?', String(b.name).trim().slice(0, 40), hit[1]);
+          if (b.newCode) run('UPDATE campaigns SET code = ? WHERE id = ?', newCode(), hit[1]);
+        });
+      }
       return send(res, 200, { campaign: campaignJson(one('SELECT * FROM campaigns WHERE id = ?', hit[1])!, u) });
     }
     if (method === 'POST' && sub === '/role') {
@@ -341,24 +380,32 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     }
     if (method === 'POST' && sub === '/leave') {
       if (isOwner) throw bad('建团的人不能退出（可以删掉战役）');
-      run('UPDATE cards SET campaign_id = NULL WHERE campaign_id = ? AND owner_id = ?', hit[1], u.id);
-      run('DELETE FROM members WHERE campaign_id = ? AND user_id = ?', hit[1], u.id);
-      library.detachAll(hit[1], u.id);
+      transaction(() => {
+        run('UPDATE cards SET campaign_id = NULL WHERE campaign_id = ? AND owner_id = ?', hit[1], u.id);
+        run('DELETE FROM members WHERE campaign_id = ? AND user_id = ?', hit[1], u.id);
+        library.detachAll(hit[1], u.id);
+      });
       return send(res, 200, { ok: true });
     }
     if (method === 'POST' && sub === '/kick') {
       if (role !== 'dm') throw new HttpError(403, '只有 DM 能请人离开');
       const b = await bodyOf(req);
-      if (Number(b.userId) === Number(c.owner_id)) throw bad('不能请建团的人离开');
-      run('UPDATE cards SET campaign_id = NULL WHERE campaign_id = ? AND owner_id = ?', hit[1], Number(b.userId));
-      run('DELETE FROM members WHERE campaign_id = ? AND user_id = ?', hit[1], Number(b.userId));
-      library.detachAll(hit[1], Number(b.userId));
+      const targetId = Number(b.userId);
+      if (targetId === Number(c.owner_id)) throw bad('不能请建团的人离开');
+      transaction(() => {
+        run('UPDATE cards SET campaign_id = NULL WHERE campaign_id = ? AND owner_id = ?', hit[1], targetId);
+        run('DELETE FROM members WHERE campaign_id = ? AND user_id = ?', hit[1], targetId);
+        library.detachAll(hit[1], targetId);
+      });
       return send(res, 200, { campaign: campaignJson(c, u) });
     }
     if (method === 'DELETE' && sub === '') {
       if (!isOwner) throw new HttpError(403, '只有建团的人能删战役');
-      run('UPDATE cards SET campaign_id = NULL WHERE campaign_id = ?', hit[1]);
-      run('DELETE FROM campaigns WHERE id = ?', hit[1]);
+      transaction(() => {
+        encounters.evictCampaign(hit[1]);
+        run('UPDATE cards SET campaign_id = NULL WHERE campaign_id = ?', hit[1]);
+        run('DELETE FROM campaigns WHERE id = ?', hit[1]);
+      });
       return send(res, 200, { ok: true });
     }
   }

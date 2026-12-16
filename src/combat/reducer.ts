@@ -1,6 +1,22 @@
 import type { ActiveEffect, Combatant, EncounterState, Economy, GameEvent, GrantedEntry, RememberedAnswer, Settings, TurnLog, Zone } from './types';
 import type { Wall } from './walls';
 
+/** 按 EncounterState 实例追踪面板视图版本号：仅当影响 effectiveView / 灵光的事件发生时递增 */
+const viewVersions = new WeakMap<EncounterState, number>();
+
+/** 读取当前状态的面板视图版本号（供 effects.ts 的视图与灵光缓存判断是否失效） */
+export function viewVersionOf(s: EncounterState): number {
+  return viewVersions.get(s) ?? 0;
+}
+
+/** 会影响参与者有效面板（effectiveView / aurasCovering）的事件类型 */
+export const VIEW_EVENTS = new Set([
+  'combatantAdded', 'combatantRemoved', 'baseRefreshed', 'sizeChanged', 'deadChanged',
+  'wielded', 'entryGranted', 'entryRevoked',
+  'effectApplied', 'effectEnded', 'effectUpdated',
+  'moved', 'hpChanged', 'answersRemembered',
+]);
+
 /**
  * Reducer：**唯一**修改遭遇状态的地方。
  *
@@ -11,6 +27,9 @@ import type { Wall } from './walls';
  */
 export function applyEvent(s: EncounterState, ev: GameEvent): void {
   s.seq = ev.seq;
+  if (VIEW_EVENTS.has(ev.type)) {
+    viewVersions.set(s, (viewVersions.get(s) ?? 0) + 1);
+  }
   const p = ev.payload as Record<string, any>;
   const c = (id: string): Combatant => {
     const x = s.combatants[id];
@@ -265,8 +284,11 @@ export function applyEvent(s: EncounterState, ev: GameEvent): void {
 
 /** 会改状态的事件类型（审计与测试用：其余类型必须是纯叙事） */
 export const STATE_EVENTS = new Set([
-  'combatantAdded', 'combatantRemoved', 'baseRefreshed', 'combatStarted', 'turnChanged', 'orderSet', 'combatEnded', 'initiativeSet',
+  'combatantAdded', 'combatantRemoved', 'baseRefreshed', 'sizeChanged', 'combatStarted', 'turnChanged', 'orderSet', 'combatEnded', 'initiativeSet',
   'economyReset', 'economyChanged', 'onceUsed', 'hpChanged', 'deathSavesChanged', 'stableChanged', 'deadChanged',
-  'resourceUsed', 'slotUsed', 'hitDieUsed', 'heroicInspirationChanged', 'effectApplied', 'effectEnded', 'effectUpdated',
-  'answersRemembered', 'settingsChanged', 'turnLogged', 'wielded', 'freeMoveSet', 'terrainSet', 'zoneEdited', 'wallsChanged', 'doorSet',
+  'resourceUsed', 'slotUsed', 'pactUsed', 'hitDieUsed', 'heroicInspirationChanged', 'triggerPref',
+  'effectApplied', 'effectEnded', 'effectUpdated', 'entryGranted', 'entryRevoked',
+  'answersRemembered', 'settingsChanged', 'turnLogged', 'wielded', 'freeMoveSet',
+  'terrainSet', 'zoneCreated', 'zoneMoved', 'zoneEdited', 'zoneRemoved', 'zoneHit', 'zoneMarked',
+  'wallsChanged', 'doorSet',
 ]);

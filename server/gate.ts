@@ -17,6 +17,10 @@ export const MAX_FAILS = 5;
 export const FAIL_WINDOW_MS = 3600_000;
 export const BAN_HOURS = 24;
 const GATE_DAYS = 90;
+const SESSION_CACHE_MAX = 1000;
+const BAN_CACHE_PRUNE_AT = 10_000;
+/** 密码与封禁缓存 TTL：保证热路径 0 次 SQLite 查询，同时让跨进程 CLI 改密码/解封几秒内生效 */
+const CACHE_TTL_MS = 10_000;
 
 type Row = Record<string, unknown>;
 export interface GateDeps {
@@ -48,9 +52,46 @@ export function createGate(d: GateDeps) {
     );
   `);
 
-  const secret = () => {
-    const v = d.one(`SELECT value FROM settings WHERE key = 'gate_password'`)?.value;
-    return v ? (JSON.parse(String(v)) as { salt: string; hash: string }) : null;
+  // 内存热路径缓存：避免每次 gate.passed(req) 都反复查询 SQLite（原每次 3 次查询 → TTL 内命中 0 次）
+  type Secret = { salt: string; hash: string } | null;
+  let secretLoadedAt = -Infinity;
+  let secretCache: Secret = null;
+  /** tokenHash → created（毫秒时间戳），按插入顺序做上限淘汰 */
+  const sessionCache = new Map<string, number>();
+  /** ip → banned_until（仅缓存在封禁期内的 IP，按 TTL 刷新以感知跨进程 CLI unban） */
+  let bansLoadedAt = -Infinity;
+  const banCache = new Map<string, number>();
+
+  function cacheSession(tokenHash: string, created: number): void {
+    if (sessionCache.has(tokenHash)) sessionCache.delete(tokenHash);
+    else if (sessionCache.size >= SESSION_CACHE_MAX) {
+      const oldest = sessionCache.keys().next().value;
+      if (oldest !== undefined) sessionCache.delete(oldest);
+    }
+    sessionCache.set(tokenHash, created);
+  }
+
+  function ensureBansLoaded(): void {
+    const t = now();
+    if (t - bansLoadedAt < CACHE_TTL_MS) return;
+    bansLoadedAt = t;
+    banCache.clear();
+    const rows = d.all('SELECT ip, banned_until FROM gate_fails WHERE banned_until > ?', t);
+    for (const r of rows) banCache.set(String(r.ip), Number(r.banned_until));
+  }
+
+  const secret = (): Secret => {
+    const t = now();
+    if (t - secretLoadedAt >= CACHE_TTL_MS) {
+      const v = d.one(`SELECT value FROM settings WHERE key = 'gate_password'`)?.value;
+      const next: Secret = v ? (JSON.parse(String(v)) as { salt: string; hash: string }) : null;
+      const changed = (secretCache === null) !== (next === null)
+        || (secretCache !== null && next !== null && (secretCache.salt !== next.salt || secretCache.hash !== next.hash));
+      if (changed) sessionCache.clear();
+      secretCache = next;
+      secretLoadedAt = t;
+    }
+    return secretCache;
   };
 
   /** 没设密码 = 门禁关着，谁都放行 */
@@ -58,16 +99,28 @@ export function createGate(d: GateDeps) {
 
   function setPassword(password: string | null): void {
     d.run('DELETE FROM gate_sessions');
-    if (password === null) { d.run(`DELETE FROM settings WHERE key = 'gate_password'`); return; }
+    sessionCache.clear();
+    if (password === null) {
+      d.run(`DELETE FROM settings WHERE key = 'gate_password'`);
+      secretCache = null;
+      secretLoadedAt = now();
+      return;
+    }
     const salt = randomBytes(16).toString('hex');
-    const value = JSON.stringify({ salt, hash: scryptSync(password, salt, 32).toString('hex') });
+    const hash = scryptSync(password, salt, 32).toString('hex');
+    const value = JSON.stringify({ salt, hash });
     d.run(`INSERT INTO settings (key, value) VALUES ('gate_password', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, value);
+    secretCache = { salt, hash };
+    secretLoadedAt = now();
   }
 
   /** 这个 IP 封到什么时候（毫秒时间戳），没封是 0 */
   function bannedUntil(ip: string): number {
-    const until = Number(d.one('SELECT banned_until FROM gate_fails WHERE ip = ?', ip)?.banned_until ?? 0);
-    return until > now() ? until : 0;
+    ensureBansLoaded();
+    const until = banCache.get(ip) ?? 0;
+    if (until > now()) return until;
+    if (until) banCache.delete(ip);
+    return 0;
   }
 
   function passed(req: IncomingMessage): boolean {
@@ -75,8 +128,22 @@ export function createGate(d: GateDeps) {
     if (bannedUntil(clientIp(req))) return false;
     const token = cookieOf(req, GATE_COOKIE);
     if (!token) return false;
-    const row = d.one('SELECT created FROM gate_sessions WHERE token_hash = ?', sha(token));
-    return !!row && now() - Number(row.created) < GATE_DAYS * 86400_000;
+    const tokenHash = sha(token);
+    const t = now();
+    const cachedCreated = sessionCache.get(tokenHash);
+    if (cachedCreated !== undefined) {
+      if (t - cachedCreated < GATE_DAYS * 86400_000) return true;
+      sessionCache.delete(tokenHash);
+      return false;
+    }
+    const row = d.one('SELECT created FROM gate_sessions WHERE token_hash = ?', tokenHash);
+    if (!row) return false;
+    const created = Number(row.created);
+    if (t - created < GATE_DAYS * 86400_000) {
+      cacheSession(tokenHash, created);
+      return true;
+    }
+    return false;
   }
 
   type LoginResult = { ok: true; token: string } | { ok: false; left: number; bannedUntil: number };
@@ -89,6 +156,7 @@ export function createGate(d: GateDeps) {
     const got = scryptSync(password, s.salt, 32), want = Buffer.from(s.hash, 'hex');
     if (got.length === want.length && timingSafeEqual(got, want)) {
       d.run('DELETE FROM gate_fails WHERE ip = ?', ip);
+      banCache.delete(ip);
       return { ok: true, token: newToken() };
     }
     // 输错：一小时窗口内累计，到 MAX_FAILS 次就封
@@ -100,12 +168,24 @@ export function createGate(d: GateDeps) {
     d.run(`INSERT INTO gate_fails (ip, count, first, banned_until) VALUES (?, ?, ?, ?)
            ON CONFLICT(ip) DO UPDATE SET count = excluded.count, first = excluded.first, banned_until = excluded.banned_until`,
       ip, until ? 0 : count, fresh ? t : Number(row!.first), until);
+    if (until) {
+      ensureBansLoaded();
+      if (banCache.size >= BAN_CACHE_PRUNE_AT) {
+        for (const [k, v] of banCache) if (v <= t) banCache.delete(k);
+      }
+      banCache.set(ip, until);
+    } else {
+      banCache.delete(ip);
+    }
     return { ok: false, left: until ? 0 : MAX_FAILS - count, bannedUntil: until };
   }
 
   function newToken(): string {
     const token = randomBytes(32).toString('base64url');
-    d.run('INSERT INTO gate_sessions (token_hash, created) VALUES (?, ?)', sha(token), now());
+    const tokenHash = sha(token);
+    const created = now();
+    d.run('INSERT INTO gate_sessions (token_hash, created) VALUES (?, ?)', tokenHash, created);
+    cacheSession(tokenHash, created);
     return token;
   }
 
@@ -114,7 +194,10 @@ export function createGate(d: GateDeps) {
   }
 
   const bans = () => d.all('SELECT ip, banned_until FROM gate_fails WHERE banned_until > ? ORDER BY banned_until', now());
-  const unban = (ip: string) => d.run('DELETE FROM gate_fails WHERE ip = ?', ip);
+  const unban = (ip: string) => {
+    banCache.delete(ip);
+    return d.run('DELETE FROM gate_fails WHERE ip = ?', ip);
+  };
 
   return { enabled, setPassword, passed, login, bannedUntil, cookieHeader, bans, unban };
 }

@@ -151,7 +151,7 @@ export async function resolveCharacter(env: SheetEnv, char: CharData): Promise<J
   res._authored = { languages: {}, tools: {}, skills: {} };
   res.racesLoaded = true;
 
-  if (char.race) res.race = (d.races.race || []).find((r: Json) => r.name === char.race && Source.is2024(r)) || null;
+  if (char.race) res.race = env.store.findRace(char.race);
   // 自建种族：5etools 里没有这个名字时，到本卡 / 战役 / 资料库的家规里按名字找一条
   // （SheetBuild 的「自定义种族」会往本卡的 homerules 里写这么一条，名字就是种族名）
   if (char.race && !res.race) {
@@ -174,25 +174,19 @@ export async function resolveCharacter(env: SheetEnv, char: CharData): Promise<J
       res.warnings.push(`「${char.race}」不是内置种族，也没有对应的家规条目（特性要自己在家规里写）`);
     }
   }
-  if (char.background) res.background = (d.backgrounds.background || []).find((b: Json) => b.name === char.background && Source.is2024(b)) || null;
+  if (char.background) res.background = env.store.findBackground(char.background);
   for (const f of featNames(char)) {
-    const e = (d.feats.feat || []).find((x: Json) => x.name === f && Source.is2024(x));
+    const e = env.store.findFeat(f);
     if (!e) res.warnings.push('找不到专长：' + f);
   }
 
-  const baseItems = d.itemsBase?.baseitem || [];
-  const items = d.items?.item || [];
   res.equipment = (char.equipment || []).map((eq: Json) => {
     const n = typeof eq === 'string' ? eq : eq.name;
-    let ent = baseItems.find((x: Json) => x.name === n && Source.is2024(x))
-      || baseItems.find((x: Json) => x.name === n)
-      || items.find((x: Json) => x.name === n && Source.is2024(x))
-      || items.find((x: Json) => x.name === n)
-      || null;
+    let ent = env.store.findItem(n);
     // 魔法武器 / 护甲：底材（「黑刃」= 巨剑）的数据补进来，攻击、AC 照底材算，再加魔法加值
     if (ent?.baseItem && !ent.weapon && !ent.armor) {
       const bn = String(ent.baseItem).split('|')[0];
-      const base = baseItems.find((x: Json) => x.name === bn && Source.is2024(x)) || baseItems.find((x: Json) => x.name === bn);
+      const base = env.store.findBaseItem(bn);
       if (base) ent = { ...base, ...ent, name: ent.name, weight: ent.weight ?? base.weight };
     }
     // 自定义物品：只有名字、重量、说明
@@ -305,7 +299,7 @@ export async function resolveCharacter(env: SheetEnv, char: CharData): Promise<J
                 const dec = (char.decisions || {})[key];
                 for (const pick of (Array.isArray(dec) ? dec : dec ? [dec] : [])) {
                   const nm = String(pick);
-                  const lvl2 = Number((env.store.spellsAll.find((sp: Json) => sp.name === nm) as Json | undefined)?.level ?? at);
+                  const lvl2 = Number((env.store.spellByName(nm) as Json | undefined)?.level ?? at);
                   res.subclassSpells.push({ name: nm, from: `${spec.subclass}：${label}`, level: lvl2 });
                 }
               }
@@ -376,7 +370,7 @@ export async function resolveCharacter(env: SheetEnv, char: CharData): Promise<J
       }
     }
     for (const f of activeFeatList) {
-      const e = (d.feats.feat || []).find((x: Json) => x.name === f && Source.is2024(x));
+      const e = env.store.findFeat(f);
       if (e) res.feats.push(e);
     }
   }

@@ -65,8 +65,28 @@ export function placeSummon(tx: Tx, summoner: Id, summonId: Id, size: string | u
   tx.emit('moved', { id: summonId, from: picked, to: picked, forced: true }, cause);
 }
 
+/** 大区域格子数组 → Set 缓存（WeakMap 自动随旧数组回收；顺带校验 length 防止原地改动） */
+const zoneCellSetCache = new WeakMap<string[], { len: number; set: Set<string> }>();
+function zoneCellSet(cells: string[]): Set<string> {
+  const cached = zoneCellSetCache.get(cells);
+  if (cached && cached.len === cells.length) return cached.set;
+  const set = new Set(cells);
+  zoneCellSetCache.set(cells, { len: cells.length, set });
+  return set;
+}
+
+/** 判定一组格子是否在区域内：小区域直接线性扫描，大区域走缓存 Set O(1) 查找 */
+function cellsInZone(z: Zone, cs: string[]): boolean {
+  if (!z.cells.length) return false;
+  if (z.cells.length > 8) {
+    const set = zoneCellSet(z.cells);
+    return z.fully ? cs.every((c) => set.has(c)) : cs.some((c) => set.has(c));
+  }
+  return z.fully ? cs.every((c) => z.cells.includes(c)) : cs.some((c) => z.cells.includes(c));
+}
+
 /** 在不在区域里：占到一格就算；标了 fully 的要每一格都在里面（「完全位于」） */
-const inZone = (z: Zone, p: Pos) => (z.fully ? cellsOf(p).every((c) => z.cells.includes(c)) : cellsOf(p).some((c) => z.cells.includes(c)));
+const inZone = (z: Zone, p: Pos) => cellsInZone(z, cellsOf(p));
 
 /**
  * 沿路径走要多花的移动力（困难地形）：每一步的落脚处（棋子占的任何一格）在困难地形里，这一步的距离就再花一遍
@@ -167,15 +187,19 @@ function disengaged(tx: Tx, id: Id): boolean {
  * 走一步离开了谁的触及：发 leftReach、开窗口。借机攻击本身是规则数据（rules-2024 的「借机攻击」：
  * 挂在这个窗口上的反应），哨兵、战地施法者这些和它在同一个窗口里一起问。
  * event.provokes = 这次移动会不会引发借机攻击（撤离了就不会；哨兵这类「撤离了也能打」的看它）。
+ * 返回值表示窗口内是否实际触发了额外事件（供调用方决定能否复用同一步算好的 entered 列表）。
  */
-function opportunity(tx: Tx, mover: Id, from: Cell, to: Cell, cause: number | null, with_: Id[] = []): void {
-  for (const e of provokers(tx, mover, from, to)) {
+function opportunity(tx: Tx, mover: Id, from: Cell, to: Cell, cause: number | null, with_: Id[] = [], left?: Id[]): boolean {
+  let reacted = false;
+  for (const e of left ?? provokers(tx, mover, from, to)) {
     if (with_.includes(e)) continue;   // 被拖着一起走的人：一直贴着，不算离开触及
-    if (!tx.state.combatants[mover] || tx.state.combatants[mover].live.dead) return;
+    if (!tx.state.combatants[mover] || tx.state.combatants[mover].live.dead) return reacted;
     const provokes = !disengaged(tx, mover);
     const seq = tx.emit('leftReach', { id: mover, from: e, provokes }, cause);
     fireWindow(tx, { event: 'leftReach', window: 'after', actor: mover, target: e, scope: { event: { provokes, forced: false } }, cause: seq });
+    if (tx.state.seq !== seq) reacted = true;
   }
+  return reacted;
 }
 
 /* ------------------------------ 走 ------------------------------ */
@@ -212,13 +236,19 @@ export function travel(tx: Tx, id: Id, path: Cell[], o: { forced: boolean; by?: 
     const c = tx.state.combatants[id];
     if (!c || c.live.dead || c.live.hp <= 0) break;
     const prev = { x: me.x, y: me.y };
+    let entered: Id[] | null = null;
     if (!o.forced) {
-      if (!o.noProvoke) opportunity(tx, id, prev, path[i], o.cause, o.with);
+      if (!o.noProvoke) {
+        // 同一步只算一次 reachChanges：同时得到 left 和 entered，若借机窗口未改变状态且位置未变则直接复用 entered
+        const rc = reachChanges(tx, id, prev, path[i]);
+        const reacted = opportunity(tx, id, prev, path[i], o.cause, o.with, rc.left);
+        if (!reacted && me.x === prev.x && me.y === prev.y) entered = rc.entered;
+      }
       const after = tx.state.combatants[id];
       if (!after || after.live.dead || after.live.hp <= 0) break;
       if (effectiveView(tx, id).speed === 0) break;
     }
-    const entered = reachChanges(tx, id, prev, path[i]).entered;
+    if (entered === null) entered = reachChanges(tx, id, prev, path[i]).entered;
     me.x = path[i].x;
     me.y = path[i].y;
     steps++;
@@ -232,12 +262,22 @@ export function travel(tx: Tx, id: Id, path: Cell[], o: { forced: boolean; by?: 
       const seq = tx.emit('enteredReach', { id, of: e, forced: o.forced }, o.cause);
       fireWindow(tx, { event: 'enteredReach', window: 'after', actor: id, target: e, scope: { event: { id, of: e, forced: o.forced } }, cause: seq });
     }
-    for (const z of Object.values(tx.state.zones ?? {})) {
-      const was = inZone(z, { ...prev, s: me.s }), now = inZone(z, me);
-      if (!was && now) enterZone(tx, z, id, o.cause);
-      else if (was && !now) leaveZone(tx, z, id, o.cause);
-      // 「在里面每移动 5 尺」：这一步落在里面就算（走进来那一步也算）
-      if (now && tx.state.zones?.[z.id]) runZone(tx, z, id, 'move', o.cause);
+    const zones = Object.values(tx.state.zones ?? {});
+    if (zones.length) {
+      const prevCells = cellsOf({ x: prev.x, y: prev.y, s: me.s });
+      let nowX = me.x, nowY = me.y, nowS = me.s;
+      let nowCells = cellsOf(me);
+      for (const z of zones) {
+        if (me.x !== nowX || me.y !== nowY || me.s !== nowS) {
+          nowX = me.x; nowY = me.y; nowS = me.s;
+          nowCells = cellsOf(me);
+        }
+        const was = cellsInZone(z, prevCells), now = cellsInZone(z, nowCells);
+        if (!was && now) enterZone(tx, z, id, o.cause);
+        else if (was && !now) leaveZone(tx, z, id, o.cause);
+        // 「在里面每移动 5 尺」：这一步落在里面就算（走进来那一步也算）
+        if (now && tx.state.zones?.[z.id]) runZone(tx, z, id, 'move', o.cause);
+      }
     }
   }
   if (me.x !== from.x || me.y !== from.y) {

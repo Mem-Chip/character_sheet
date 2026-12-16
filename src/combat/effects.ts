@@ -3,9 +3,10 @@ import { kill, normType } from './damage';
 import { freeSpellEntry, runNodes } from './exec';
 import { zonesOfConcentration } from './space';
 import { makeEnv, nameOf } from './scope';
+import { viewVersionOf } from './reducer';
 import { fireWindow } from './triggers';
 import type { Tx } from './tx';
-import type { ActiveEffect, AttackRow, Aura, CombatantView, Duration, EffectId, EffectTemplate, Entry, GameEvent, Id, Node, StaticMod, TempWeapon, WeaponMod } from './types';
+import type { ActiveEffect, AttackRow, Aura, Combatant, CombatantView, Duration, EffectId, EffectTemplate, Entry, GameEvent, Id, Node, StaticMod, TempWeapon, WeaponMod } from './types';
 import { entryKeyOf, subOf } from '../keys';
 
 /**
@@ -40,9 +41,12 @@ export function effectsOf(tx: Tx, bearer: Id): ActiveEffect[] {
  * 麻痹和震慑都隐含失能 —— 失能只算一次。
  */
 export function activeTemplates(tx: Tx, bearer: Id): ActiveTpl[] {
+  const effs = effectsOf(tx, bearer);
+  if (!effs.length) return [];
   const out: ActiveTpl[] = [];
   const seen = new Set<string>();
-  const live = effectsOf(tx, bearer).filter((e) => !e.suppressed).map((e) => ({ e, tpl: templateOf(tx, e) }));
+  const live = effs.filter((e) => !e.suppressed).map((e) => ({ e, tpl: templateOf(tx, e) }));
+  if (!live.length) return [];
   // 压制（安定心神「魅惑、恐慌暂时失效」）：身上别的效应写了 suppresses，这几个状态 / 效应在它期间不算数（自己不压自己）
   const sup = new Set(live.flatMap((x) => x.tpl?.suppresses ?? []));
   const suppressedBy = (name: string, key: string, tpl: EffectTemplate) => sup.size > 0 && !tpl.suppresses?.length && (sup.has(name) || sup.has(key) || sup.has(entryKeyOf(key)));
@@ -278,8 +282,89 @@ export function mergeWildShape(base: CombatantView, form: CombatantView, rules: 
 
 /* ------------------------------ 有效数值 ------------------------------ */
 
-const viewCache = new WeakMap<Tx, Map<Id, { seq: number; view: CombatantView }>>();
+const viewCache = new WeakMap<Tx, Map<Id, { ver: number; posSig: string; view: CombatantView }>>();
 const computing = new Set<string>();
+
+interface AuraSourceEntry {
+  holder: Id;
+  side: Combatant['side'];
+  aura: Aura;
+  from: string;
+  hasStatics: boolean;
+}
+
+/** 按事务缓存当前所有存活参与者的灵光列表，随 viewVer 失效，避免无灵光时全员递归级联扫描 */
+const auraCache = new WeakMap<Tx, { ver: number; list: AuraSourceEntry[]; staticHolders: Id[] }>();
+
+function allActiveAuras(tx: Tx): { ver: number; list: AuraSourceEntry[]; staticHolders: Id[] } {
+  const ver = viewVersionOf(tx.state);
+  const hit = auraCache.get(tx);
+  if (hit && hit.ver === ver) return hit;
+
+  // 单趟汇总存在未压制效应的参与者与其变形覆盖，避免对无效应者反复扫全表
+  const activeBearers = new Set<Id>();
+  const formByBearer = new Map<Id, { seq: number; form: CombatantView }>();
+  for (const e of Object.values(tx.state.effects)) {
+    if (e.suppressed) continue;
+    activeBearers.add(e.bearer);
+    if (e.form) {
+      const prev = formByBearer.get(e.bearer);
+      if (!prev || e.appliedSeq < prev.seq) formByBearer.set(e.bearer, { seq: e.appliedSeq, form: e.form });
+    }
+  }
+
+  const list: AuraSourceEntry[] = [];
+  const staticHolderSet = new Set<Id>();
+  for (const [holder, hc] of Object.entries(tx.state.combatants)) {
+    if (hc.live.dead) continue;
+    const grants = tx.state.grants?.[holder];
+    const form = formByBearer.get(holder)?.form;
+    const seen = new Set<string>();
+    const checkKey = (k: string) => {
+      if (seen.has(k)) return;
+      seen.add(k);
+      const e = grants?.[k]?.entry ?? tx.rules.entry(k) ?? form?.entries?.[k] ?? hc.base.entries?.[k];
+      if (live(e) && e.auras?.length) {
+        for (const aura of e.auras) {
+          const hasStatics = !!aura.grant.statics?.length;
+          list.push({ holder, side: hc.side, aura, from: k, hasStatics });
+          if (hasStatics) staticHolderSet.add(holder);
+        }
+      }
+    };
+    if (form) for (const k of form.sources) checkKey(k);
+    for (const k of hc.base.sources) checkKey(k);
+    if (grants) for (const k of Object.keys(grants)) checkKey(k);
+
+    if (activeBearers.has(holder)) {
+      for (const at of activeTemplates(tx, holder)) {
+        if (at.tpl.aura) {
+          const hasStatics = !!at.tpl.aura.grant.statics?.length;
+          list.push({ holder, side: hc.side, aura: at.tpl.aura, from: at.key, hasStatics });
+          if (hasStatics) staticHolderSet.add(holder);
+        }
+      }
+    }
+  }
+
+  const res = { ver, list, staticHolders: [...staticHolderSet] };
+  auraCache.set(tx, res);
+  return res;
+}
+
+/** 存在带静态修正的灵光时，为当前参与者与灵光持有者生成轻量坐标指纹，防止移动中途（moved 事件前）命中过期缓存 */
+function posSigOf(tx: Tx, id: Id, staticHolders: Id[]): string {
+  if (!staticHolders.length) return '';
+  const pos = tx.pos;
+  if (!pos) return '';
+  const p = pos[id];
+  let sig = p ? `${p.x},${p.y},${p.z ?? 0}` : '-';
+  for (const h of staticHolders) {
+    const hp = pos[h];
+    sig += hp ? `|${hp.x},${hp.y},${hp.z ?? 0}` : '|-';
+  }
+  return sig;
+}
 
 /* ---- 条目 / 灵光：从 collect.ts 挪过来（effectiveView 要用灵光授予的静态修正） ---- */
 
@@ -320,22 +405,14 @@ export function aurasCovering(tx: Tx, who: Id): AuraHit[] {
   const out: AuraHit[] = [];
   const whoC = tx.state.combatants[who];
   if (!whoC) return out;
-  for (const holder of Object.keys(tx.state.combatants)) {
-    const hc = tx.state.combatants[holder];
-    if (hc.live.dead) continue;
-    const list: Array<{ aura: Aura; from: string }> = [];
-    for (const k of effectiveView(tx, holder).sources) {
-      const e = entryOf(tx, holder, k);
-      if (live(e)) for (const a of e.auras ?? []) list.push({ aura: a, from: k });
-    }
-    for (const at of activeTemplates(tx, holder)) if (at.tpl.aura) list.push({ aura: at.tpl.aura, from: at.key });
-    for (const { aura, from } of list) {
-      if (holder === who && !aura.includeSelf) continue;
-      const ally = hc.side === whoC.side;
-      if (aura.affects === 'allies' && !ally) continue;
-      if (aura.affects === 'enemies' && ally) continue;
-      out.push({ aura, holder, from });
-    }
+  const { list } = allActiveAuras(tx);
+  if (!list.length) return out;
+  for (const item of list) {
+    if (item.holder === who && !item.aura.includeSelf) continue;
+    const ally = item.side === whoC.side;
+    if (item.aura.affects === 'allies' && !ally) continue;
+    if (item.aura.affects === 'enemies' && ally) continue;
+    out.push({ aura: item.aura, holder: item.holder, from: item.from });
   }
   return out;
 }
@@ -455,13 +532,20 @@ function moddedWeapon(tx: Tx, id: Id, v: CombatantView, row: AttackRow, list: Ar
 export function effectiveView(tx: Tx, id: Id): CombatantView {
   const c = tx.state.combatants[id];
   if (!c) throw new Error(`没有参与者 ${id}`);
-  const formEffect = effectsOf(tx, id).find((e) => !e.suppressed && e.form);
-  const startView = formEffect?.form ? mergeWildShape(c.base, formEffect.form, wildShapeRules(tx, c.base)) : c.base;
-  if (computing.has(id)) return startView;
+  if (computing.has(id)) {
+    const formEffect = effectsOf(tx, id).find((e) => !e.suppressed && e.form);
+    return formEffect?.form ? mergeWildShape(c.base, formEffect.form, wildShapeRules(tx, c.base)) : c.base;
+  }
+  const auras = allActiveAuras(tx);
+  const ver = auras.ver;
+  const posSig = posSigOf(tx, id, auras.staticHolders);
   let cache = viewCache.get(tx);
   if (!cache) viewCache.set(tx, (cache = new Map()));
   const hit = cache.get(id);
-  if (hit && hit.seq === tx.state.seq) return hit.view;
+  if (hit && hit.ver === ver && hit.posSig === posSig) return hit.view;
+
+  const formEffect = effectsOf(tx, id).find((e) => !e.suppressed && e.form);
+  const startView = formEffect?.form ? mergeWildShape(c.base, formEffect.form, wildShapeRules(tx, c.base)) : c.base;
 
   computing.add(id);
   try {
@@ -475,15 +559,17 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
     // 战斗中拔出 / 收起过的武器
     const wield = c.live.wield;
     if (wield && Object.keys(wield).length) v.attacks = v.attacks.map((a) => (a.id in wield ? { ...a, held: wield[a.id] } : a));
+    // 一次性收集当前生效模板，供临时武器 / 武器修正 / 静态修正三处复用
+    const active = activeTemplates(tx, id);
     // 凭空变出来的武器（幽影刃）：先加行，下面的 weaponMods 对它也生效
-    for (const a of activeTemplates(tx, id)) {
+    for (const a of active) {
       for (const w of a.tpl.weaponAdds ?? []) {
         const row = tempWeaponRow(tx, id, v, w, a.effect);
         if (row) v.attacks = [...v.attacks, row];
       }
     }
     // 临时改武器（魔化武器、橡棍术、元素武器）
-    const wmods = activeTemplates(tx, id).flatMap((a) => (a.tpl.weaponMods ?? []).map((m) => ({ m, effect: a.effect })));
+    const wmods = active.flatMap((a) => (a.tpl.weaponMods ?? []).map((m) => ({ m, effect: a.effect })));
     if (wmods.length) v.attacks = v.attacks.map((row) => moddedWeapon(tx, id, v, row, wmods));
     let acBonus = 0;
     let dcBonus = 0;
@@ -528,16 +614,22 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
         }
       }
     };
-    for (const at of activeTemplates(tx, id)) applyStatics(at.tpl.statics, at.effect.source, at.effect);
-    // 灵光授予的静态修正（净化灵光的毒素抗性、勇气灵光的免疫恐慌）：以前只下发 rollMods / triggers，
-    // 静态修正是死数据。距离按「没有地图就当在范围内」保守处理（和 within 的猜测一致）
-    for (const g of aurasCovering(tx, id)) {
-      if (g.aura.requires !== undefined && runBool(g.aura.requires, makeEnv(tx, { self: g.holder })) === false) continue;
-      if (g.holder !== id) {
-        const d = tx.spatial?.distance(g.holder, id);
-        if (typeof d === 'number' && d > auraRadius(tx, g.aura, g.holder)) continue;
+    for (const at of active) applyStatics(at.tpl.statics, at.effect.source, at.effect);
+    // 灵光授予的静态修正（净化灵光的毒素抗性、勇气灵光的免疫恐慌）：仅在存在带静态修正的灵光时遍历
+    if (auras.staticHolders.length) {
+      for (const item of auras.list) {
+        if (!item.hasStatics) continue;
+        if (item.holder === id && !item.aura.includeSelf) continue;
+        const ally = item.side === c.side;
+        if (item.aura.affects === 'allies' && !ally) continue;
+        if (item.aura.affects === 'enemies' && ally) continue;
+        if (item.aura.requires !== undefined && runBool(item.aura.requires, makeEnv(tx, { self: item.holder })) === false) continue;
+        if (item.holder !== id) {
+          const d = tx.spatial?.distance(item.holder, id);
+          if (typeof d === 'number' && d > auraRadius(tx, item.aura, item.holder)) continue;
+        }
+        applyStatics(item.aura.grant.statics, item.holder, undefined);
       }
-      applyStatics(g.aura.grant.statics, g.holder, undefined);
     }
     if (Object.keys(scoreSet).length || Object.keys(scoreBonus).length) {
       v.score = { ...v.score };
@@ -606,7 +698,7 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
         if (typeof r.name === 'string') v.resourceNames = { ...(v.resourceNames ?? {}), [r.id]: r.name };
       }
     }
-    cache.set(id, { seq: tx.state.seq, view: v });
+    cache.set(id, { ver, posSig, view: v });
     return v;
   } finally {
     computing.delete(id);

@@ -14,7 +14,7 @@
  * - 棋子：点一下选中，右键设为目标；能控制的才拖得动，松手吸附到格子，拖的时候显示走了多少尺。选中后方向键一格一格走。
  * - 改动先在本地生效（乐观更新），再发给服务器；服务器广播回来的地图为准。
  */
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LIGHT_CN, WALL_CN, cellsOf, gridSpatial, inPolygon, lightAt, lightCenter, lightEnv, lightMatters, magicDarkBetween, sensesOf, sightWalls, stepBlocked, visibilityPolygon, type LightInput, type Positions, difficultExtra, distToWall, footprint, gridFeet, lineCells, measureOf, moveWalls, nearWall, pathBlockedAt, pathFeet, reachOf, routeAround, type Session, type Wall, type WallKind } from '../../../src/combat';
 import { ZoneDialog } from './ZoneDialog';
 import { cellHit, coveredCells, directional, snapHalf, snapLen, spellTpl, tplLabel, tplOrigin, tplPath, type Tpl } from '../../lib/area';
@@ -272,9 +272,14 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
    * 看过的格子存在自己浏览器里（换了遭遇、DM 重置探索就作废），画成半暗。
    */
   const visionOn = !!map.vision?.on && (!dm || visPreview);
-  const eyes = visionOn
-    ? Object.keys(map.tokens).filter((id) => st.combatants[id] && !st.combatants[id].live.dead && (dm ? st.combatants[id].side === 'party' : combat.canControl(id)))
-    : [];
+  const eyes = useMemo(
+    () =>
+      visionOn
+        ? Object.keys(map.tokens).filter((id) => st.combatants[id] && !st.combatants[id].live.dead && (dm ? st.combatants[id].side === 'party' : combat.canControl(id)))
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visionOn, map.tokens, st.combatants, dm, remote.owners, remote.me],
+  );
   const wallsKey = Object.entries(st.walls ?? {}).map(([id, w]) => `${id}:${w.a[0]},${w.a[1]}-${w.b[0]},${w.b[1]}:${w.kind}:${w.open ? 1 : 0}`).join('|');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const sw = useMemo(() => sightWalls(st.walls), [wallsKey]);
@@ -341,36 +346,71 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
   const sensesKey = visionOn && lit ? eyes.map((id) => `${id}:${JSON.stringify(sensesOf(st, id) ?? null)}`).join('|') : '';
   /**
    * 开着光照时每只眼睛看得见的格子（墙挡的范围里）分三档：3 = 明亮、2 = 微光、1 = 只靠黑暗视觉 / 盲视看得见（画得灰一些）。
-   * 规则和引擎的 seesWith 一样：黑暗里要黑暗视觉够得着，魔法黑暗（包括隔着它）只有魔鬼视界、真实视觉、盲视行
+   * 规则和引擎的 seesWith 一样：黑暗里要黑暗视觉够得着，魔法黑暗（包括隔着它）只有魔鬼视界、真实视觉、盲视行。
+   * 优化：多只眼睛共享一份 visBounds 格子亮度缓存表（lightAt 与眼睛无关），且每只眼睛先按 visPolys[i] 的 AABB 裁剪候选格。
    */
   const eyeTones = useMemo(() => {
     if (!visionOn || !lit) return [];
-    const diag = measureOf(map.grid);
-    const hasMD = [...lenv.zoneCells.values()].some((l) => l.includes('magicDark'));
+    const diag = diagonal;
+    const hasMD = lenv.hasMagicDark;
+    const bw = visBounds.x1 - visBounds.x0;
+    const bh = visBounds.y1 - visBounds.y0;
+    // 0 = 未算, 1 = magicDark, 2 = dark, 3 = dim, 4 = bright
+    const lightCache = new Uint8Array(Math.max(0, bw * bh));
+    const ptBuf = { x: 0, y: 0 };
     return eyes.map((id, i) => {
       const poly = visPolys[i], me = posOf(id), sen = sensesOf(st, id);
       const tones = new Map<string, number>();
-      for (let y = visBounds.y0; y < visBounds.y1; y++) {
-        for (let x = visBounds.x0; x < visBounds.x1; x++) {
-          const c = { x: x + 0.5, y: y + 0.5 };
-          if (!poly || !inPolygon(c, poly)) continue;
-          const dx = Math.max(0, x - (me.x + me.s - 1), me.x - x), dy = Math.max(0, y - (me.y + me.s - 1), me.y - y);
-          const ft = gridFeet(dx, dy, diag);
-          const within = (n?: number) => !!n && ft <= n;
-          const lv = lightAt(c, lenv);
+      if (!poly || poly.length < 3) return tones;
+      const box = polyCellBounds(poly, visBounds);
+      if (!box) return tones;
+      const maxMagicSense = Math.max(sen?.devilsight ?? 0, sen?.truesight ?? 0, sen?.blindsight ?? 0);
+      const maxDarkSense = Math.max(sen?.darkvision ?? 0, maxMagicSense);
+      const meX1 = me.x + me.s - 1, meY1 = me.y + me.s - 1;
+      for (let y = box.y0; y < box.y1; y++) {
+        ptBuf.y = y + 0.5;
+        const rowOff = (y - visBounds.y0) * bw;
+        for (let x = box.x0; x < box.x1; x++) {
+          ptBuf.x = x + 0.5;
+          if (!inPolygon(ptBuf, poly)) continue;
+          const idx = rowOff + (x - visBounds.x0);
+          let code = lightCache[idx];
+          if (!code) {
+            const lv = lightAt(ptBuf, lenv);
+            code = lv === 'bright' ? 4 : lv === 'dim' ? 3 : lv === 'dark' ? 2 : 1;
+            lightCache[idx] = code;
+          }
           let t = 0;
-          if (lv === 'magicDark' || (hasMD && magicDarkBetween(me, { x, y, s: 1 }, lenv))) t = within(sen?.devilsight) || within(sen?.truesight) || within(sen?.blindsight) ? 1 : 0;
-          else if (lv === 'bright') t = 3;
-          else if (lv === 'dim') t = 2;
-          else t = within(sen?.darkvision) || within(sen?.devilsight) || within(sen?.truesight) || within(sen?.blindsight) ? 1 : 0;
+          if (code === 1 || (hasMD && magicDarkBetween(me, { x, y, s: 1 }, lenv))) {
+            if (maxMagicSense > 0) {
+              const dx = Math.max(0, x - meX1, me.x - x), dy = Math.max(0, y - meY1, me.y - y);
+              if (gridFeet(dx, dy, diag) <= maxMagicSense) t = 1;
+            }
+          } else if (code === 4) {
+            t = 3;
+          } else if (code === 3) {
+            t = 2;
+          } else if (maxDarkSense > 0) {
+            const dx = Math.max(0, x - meX1, me.x - x), dy = Math.max(0, y - meY1, me.y - y);
+            if (gridFeet(dx, dy, diag) <= maxDarkSense) t = 1;
+          }
           if (t) tones.set(`${x},${y}`, t);
         }
       }
       return tones;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visionOn, lit, visPolys, lenv, sensesKey, visBounds]);
-  const seen = (id: string) => !visionOn || eyes.includes(id) || eyes.some((e) => sp.canSee(e, id) === true);
+  }, [visionOn, lit, visPolys, lenv, sensesKey, visBounds, diagonal]);
+  /** 视线可见棋子集合缓存：避免平移/缩放/悬停每帧重复跑 sp.canSee */
+  const seenSet = useMemo(() => {
+    if (!visionOn) return null;
+    const out = new Set<string>(eyes);
+    for (const id of Object.keys(map.tokens)) {
+      if (out.has(id) || !st.combatants[id]) continue;
+      if (eyes.some((e) => sp.canSee(e, id) === true)) out.add(id);
+    }
+    return out;
+  }, [visionOn, eyes, map.tokens, st.combatants, sp]);
   // 看过的格子：同时持久化在服务器与 localStorage，刷新页面或换设备不再丢失
   const exploredKey = map.vision?.on ? `vtt-explored:${remote.id}:${remote.me}:${dm ? 'dm' : ''}:${map.vision.epoch ?? 0}` : '';
   const serverExpKey = dm ? `${remote.me}:dm` : String(remote.me);
@@ -408,10 +448,19 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     if (lit) {
       for (const t of eyeTones) for (const k of t.keys()) if (!explored.has(k)) add.push(k);
     } else {
-      for (let y = visBounds.y0; y < visBounds.y1; y++) {
-        for (let x = visBounds.x0; x < visBounds.x1; x++) {
-          const k = `${x},${y}`;
-          if (!explored.has(k) && visPolys.some((pl) => inPolygon({ x: x + 0.5, y: y + 0.5 }, pl))) add.push(k);
+      const added = new Set<string>();
+      const ptBuf = { x: 0, y: 0 };
+      for (const pl of visPolys) {
+        const box = polyCellBounds(pl, visBounds);
+        if (!box) continue;
+        for (let y = box.y0; y < box.y1; y++) {
+          ptBuf.y = y + 0.5;
+          for (let x = box.x0; x < box.x1; x++) {
+            const k = `${x},${y}`;
+            if (explored.has(k) || added.has(k)) continue;
+            ptBuf.x = x + 0.5;
+            if (inPolygon(ptBuf, pl)) { added.add(k); add.push(k); }
+          }
         }
       }
     }
@@ -431,36 +480,61 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visPolys, eyeTones, exploredKey, visBounds]);
   /** 遮罩：没看过的全黑，看过的半暗，看得见的透明（开着光照时按亮度分档） */
-  const polyPath = (pl: Array<{ x: number; y: number }>) => pl.map((p, i) => `${i ? 'L' : 'M'}${map.grid.ox + p.x * g} ${map.grid.oy + p.y * g}`).join('') + 'Z';
-  const cellPath = (keys: Iterable<string>) => {
-    let d = '';
-    for (const k of keys) { const [x, y] = k.split(',').map(Number); d += `M${map.grid.ox + x * g} ${map.grid.oy + y * g}h${g}v${g}h${-g}Z`; }
-    return d;
-  };
-  const visPath = visPolys.map(polyPath).join('');
+  const visPolyPaths = useMemo(
+    () => visPolys.map((pl) => pl.map((p, i) => `${i ? 'L' : 'M'}${map.grid.ox + p.x * g} ${map.grid.oy + p.y * g}`).join('') + 'Z'),
+    [visPolys, map.grid.ox, map.grid.oy, g],
+  );
+  const visPath = useMemo(() => visPolyPaths.join(''), [visPolyPaths]);
+  const cellPath = (keys: Iterable<string>) => mergedCellKeysPath(keys, map.grid.ox, map.grid.oy, g);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const exploredPath = useMemo(() => cellPath(explored), [explored, map.grid.ox, map.grid.oy, g]);
   const tonePaths = useMemo(
-    () => eyeTones.map((t) => [1, 2, 3].map((n) => cellPath([...t].filter(([, v]) => v === n).map(([k]) => k)))),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => eyeTones.map((t) => {
+      const b1: string[] = [], b2: string[] = [], b3: string[] = [];
+      for (const [k, v] of t) {
+        if (v === 1) b1.push(k);
+        else if (v === 2) b2.push(k);
+        else if (v === 3) b3.push(k);
+      }
+      return [
+        b1.length ? mergedCellKeysPath(b1, map.grid.ox, map.grid.oy, g) : '',
+        b2.length ? mergedCellKeysPath(b2, map.grid.ox, map.grid.oy, g) : '',
+        b3.length ? mergedCellKeysPath(b3, map.grid.ox, map.grid.oy, g) : '',
+      ];
+    }),
     [eyeTones, map.grid.ox, map.grid.oy, g],
   );
   /** DM（没在预览时）：地图不是全亮的话，把暗处压暗一点，看得出光照到哪 */
   const dmShade = useMemo(() => {
     if (!dm || visionOn || !lit) return null;
     const dim: string[] = [], dark: string[] = [];
+    const ptBuf = { x: 0, y: 0 };
     for (let y = visBounds.y0; y < visBounds.y1; y++) {
+      ptBuf.y = y + 0.5;
       for (let x = visBounds.x0; x < visBounds.x1; x++) {
-        const lv = lightAt({ x: x + 0.5, y: y + 0.5 }, lenv);
+        ptBuf.x = x + 0.5;
+        const lv = lightAt(ptBuf, lenv);
         if (lv === 'dim') dim.push(`${x},${y}`); else if (lv !== 'bright') dark.push(`${x},${y}`);
       }
     }
-    return { dim: cellPath(dim), dark: cellPath(dark) };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return { dim: mergedCellKeysPath(dim, map.grid.ox, map.grid.oy, g), dark: mergedCellKeysPath(dark, map.grid.ox, map.grid.oy, g) };
   }, [dm, visionOn, lit, lenv, visBounds, map.grid.ox, map.grid.oy, g]);
-  const tokens = Object.entries(map.tokens).filter(([id, t]) => st.combatants[id] && visible(id) && (dm || !fog || combat.canControl(id) || !inFog(id, t)) && seen(id));
+  const tokens = useMemo(() => {
+    const hiddenSet = dm ? null : new Set(remote.hidden);
+    return Object.entries(map.tokens).filter(([id, t]) => {
+      if (!st.combatants[id]) return false;
+      if (hiddenSet?.has(id)) return false;
+      if (!dm && fog && !combat.canControl(id) && inFog(id, t)) return false;
+      return !seenSet || seenSet.has(id);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map.tokens, st, dm, remote.hidden, remote.owners, remote.me, fog, fogOpenSet, seenSet, s]);
   // 玩家看不见的怪物、NPC（迷雾、视线挡着）：先攻条、参与者列表、人物框、骰子动画也跟着藏（combat.isHidden）；队友照样列着
-  const unseenKey = dm ? '' : Object.keys(map.tokens).filter((id) => st.combatants[id] && st.combatants[id].side !== 'party' && !tokens.some(([t]) => t === id)).sort().join('|');
+  const unseenKey = useMemo(() => {
+    if (dm) return '';
+    const visIds = new Set(tokens.map(([id]) => id));
+    return Object.keys(map.tokens).filter((id) => st.combatants[id] && st.combatants[id].side !== 'party' && !visIds.has(id)).sort().join('|');
+  }, [dm, map.tokens, st.combatants, tokens]);
   useEffect(() => { if (!dm) combat.setUnseen(unseenKey ? unseenKey.split('|') : []); }, [dm, unseenKey]);
   /** 某个点（格子坐标）是否已探索或当前可见 */
   const ptKnown = (p: { x: number; y: number }) =>
@@ -474,25 +548,37 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     ].flatMap((q) => [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]].map(([dx, dy]) => ({ x: q.x + dx, y: q.y + dy })));
     return pts.some(ptKnown);
   };
-  const doorKnown = wallKnown;
-  /** 选中的棋子在哪些敌人的触及范围里：把那些敌人的触及范围框出来（走出去会被借机攻击） */
-  const threats = useMemo(() => {
-    const id = ui.selected, me = id ? map.tokens[id] : undefined, c = id ? st.combatants[id] : undefined;
-    if (!id || !me || !c || c.live.dead) return [];
-    const out: Array<{ id: string; x: number; y: number; w: number }> = [];
-    for (const [eid, t] of tokens) {
-      const e = st.combatants[eid];
-      if (eid === id || e.live.dead || e.side === c.side) continue;
-      const reach = s.peek((tx) => reachOf(tx, eid));
-      if (reach == null) continue;
-      const m = footprint(s.view(eid).size);
-      const d = combat.distance(id, eid);
-      if (d == null || d > reach) continue;
-      const r = reach / 5;
-      out.push({ id: eid, x: t.x - r, y: t.y - r, w: m + 2 * r });
+  /** 已知门 ID 集合缓存（null 表示未开视线、全部门已知），避免每帧对每扇门重复多边形检测 */
+  const knownDoorIds = useMemo(() => {
+    if (!visionOn) return null;
+    const out = new Set<string>();
+    for (const w of Object.values(st.walls ?? {})) {
+      if (w.kind === 'door' && wallKnown(w)) out.add(w.id);
     }
     return out;
-  }, [ui.selected, map.tokens, s, diagonal]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visionOn, st.walls, explored, visPolys]);
+  /** 选中的棋子在哪些敌人的触及范围里：把那些敌人的触及范围框出来（走出去会被借机攻击），单次 s.read 复用同一只读 Tx */
+  const threats = useMemo<Array<{ id: string; x: number; y: number; w: number }>>(() => {
+    const id = ui.selected, me = id ? map.tokens[id] : undefined, c = id ? st.combatants[id] : undefined;
+    if (!id || !me || !c || c.live.dead) return [];
+    return s.read((tx) => {
+      const out: Array<{ id: string; x: number; y: number; w: number }> = [];
+      for (const [eid, t] of tokens) {
+        const e = st.combatants[eid];
+        if (eid === id || e.live.dead || e.side === c.side) continue;
+        const reach = reachOf(tx, eid);
+        if (reach == null) continue;
+        const m = footprint(s.view(eid).size);
+        const d = combat.distance(id, eid);
+        if (d == null || d > reach) continue;
+        const r = reach / 5;
+        out.push({ id: eid, x: t.x - r, y: t.y - r, w: m + 2 * r });
+      }
+      return out;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ui.selected, tokens, st, s, diagonal]);
   const offMap = Object.keys(st.combatants).filter((id) => !map.tokens[id] && visible(id) && (dm || combat.canControl(id)));
 
   /* ───── 范围法术的模板 ───── */
@@ -930,15 +1016,61 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     setDrag({ kind: 'token', id, n: footprint(s.view(id).size), from: t, at: t });
   };
 
+  const doorClickRef = useRef(doorClick);
+  doorClickRef.current = doorClick;
+  const onDoorClickStable = useCallback((w: Wall, shiftKey: boolean) => doorClickRef.current(w, shiftKey), []);
+
   /* ───── 画 ───── */
+  /** 网格路径缓存：使用 vectorEffect="non-scaling-stroke" 避免缩放时重建整张网格 d 字符串 */
   const gridLines = useMemo(() => {
     if (!map.grid.show) return null;
     const { ox, oy, cols, rows } = map.grid;
     let d = '';
     for (let i = 0; i <= cols; i++) d += `M${ox + i * g} ${oy}V${oy + rows * g}`;
     for (let j = 0; j <= rows; j++) d += `M${ox} ${oy + j * g}H${ox + cols * g}`;
-    return <path d={d} className="map-grid" strokeWidth={1 / view.k} style={map.grid.line ? { stroke: map.grid.line, strokeOpacity: 1 } : undefined} />;
-  }, [map.grid, g, view.k]);
+    return <path d={d} className="map-grid" strokeWidth={1} vectorEffect="non-scaling-stroke" style={map.grid.line ? { stroke: map.grid.line, strokeOpacity: 1 } : undefined} />;
+  }, [map.grid.show, map.grid.ox, map.grid.oy, map.grid.cols, map.grid.rows, map.grid.line, g]);
+
+  /** 线条点串预拼接缓存，配合 StrokesLayer 避免平移/缩放/悬停时每帧重算 pts.join(' ') */
+  const strokeViews = useMemo<StrokeView[]>(
+    () => map.strokes.map((x) => ({ id: x.id, color: x.color, width: x.width, points: x.pts.join(' ') })),
+    [map.strokes],
+  );
+  const erasingIds = drag?.kind === 'erase' ? drag.ids : null;
+
+  /** 区域路径与标签位置缓存，避免每帧重新解析格子与生成 cellsPath */
+  const zoneGeoms = useMemo(() => {
+    const ox = map.grid.ox, oy = map.grid.oy;
+    return Object.values(st.zones ?? {}).map((z) => {
+      const pathD = mergedCellKeysPath(z.cells, ox, oy, g);
+      const tpl = z.tpl as Tpl | undefined;
+      const tplD = tpl ? tplPath(tpl) : '';
+      let lb: { x: number; y: number };
+      if (tpl) {
+        lb = tplLabel(tpl, g);
+      } else {
+        const first = z.cells[0] ?? '0,0';
+        const comma = first.indexOf(',');
+        const fx = comma >= 0 ? Number(first.slice(0, comma)) : 0;
+        const fy = comma >= 0 ? Number(first.slice(comma + 1)) : 0;
+        lb = { x: ox + (fx + 0.5) * g, y: oy + (fy + 0.5) * g };
+      }
+      return { z, pathD, tplD, lb };
+    });
+  }, [st.zones, map.grid.ox, map.grid.oy, g]);
+
+  /** 静止形状的覆盖格与轮廓路径缓存（仅对正在拖动/旋转的单个形状实时重算） */
+  const staticShapeGeoms = useMemo(() => {
+    const out = new Map<string, { cellsD: string; outlineD: string; lb: { x: number; y: number; text: string } }>();
+    for (const x of map.shapes ?? []) {
+      out.set(x.id, {
+        cellsD: cellsPath(coveredCells(x.tpl, map.grid), map.grid),
+        outlineD: tplPath(x.tpl),
+        lb: tplLabel(x.tpl, g),
+      });
+    }
+    return out;
+  }, [map.shapes, map.grid, g]);
 
   const bgUrl = (id: string) => new URL('api/', document.baseURI).pathname + `encounters/${remote.id}/bg?v=${id}`;
   /** 底图现在的样子（正在拖的按拖到的算） */
@@ -973,27 +1105,38 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
     if (drag?.kind === 'shapeRot' && drag.id === x.id && 'dir' in x.tpl) return { ...x.tpl, dir: drag.dir };
     return x.tpl;
   };
-  /** 每个人身上的状态（棋子角标与悬浮窗用） */
-  const effOf: Record<string, string[]> = {};
-  const rawEffOf: Record<string, Array<(typeof st.effects)[string]>> = {};
-  const concOf: Record<string, (typeof st.effects)[string]> = {};
-  const proneOf: Record<string, boolean> = {};
-  for (const e of Object.values(st.effects)) {
-    if (e.suppressed) continue;
-    if (e.key === 'concentration') { concOf[e.bearer] = e; continue; }
-    const lb = effectLabel(e.name);
-    if (lb.cond === '倒地' || isCondition(e.key, '倒地') || isCondition(e.origin?.ref, '倒地')) proneOf[e.bearer] = true;
-    (effOf[e.bearer] ??= []).push(lb.text);
-    (rawEffOf[e.bearer] ??= []).push(e);
-  }
-  // 当前回合的人这一回合走过的路（服务器记的；换人 / 换轮作废）
-  const trail = (() => {
+  /** 每个人身上的状态（棋子角标与悬浮窗用），按 st.effects 缓存 */
+  const { effOf, rawEffOf, concOf, proneOf } = useMemo(() => {
+    const effOf: Record<string, string[]> = {};
+    const rawEffOf: Record<string, Array<(typeof st.effects)[string]>> = {};
+    const concOf: Record<string, (typeof st.effects)[string]> = {};
+    const proneOf: Record<string, boolean> = {};
+    for (const e of Object.values(st.effects)) {
+      if (e.suppressed) continue;
+      if (e.key === 'concentration') { concOf[e.bearer] = e; continue; }
+      const lb = effectLabel(e.name);
+      if (lb.cond === '倒地' || isCondition(e.key, '倒地') || isCondition(e.origin?.ref, '倒地')) proneOf[e.bearer] = true;
+      (effOf[e.bearer] ??= []).push(lb.text);
+      (rawEffOf[e.bearer] ??= []).push(e);
+    }
+    return { effOf, rawEffOf, concOf, proneOf };
+  }, [st.effects]);
+  // 当前回合的人这一回合走过的路（服务器记的；换人 / 换轮作废），缓存折线与尺数避免缩放/悬停重算
+  const trailGeom = useMemo(() => {
     const tr = map.trail;
     if (!tr || st.round === null || tr.id !== current || tr.key !== `${st.round}:${st.turnIndex}` || !tokens.some(([id]) => id === tr.id) || tr.cells.length < 2) return null;
     // 开着视线：别人走过的路不画（会把黑暗里走的那段露出来）
     if (visionOn && !eyes.includes(tr.id)) return null;
-    return { ...tr, n: footprint(s.view(tr.id).size) };
-  })();
+    const n = footprint(s.view(tr.id).size);
+    const half = (n * g) / 2;
+    const pts = tr.cells.map((c) => `${map.grid.ox + c.x * g + half},${map.grid.oy + c.y * g + half}`).join(' ');
+    const last = tr.cells[tr.cells.length - 1];
+    // 困难地形多花的也算上（每段按引擎同样的直线逐格走）
+    const steps = tr.cells.flatMap((c, i) => (i ? lineCells(tr.cells[i - 1], c).slice(1) : [c]));
+    const ft = Math.round(pathFeet(tr.cells, diagonal) + difficultExtra(st.zones, steps, n, st.terrain));
+    return { pts, lx: map.grid.ox + last.x * g + half, ly: map.grid.oy + last.y * g, ft };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map.trail, st.round, st.turnIndex, current, tokens, visionOn, eyes, s, st.zones, st.terrain, diagonal, map.grid.ox, map.grid.oy, g]);
   const aimed: Record<string, number> = {};
   for (const p of ui.aim?.picks ?? []) aimed[p] = (aimed[p] ?? 0) + 1;
 
@@ -1006,23 +1149,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       open = new Set(open);
       for (const k of fogDrag) if (fogOpen) open.add(k); else open.delete(k);
     }
-    const rows = new Map<number, number[]>();
-    for (const k of open) {
-      const [x, y] = k.split(',').map(Number);
-      const r = rows.get(y);
-      if (r) r.push(x); else rows.set(y, [x]);
-    }
-    let d = `M0 0H${worldW}V${worldH}H0Z`;
-    for (const [y, xs] of rows) {
-      xs.sort((a, b) => a - b);
-      for (let i = 0; i < xs.length; ) {
-        let j = i;
-        while (j + 1 < xs.length && xs[j + 1] === xs[j] + 1) j++;
-        d += `M${map.grid.ox + xs[i] * g} ${map.grid.oy + y * g}h${(j - i + 1) * g}v${g}h${-(j - i + 1) * g}Z`;
-        i = j + 1;
-      }
-    }
-    return d;
+    return `M0 0H${worldW}V${worldH}H0Z` + mergedCellKeysPath(open, map.grid.ox, map.grid.oy, g);
   }, [fog, fogOpenSet, fogDrag, fogOpen, worldW, worldH, map.grid.ox, map.grid.oy, g]);
 
   /** 底图困难地形：每行相邻的格子并成一段画斜线底纹；DM 正在刷的也算上 */
@@ -1034,23 +1161,7 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
       for (const k of roughDrag) if (roughAdd) cells.add(k); else cells.delete(k);
     }
     if (!cells.size) return null;
-    const rows = new Map<number, number[]>();
-    for (const k of cells) {
-      const [x, y] = k.split(',').map(Number);
-      const r = rows.get(y);
-      if (r) r.push(x); else rows.set(y, [x]);
-    }
-    let d = '';
-    for (const [y, xs] of rows) {
-      xs.sort((a, b) => a - b);
-      for (let i = 0; i < xs.length; ) {
-        let j = i;
-        while (j + 1 < xs.length && xs[j + 1] === xs[j] + 1) j++;
-        d += `M${map.grid.ox + xs[i] * g} ${map.grid.oy + y * g}h${(j - i + 1) * g}v${g}h${-(j - i + 1) * g}Z`;
-        i = j + 1;
-      }
-    }
-    return d;
+    return mergedCellKeysPath(cells, map.grid.ox, map.grid.oy, g);
   }, [st.terrain, roughDrag, roughAdd, map.grid.ox, map.grid.oy, g]);
 
   /** 移动工具面板：选中的形状（可以设为区域）、地图上的区域清单 */
@@ -1357,27 +1468,18 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
               );
             })}
             {gridLines}
-            {map.strokes.map((x) => (
-              <polyline
-                key={x.id} data-stroke={x.id} points={x.pts.join(' ')} fill="none" stroke={x.color} strokeWidth={x.width}
-                strokeLinecap="round" strokeLinejoin="round"
-                className={drag?.kind === 'erase' && drag.ids.has(x.id) ? 'erasing' : undefined}
-                style={{ pointerEvents: tool === 'erase' ? 'stroke' : 'none' }}
-              />
-            ))}
-            {Object.values(st.zones ?? {}).map((z) => {
-              const cells = z.cells.map((k) => { const [x, y] = k.split(',').map(Number); return { x, y }; });
-              const tpl = z.tpl as Tpl | undefined;
-              const lb = tpl ? tplLabel(tpl, g) : { x: map.grid.ox + (cells[0].x + 0.5) * g, y: map.grid.oy + (cells[0].y + 0.5) * g };
+            <StrokesLayer strokes={strokeViews} erasingIds={erasingIds} eraseMode={tool === 'erase'} />
+            {zoneGeoms.map(({ z, pathD, tplD, lb }) => {
+              const movable = zoneMovable(z);
               return (
                 <g key={z.id} className={'map-zone' + (z.difficult ? ' rough' : '') + (drag?.kind === 'zoneMove' && drag.id === z.id ? ' moving' : '')}
                   transform={drag?.kind === 'zoneMove' && drag.id === z.id ? `translate(${drag.d.x * g} ${drag.d.y * g})` : undefined}>
-                  <path d={cellsPath(cells, map.grid)} className="zcells"
-                    style={tool === 'move' && zoneMovable(z) ? { pointerEvents: 'fill', cursor: 'move' } : undefined}
+                  <path d={pathD} className="zcells"
+                    style={tool === 'move' && movable ? { pointerEvents: 'fill', cursor: 'move' } : undefined}
                     onPointerDown={(e) => zoneDown(e, z.id)} onContextMenu={(e) => zoneMenu(e, z.id)}>
-                    {zoneMovable(z) && <title>{`${z.name}：拖动挪位置${dm ? '，右键编辑' : '，右键撤掉'}`}</title>}
+                    {movable && <title>{`${z.name}：拖动挪位置${dm ? '，右键编辑' : '，右键撤掉'}`}</title>}
                   </path>
-                  {tpl && <path d={tplPath(tpl)} className="zline" strokeWidth={2 / view.k} strokeDasharray={`${8 / view.k} ${4 / view.k}`} />}
+                  {tplD && <path d={tplD} className="zline" strokeWidth={2 / view.k} strokeDasharray={`${8 / view.k} ${4 / view.k}`} />}
                   <text className={'map-dist zname' + (dm ? ' del' : '')} fontSize={13 / view.k} x={lb.x} y={lb.y - 16 / view.k}
                     style={{ pointerEvents: dm ? 'auto' : 'none' }}
                     onPointerDown={(e) => e.stopPropagation()}
@@ -1387,29 +1489,12 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
                 </g>
               );
             })}
-            {Object.values(st.walls ?? {}).map((w) => {
-              const [x1, y1, x2, y2] = [map.grid.ox + w.a[0] * g, map.grid.oy + w.a[1] * g, map.grid.ox + w.b[0] * g, map.grid.oy + w.b[1] * g];
-              const doorHit = w.kind === 'door' && tool === 'move' && !placing && !ui.aim && !ui.tp && (dm || !w.locked || !!w.open) && doorKnown(w);
-              const tip = w.kind === 'door'
-                ? (w.open ? '开着的门' : w.locked ? '锁着的门' : '关着的门') + (dm ? '：点击开关，按住 Shift 点击上锁 / 开锁' : w.locked && !w.open ? '' : '：点击开关（要站在门边）')
-                : WALL_CN[w.kind];
-              return (
-                <g key={w.id} className={`map-wall ${w.kind}${w.open ? ' open' : ''}${w.locked ? ' locked' : ''}${tool === 'wall' && wallDel ? ' del' : ''}`}>
-                  <line x1={x1} y1={y1} x2={x2} y2={y2} className="wl" strokeWidth={g * (w.kind === 'door' && w.open ? 0.05 : w.kind === 'low' ? 0.08 : 0.12)}
-                    strokeDasharray={w.kind === 'door' && w.open ? `${g * 0.12} ${g * 0.1}` : w.kind === 'low' ? `${g * 0.2} ${g * 0.08}` : undefined}>
-                    <title>{tip}</title>
-                  </line>
-                  {w.kind === 'window' && <line x1={x1} y1={y1} x2={x2} y2={y2} className="wl2" strokeWidth={g * 0.04} />}
-                  {w.kind === 'door' && w.locked && <circle cx={(x1 + x2) / 2} cy={(y1 + y2) / 2} r={g * 0.11} className="lock" strokeWidth={g * 0.04} />}
-                  {doorHit && (
-                    <line x1={x1} y1={y1} x2={x2} y2={y2} className="hit" strokeWidth={g * 0.4}
-                      onPointerDown={(e) => e.stopPropagation()} onClick={(e) => doorClick(w, e.shiftKey)}>
-                      <title>{tip}</title>
-                    </line>
-                  )}
-                </g>
-              );
-            })}
+            <WallsLayer
+              walls={st.walls} ox={map.grid.ox} oy={map.grid.oy} g={g}
+              canClickDoor={tool === 'move' && !placing && !ui.aim && !ui.tp}
+              dm={dm} wallDelMode={tool === 'wall' && wallDel}
+              knownDoorIds={knownDoorIds} onDoorClick={onDoorClickStable}
+            />
             {tool === 'wall' && dm && !wallDel && corner && (
               <g className={`map-wall preview ${wallKind}`}>
                 {chain && (
@@ -1424,13 +1509,17 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
                 strokeWidth={2 / view.k} strokeDasharray={`${6 / view.k} ${4 / view.k}`}><title>{name(t.id)} 的触及范围（离开将引发借机攻击）</title></rect>
             ))}
             {(map.shapes ?? []).map((x) => {
-              const tpl = tplOf(x);
-              const lb = tplLabel(tpl, g);
+              const liveDrag = (drag?.kind === 'shapeMove' || drag?.kind === 'shapeRot') && drag.id === x.id;
+              const tpl = liveDrag ? tplOf(x) : x.tpl;
+              const geom = liveDrag ? null : staticShapeGeoms.get(x.id);
+              const cellsD = geom ? geom.cellsD : cellsPath(coveredCells(tpl, map.grid), map.grid);
+              const outlineD = geom ? geom.outlineD : tplPath(tpl);
+              const lb = geom ? geom.lb : tplLabel(tpl, g);
               const mine = dm || x.by === remote.me;
               return (
                 <g key={x.id} className={'map-shape' + (drag?.kind === 'erase' && drag.ids.has(x.id) ? ' erasing' : '') + (selShape === x.id ? ' sel' : '') + (mine && tool === 'move' ? ' mine' : '')}>
-                  <path d={cellsPath(coveredCells(tpl, map.grid), map.grid)} fill={x.color} fillOpacity={0.16} className="cells" />
-                  <path d={tplPath(tpl)} data-shape={x.id} fill={x.color} fillOpacity={0.14} stroke={x.color} strokeWidth={(selShape === x.id ? 3 : 2) / view.k}
+                  <path d={cellsD} fill={x.color} fillOpacity={0.16} className="cells" />
+                  <path d={outlineD} data-shape={x.id} fill={x.color} fillOpacity={0.14} stroke={x.color} strokeWidth={(selShape === x.id ? 3 : 2) / view.k}
                     onPointerDown={(e) => shapeDown(e, x.id, x.by)}
                     style={{ pointerEvents: tool === 'erase' || (tool === 'move' && !ui.aim && !placing) ? 'visiblePainted' : 'none' }} />
                   <OriginDot t={tpl} k={view.k} color={x.color} />
@@ -1455,44 +1544,22 @@ export function MapView({ s, ui, remote, name }: { s: Session; ui: CombatUi; rem
                 </g>
               );
             })()}
-            {trail && (() => {
-              // 这一回合走过的路：格子中心连起来
-              const half = (trail.n * g) / 2;
-              const pts = trail.cells.map((c) => `${map.grid.ox + c.x * g + half},${map.grid.oy + c.y * g + half}`).join(' ');
-              const last = trail.cells[trail.cells.length - 1];
-              // 困难地形多花的也算上（每段按引擎同样的直线逐格走）
-              const steps = trail.cells.flatMap((c, i) => (i ? lineCells(trail.cells[i - 1], c).slice(1) : [c]));
-              const ft = pathFeet(trail.cells, diagonal) + difficultExtra(st.zones, steps, trail.n, st.terrain);
-              return (
-                <g className="map-trail">
-                  <polyline points={pts} fill="none" strokeWidth={3 / view.k} strokeDasharray={`${2 / view.k} ${6 / view.k}`} strokeLinecap="round" />
-                  <text className="map-dist" fontSize={12 / view.k} x={map.grid.ox + last.x * g + half} y={map.grid.oy + last.y * g - 4 / view.k}>本回合 {Math.round(ft)} 尺</text>
-                </g>
-              );
-            })()}
+            {trailGeom && (
+              <g className="map-trail">
+                <polyline points={trailGeom.pts} fill="none" strokeWidth={3 / view.k} strokeDasharray={`${2 / view.k} ${6 / view.k}`} strokeLinecap="round" />
+                <text className="map-dist" fontSize={12 / view.k} x={trailGeom.lx} y={trailGeom.ly - 4 / view.k}>本回合 {trailGeom.ft} 尺</text>
+              </g>
+            )}
             {drag?.kind === 'pen' && <polyline points={drag.pts.join(' ')} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" />}
             {roughPath && <path d={roughPath} className="map-rough" fill="url(#map-rough-hatch)" />}
             {fogPath && <path d={fogPath} fillRule="evenodd" className={'map-fog' + (dm ? ' dm' : '')} />}
-            {visionOn && (() => {
-              const vx = map.grid.ox + (visBounds.x0 - 1) * g;
-              const vy = map.grid.oy + (visBounds.y0 - 1) * g;
-              const vw = (visBounds.x1 - visBounds.x0 + 2) * g;
-              const vh = (visBounds.y1 - visBounds.y0 + 2) * g;
-              return (
-                <>
-                  <defs>
-                    {lit && visPolys.map((pl, i) => <clipPath key={i} id={`map-eye-${i}`}><path d={polyPath(pl)} /></clipPath>)}
-                    <mask id="map-vis-mask" maskUnits="userSpaceOnUse" x={vx} y={vy} width={vw} height={vh}>
-                      <rect x={vx} y={vy} width={vw} height={vh} fill="white" />
-                      {exploredPath && <path d={exploredPath} fill="#8c8c8c" />}
-                      {!lit && visPath && <path d={visPath} fill="black" />}
-                      {lit && [0, 1, 2].map((n) => tonePaths.map((tp, i) => tp[n] && <path key={`${n}-${i}`} d={tp[n]} fill={TONE[n]} clipPath={`url(#map-eye-${i})`} />))}
-                    </mask>
-                  </defs>
-                  <rect className={'map-vision' + (dm ? ' dm' : '')} mask="url(#map-vis-mask)" x={vx} y={vy} width={vw} height={vh} />
-                </>
-              );
-            })()}
+            {visionOn && (
+              <VisionMaskLayer
+                ox={map.grid.ox} oy={map.grid.oy} g={g} visBounds={visBounds}
+                lit={lit} visPolyPaths={visPolyPaths} visPath={visPath}
+                exploredPath={exploredPath} tonePaths={tonePaths} dm={dm}
+              />
+            )}
             {dmShade && (
               <g className="map-shade">
                 {dmShade.dark && <path d={dmShade.dark} className="dark" />}
@@ -1904,9 +1971,170 @@ const sameCell = (a: { x: number; y: number }, b: { x: number; y: number }) => a
 /** 平移一个形状 */
 const shiftTpl = (t: Tpl, dx: number, dy: number): Tpl => (t.shape === 'circle' ? { ...t, cx: t.cx + dx, cy: t.cy + dy } : { ...t, x: t.x + dx, y: t.y + dy });
 
-/** 一串格子 → 一条 SVG 路径（每格一个方块） */
-const cellsPath = (cells: Array<{ x: number; y: number }>, gr: { size: number; ox: number; oy: number }) =>
-  cells.map((c) => `M${gr.ox + c.x * gr.size} ${gr.oy + c.y * gr.size}h${gr.size}v${gr.size}h${-gr.size}Z`).join('');
+/** 计算多边形在 visBounds 内的整数格 AABB 裁剪范围 [x0, x1) × [y0, y1) */
+function polyCellBounds(
+  poly: Array<{ x: number; y: number }>,
+  bounds: { x0: number; y0: number; x1: number; y1: number },
+): { x0: number; y0: number; x1: number; y1: number } | null {
+  if (!poly.length) return null;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  const x0 = Math.max(bounds.x0, Math.floor(minX));
+  const y0 = Math.max(bounds.y0, Math.floor(minY));
+  const x1 = Math.min(bounds.x1, Math.ceil(maxX));
+  const y1 = Math.min(bounds.y1, Math.ceil(maxY));
+  return x0 < x1 && y0 < y1 ? { x0, y0, x1, y1 } : null;
+}
+
+/** 同行相邻格合并为横向矩形 span 的 SVG 路径（接受 "x,y" 键集合） */
+function mergedCellKeysPath(keys: Iterable<string>, ox: number, oy: number, g: number): string {
+  const rows = new Map<number, number[]>();
+  for (const k of keys) {
+    const comma = k.indexOf(',');
+    if (comma < 0) continue;
+    const x = Number(k.slice(0, comma));
+    const y = Number(k.slice(comma + 1));
+    const r = rows.get(y);
+    if (r) r.push(x); else rows.set(y, [x]);
+  }
+  let d = '';
+  for (const [y, xs] of rows) {
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i < xs.length; ) {
+      const start = xs[i];
+      let end = start;
+      i++;
+      while (i < xs.length && xs[i] <= end + 1) {
+        if (xs[i] > end) end = xs[i];
+        i++;
+      }
+      const w = (end - start + 1) * g;
+      d += `M${ox + start * g} ${oy + y * g}h${w}v${g}h${-w}Z`;
+    }
+  }
+  return d;
+}
+
+/** 一串格子 → 一条 SVG 路径（同行相邻格合并为横向矩形 span，压缩路径指令数） */
+function cellsPath(cells: Array<{ x: number; y: number }>, gr: { size: number; ox: number; oy: number }): string {
+  if (!cells.length) return '';
+  const rows = new Map<number, number[]>();
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i];
+    const r = rows.get(c.y);
+    if (r) r.push(c.x); else rows.set(c.y, [c.x]);
+  }
+  const g = gr.size, ox = gr.ox, oy = gr.oy;
+  let d = '';
+  for (const [y, xs] of rows) {
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i < xs.length; ) {
+      const start = xs[i];
+      let end = start;
+      i++;
+      while (i < xs.length && xs[i] <= end + 1) {
+        if (xs[i] > end) end = xs[i];
+        i++;
+      }
+      const w = (end - start + 1) * g;
+      d += `M${ox + start * g} ${oy + y * g}h${w}v${g}h${-w}Z`;
+    }
+  }
+  return d;
+}
+
+interface StrokeView { id: string; color: string; width: number; points: string }
+
+/** 画笔线条独立图层：隔离 view 缩放/平移重渲染 */
+const StrokesLayer = memo(function StrokesLayer({
+  strokes, erasingIds, eraseMode,
+}: {
+  strokes: StrokeView[]; erasingIds: Set<string> | null; eraseMode: boolean;
+}) {
+  return (
+    <>
+      {strokes.map((x) => (
+        <polyline
+          key={x.id} data-stroke={x.id} points={x.points} fill="none" stroke={x.color} strokeWidth={x.width}
+          strokeLinecap="round" strokeLinejoin="round"
+          className={erasingIds?.has(x.id) ? 'erasing' : undefined}
+          style={{ pointerEvents: eraseMode ? 'stroke' : 'none' }}
+        />
+      ))}
+    </>
+  );
+});
+
+/** 墙/门/窗独立图层：不依赖 view.k，平移/缩放/悬停时完全跳过重渲染 */
+const WallsLayer = memo(function WallsLayer({
+  walls, ox, oy, g, canClickDoor, dm, wallDelMode, knownDoorIds, onDoorClick,
+}: {
+  walls: Record<string, Wall> | undefined; ox: number; oy: number; g: number;
+  canClickDoor: boolean; dm: boolean; wallDelMode: boolean;
+  knownDoorIds: Set<string> | null; onDoorClick: (w: Wall, shiftKey: boolean) => void;
+}) {
+  if (!walls) return null;
+  return (
+    <>
+      {Object.values(walls).map((w) => {
+        const x1 = ox + w.a[0] * g, y1 = oy + w.a[1] * g, x2 = ox + w.b[0] * g, y2 = oy + w.b[1] * g;
+        const doorHit = w.kind === 'door' && canClickDoor && (dm || !w.locked || !!w.open) && (!knownDoorIds || knownDoorIds.has(w.id));
+        const tip = w.kind === 'door'
+          ? (w.open ? '开着的门' : w.locked ? '锁着的门' : '关着的门') + (dm ? '：点击开关，按住 Shift 点击上锁 / 开锁' : w.locked && !w.open ? '' : '：点击开关（要站在门边）')
+          : WALL_CN[w.kind];
+        return (
+          <g key={w.id} className={`map-wall ${w.kind}${w.open ? ' open' : ''}${w.locked ? ' locked' : ''}${wallDelMode ? ' del' : ''}`}>
+            <line x1={x1} y1={y1} x2={x2} y2={y2} className="wl" strokeWidth={g * (w.kind === 'door' && w.open ? 0.05 : w.kind === 'low' ? 0.08 : 0.12)}
+              strokeDasharray={w.kind === 'door' && w.open ? `${g * 0.12} ${g * 0.1}` : w.kind === 'low' ? `${g * 0.2} ${g * 0.08}` : undefined}>
+              <title>{tip}</title>
+            </line>
+            {w.kind === 'window' && <line x1={x1} y1={y1} x2={x2} y2={y2} className="wl2" strokeWidth={g * 0.04} />}
+            {w.kind === 'door' && w.locked && <circle cx={(x1 + x2) / 2} cy={(y1 + y2) / 2} r={g * 0.11} className="lock" strokeWidth={g * 0.04} />}
+            {doorHit && (
+              <line x1={x1} y1={y1} x2={x2} y2={y2} className="hit" strokeWidth={g * 0.4}
+                onPointerDown={(e) => e.stopPropagation()} onClick={(e) => onDoorClick(w, e.shiftKey)}>
+                <title>{tip}</title>
+              </line>
+            )}
+          </g>
+        );
+      })}
+    </>
+  );
+});
+
+/** 视线遮罩独立图层：不依赖 view，平移/缩放时避免重建 mask 与 clipPath */
+const VisionMaskLayer = memo(function VisionMaskLayer({
+  ox, oy, g, visBounds, lit, visPolyPaths, visPath, exploredPath, tonePaths, dm,
+}: {
+  ox: number; oy: number; g: number; visBounds: { x0: number; y0: number; x1: number; y1: number };
+  lit: boolean; visPolyPaths: string[]; visPath: string; exploredPath: string; tonePaths: string[][]; dm: boolean;
+}) {
+  const vx = ox + (visBounds.x0 - 1) * g;
+  const vy = oy + (visBounds.y0 - 1) * g;
+  const vw = (visBounds.x1 - visBounds.x0 + 2) * g;
+  const vh = (visBounds.y1 - visBounds.y0 + 2) * g;
+  return (
+    <>
+      <defs>
+        {lit && visPolyPaths.map((d, i) => <clipPath key={i} id={`map-eye-${i}`}><path d={d} /></clipPath>)}
+        <mask id="map-vis-mask" maskUnits="userSpaceOnUse" x={vx} y={vy} width={vw} height={vh}>
+          <rect x={vx} y={vy} width={vw} height={vh} fill="white" />
+          {exploredPath && <path d={exploredPath} fill="#8c8c8c" />}
+          {!lit && visPath && <path d={visPath} fill="black" />}
+          {lit && [0, 1, 2].map((n) => tonePaths.map((tp, i) => tp[n] && <path key={`${n}-${i}`} d={tp[n]} fill={TONE[n]} clipPath={`url(#map-eye-${i})`} />))}
+        </mask>
+      </defs>
+      <rect className={'map-vision' + (dm ? ' dm' : '')} mask="url(#map-vis-mask)" x={vx} y={vy} width={vw} height={vh} />
+    </>
+  );
+});
 
 /** 形状的原点：圆心、锥 / 线的顶点（画个小十字点，看得出从哪出发）；方的不画（中间是尺寸标签） */
 function OriginDot({ t, k, color }: { t: Tpl; k: number; color?: string }) {

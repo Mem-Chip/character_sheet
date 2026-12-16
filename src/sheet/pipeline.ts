@@ -62,6 +62,36 @@ function itemsActive(c: Json): Json[] {
   return (c._resolved?.equipment || []).filter((e: Json) => e.equipped && e._ent && (!e._ent.reqAttune || e.attuned));
 }
 
+/** 原文把「启动」和「速度」写在两句里的，按名字点出来 */
+const SPEED_NEEDS_USE_NAMES = new Set(['飞翼斗篷', '雨云宝冠', '紫晶磁石']);
+const SPEED_USE_RE = /以一个|用一个|使用一个|充能|饮下|饮用|命令语|吹响|摩擦|持续/;
+const speedNeedsUseCache = new WeakMap<object, boolean>();
+const entriesSpeedUseCache = new WeakMap<object, boolean>();
+
+function entriesNeedUseForSpeed(entries: unknown): boolean {
+  if (!entries) return false;
+  if (typeof entries === 'object') {
+    const hit = entriesSpeedUseCache.get(entries);
+    if (hit !== undefined) return hit;
+    const res = JSON.stringify(entries).split(/[。；]/).some((t) => /速度/.test(t) && SPEED_USE_RE.test(t));
+    entriesSpeedUseCache.set(entries, res);
+    return res;
+  }
+  return JSON.stringify(entries).split(/[。；]/).some((t) => /速度/.test(t) && SPEED_USE_RE.test(t));
+}
+
+/** 按装备实体对象缓存「速度加成是否需要主动启动」的判断结果，避免每次算卡重复序列化 entries */
+function itemSpeedNeedsUse(e: Json): boolean {
+  if (!e || typeof e !== 'object') return false;
+  const cached = speedNeedsUseCache.get(e);
+  if (cached !== undefined) return cached;
+  const res = String(e.type).split('|')[0] === 'P'
+    || SPEED_NEEDS_USE_NAMES.has(e.name)
+    || entriesNeedUseForSpeed(e.entries);
+  speedNeedsUseCache.set(e, res);
+  return res;
+}
+
 export class CalcCtx {
   readonly out: Record<string, any> = {};
   readonly effects: Json[] = [];
@@ -172,14 +202,13 @@ export function createRules(): Pipeline {
       // 速度：固定值 / 等于步行速度；「翻倍」是要启动的（速度之靴），不算。
       // 要启动才有的也不算（飞翼之靴花充能、飞翼斗篷用动作变出翅膀、药水喝了才有）：5etools 的数据不分常驻还是启动，这里按原文猜
       // （只看提到「速度」的那几句：别的句子里的「消耗充能」和速度无关）
-      // 原文把「启动」和「速度」写在两句里的，按名字点出来
-      const needsUse = String(e.type).split('|')[0] === 'P' || ['飞翼斗篷', '雨云宝冠', '紫晶磁石'].includes(e.name) || JSON.stringify(e.entries ?? '').split(/[。；]/)
-        .some((t) => /速度/.test(t) && /以一个|用一个|使用一个|充能|饮下|饮用|命令语|吹响|摩擦|持续/.test(t));
-      for (const [how, v] of Object.entries(needsUse ? {} : e.modifySpeed || {})) {
-        for (const [mode, n] of Object.entries(v as Record<string, unknown>)) {
-          const m = mode === 'walk' ? 'walk' : mode;
-          if (how === 'static') ctx.addEffect(m === 'walk' ? { kind: 'speedMin', value: num(n), source: src } : { kind: 'moveSpeed', mode: m, value: num(n), source: src });
-          else if (how === 'equal') ctx.addEffect({ kind: 'moveSpeedEqualWalk', mode: m, source: src });
+      if (e.modifySpeed && !itemSpeedNeedsUse(e)) {
+        for (const [how, v] of Object.entries(e.modifySpeed)) {
+          for (const [mode, n] of Object.entries(v as Record<string, unknown>)) {
+            const m = mode === 'walk' ? 'walk' : mode;
+            if (how === 'static') ctx.addEffect(m === 'walk' ? { kind: 'speedMin', value: num(n), source: src } : { kind: 'moveSpeed', mode: m, value: num(n), source: src });
+            else if (how === 'equal') ctx.addEffect({ kind: 'moveSpeedEqualWalk', mode: m, source: src });
+          }
         }
       }
     }
@@ -227,9 +256,13 @@ export function createRules(): Pipeline {
   }, { name: 'core:abilities' });
 
   R.add('modifiers', (ctx) => {
+    const mods = ctx.pluck('abilityMod');
     for (const ab of ABILS) {
       const base = ctx.out['score:' + ab] || 0;
-      const extra = ctx.sumEffects('abilityMod', { ability: ab }) + ctx.sumEffects('abilityMod');
+      const extra = mods.reduce(
+        (acc, e) => acc + (e.ability === ab || e.ability == null || e.ability === '*' ? (e.value || 0) : 0),
+        0,
+      );
       ctx.set('mod:' + ab, modOf(base) + extra, 'computed');
     }
   }, { name: 'core:modifiers' });

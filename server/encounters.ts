@@ -37,6 +37,8 @@ export interface Deps {
   campaignRules?: (campaignId: string) => HouseRule[];
   /** 某个账户自己的资料库的战斗部分（参战者带卡进场时叠成一层） */
   ownerRules?: (ownerId: number, campaignId?: string) => HouseRule[];
+  /** 可选时钟注入（默认 Date.now，便于单测控制时间） */
+  now?: () => number;
 }
 
 export interface Stroke { id: string; by: number; color: string; width: number; pts: number[] }
@@ -149,9 +151,22 @@ interface Live {
   watchers: Set<ServerResponse>;
   /** 带编号的连接（浏览器之间的 WebRTC 握手要点对点转发：DM 共享音乐用） */
   peers: Map<string, { res: ServerResponse; userId: number; name: string; role: 'dm' | 'player' }>;
+  /** 每个 SSE 连接对应的清理函数（清心跳定时器、移除 watcher/peer） */
+  cleanups: Map<ServerResponse, (notifyLeft?: boolean) => void>;
+  /** 最近一次访问时间（用于空闲遭遇淘汰） */
+  lastAccess: number;
+  /** 探索记录有未落盘改动 */
+  exploreDirty: boolean;
+  /** 探索记录延迟刷盘定时器 */
+  exploreTimer: ReturnType<typeof setTimeout> | null;
 }
 
+const EXPLORE_FLUSH_MS = 2_000;
+const LIVE_SWEEP_MS = 5 * 60_000;
+const LIVE_IDLE_MS = 20 * 60_000;
+
 export function createEncounters(d: Deps) {
+  const now = d.now ?? Date.now;
   d.exec(`
     CREATE TABLE IF NOT EXISTS encounters (
       id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
@@ -211,14 +226,18 @@ export function createEncounters(d: Deps) {
 
   function load(id: string): Live | null {
     const hit = live.get(id);
-    if (hit) return hit;
+    if (hit) {
+      hit.lastAccess = now();
+      return hit;
+    }
     const r = d.one('SELECT * FROM encounters WHERE id = ?', id);
     if (!r) return null;
     const meta = JSON.parse(String(r.meta || '{}'));
     const e = {
       id, campaignId: String(r.campaign_id), name: String(r.name),
       owners: meta.owners ?? {}, cards: meta.cards ?? {}, dice: meta.dice ?? {}, hidden: meta.hidden ?? [], chat: meta.chat ?? [],
-      actingAs: meta.actingAs ?? null, autoHid: meta.autoHid ?? [], dicePhys: meta.dicePhys ?? {}, diceColors: meta.diceColors ?? {}, diceOpen: !!meta.diceOpen, reveal: meta.reveal ?? {}, map: upgradeMap({ ...newMap(), ...(meta.map ?? {}) }), rules: meta.rules ?? [], ownerRules: meta.ownerRules ?? [], seq: 0, watchers: new Set(), peers: new Map(),
+      actingAs: meta.actingAs ?? null, autoHid: meta.autoHid ?? [], dicePhys: meta.dicePhys ?? {}, diceColors: meta.diceColors ?? {}, diceOpen: !!meta.diceOpen, reveal: meta.reveal ?? {}, map: upgradeMap({ ...newMap(), ...(meta.map ?? {}) }), rules: meta.rules ?? [], ownerRules: meta.ownerRules ?? [], seq: 0, watchers: new Set(), peers: new Map(), cleanups: new Map(),
+      lastAccess: now(), exploreDirty: false, exploreTimer: null,
       closed: !!r.closed, lastPending: new Map(),
     } as unknown as Live;
     e.ctx = ctxOf(e);
@@ -235,7 +254,7 @@ export function createEncounters(d: Deps) {
     dice: e.dice, hidden: e.hidden, map: e.map, chat: e.chat, actingAs: e.actingAs, dicePhys: e.dicePhys, diceColors: e.diceColors, diceOpen: e.diceOpen, reveal: e.reveal, rules: e.rules,
     // 参战者各自的资料库也发给客户端：它要按同一份层重放
     ownerRules: e.ownerRules.map(({ name, rules: rs }) => ({ name, rules: rs })),
-    save: e.session.save(),
+    save: e.session.rawSave(),
   });
   /** 增量推送包：不含规则书、历史输入与重地图资源（底图/画笔/迷雾/探索/立绘），大幅降低同步体积与客户端重放开销 */
   const deltaOf = (e: Live, fromSeq: number, fromTx: number) => ({
@@ -289,9 +308,86 @@ export function createEncounters(d: Deps) {
       return false;
     }
   }
+  function clearExploreTimer(e: Live): void {
+    if (e.exploreTimer) {
+      clearTimeout(e.exploreTimer);
+      e.exploreTimer = null;
+    }
+  }
+
+  /** 若存在延迟待刷盘的探索数据，立即写回 SQLite */
+  function flushExplore(e: Live): void {
+    clearExploreTimer(e);
+    if (!e.exploreDirty) return;
+    e.exploreDirty = false;
+    d.run('UPDATE encounters SET meta = ?, updated = ? WHERE id = ?', metaOf(e), now(), e.id);
+  }
+
+  /** 标记探索数据已变脏，2 秒内合并为一次写库（避免移动视野高频触发全量 meta 序列化写盘） */
+  function scheduleExploreFlush(e: Live): void {
+    e.exploreDirty = true;
+    clearExploreTimer(e);
+    e.exploreTimer = setTimeout(() => {
+      e.exploreTimer = null;
+      if (!e.exploreDirty) return;
+      if (live.get(e.id) !== e) {
+        e.exploreDirty = false;
+        return;
+      }
+      e.exploreDirty = false;
+      d.run('UPDATE encounters SET meta = ?, updated = ? WHERE id = ?', metaOf(e), now(), e.id);
+    }, EXPLORE_FLUSH_MS);
+    e.exploreTimer.unref?.();
+  }
+
+  /** 安全移除已失效的 SSE 连接与关联的 peer/定时器 */
+  function dropWatcher(e: Live, w: ServerResponse): void {
+    const fn = e.cleanups.get(w);
+    if (fn) {
+      fn(true);
+      return;
+    }
+    e.watchers.delete(w);
+    for (const [id, x] of [...e.peers]) {
+      if (x.res === w) e.peers.delete(id);
+    }
+  }
+
+  /** 带写前状态检查与异常隔离的 SSE 写入，防止单个断线客户端中断整场广播 */
+  function safeWrite(e: Live, w: ServerResponse, msg: string): boolean {
+    if (w.writableEnded || w.destroyed) {
+      dropWatcher(e, w);
+      return false;
+    }
+    try {
+      w.write(msg);
+      return true;
+    } catch {
+      dropWatcher(e, w);
+      return false;
+    }
+  }
+
+  /** 遭遇销毁或淘汰前，清理所有连接定时器并安全关闭连接 */
+  function closeWatchers(e: Live): void {
+    const ws = [...e.watchers];
+    for (const fn of [...e.cleanups.values()]) fn(false);
+    e.cleanups.clear();
+    e.watchers.clear();
+    e.peers.clear();
+    for (const w of ws) {
+      try {
+        if (!w.writableEnded && !w.destroyed) w.end();
+      } catch {
+        // 忽略已断线连接
+      }
+    }
+  }
+
   const broadcast = (e: Live, event: string, data: unknown) => {
+    if (!e.watchers.size) return;
     const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-    for (const w of e.watchers) w.write(msg);
+    for (const w of [...e.watchers]) safeWrite(e, w, msg);
   };
 
   function changed(e: Live, full = false): void {
@@ -314,7 +410,10 @@ export function createEncounters(d: Deps) {
         if (!e.hidden.includes(c.id)) e.hidden.push(c.id);
       } else if (!c.live.dead && e.autoHid.includes(c.id)) e.autoHid = e.autoHid.filter((x) => x !== c.id);
     }
-    d.run('UPDATE encounters SET save = ?, meta = ?, updated = ? WHERE id = ?', JSON.stringify(e.session.save()), metaOf(e), Date.now(), e.id);
+    // 全量写 meta 已包含最新探索数据，顺带清除待刷盘状态
+    clearExploreTimer(e);
+    e.exploreDirty = false;
+    d.run('UPDATE encounters SET save = ?, meta = ?, updated = ? WHERE id = ?', JSON.stringify(e.session.rawSave()), metaOf(e), now(), e.id);
     syncPending(e);
     const curTx = e.session.transactions.length;
     const canDelta = !full && curTx >= fromTx;
@@ -380,13 +479,82 @@ export function createEncounters(d: Deps) {
   function rtcSend(e: Live, from: string, to: string | null, data: unknown): void {
     const p = e.peers.get(from);
     const msg = `event: rtc\ndata: ${JSON.stringify({ from, fromName: p?.name ?? '', fromRole: p?.role ?? 'player', data })}\n\n`;
-    if (to) { e.peers.get(to)?.res.write(msg); return; }
-    for (const [id, x] of e.peers) if (id !== from) x.res.write(msg);
+    if (to) {
+      const target = e.peers.get(to);
+      if (target) safeWrite(e, target.res, msg);
+      return;
+    }
+    for (const [id, x] of [...e.peers]) if (id !== from) safeWrite(e, x.res, msg);
   }
   /** 只改了地图：不重发整场战斗（客户端重放要时间） */
   function mapChanged(e: Live): void {
-    d.run('UPDATE encounters SET meta = ?, updated = ? WHERE id = ?', metaOf(e), Date.now(), e.id);
+    clearExploreTimer(e);
+    e.exploreDirty = false;
+    d.run('UPDATE encounters SET meta = ?, updated = ? WHERE id = ?', metaOf(e), now(), e.id);
     broadcast(e, 'map', e.map);
+  }
+
+  /** 淘汰无人观看且空闲超时的内存遭遇（淘汰前先将未落盘的探索数据刷盘） */
+  function sweepIdle(): number {
+    const cutoff = now() - LIVE_IDLE_MS;
+    let evicted = 0;
+    for (const [id, e] of [...live]) {
+      if (e.watchers.size > 0) continue;
+      if (e.lastAccess > cutoff) continue;
+      flushExplore(e);
+      live.delete(id);
+      evicted++;
+    }
+    return evicted;
+  }
+  const sweepTimer = setInterval(sweepIdle, LIVE_SWEEP_MS);
+  sweepTimer.unref?.();
+
+  /** 删战役时调用：关闭并移除该战役下内存中的 live 遭遇，同时清理其挂在 cards.pending 上的挂账 */
+  function evictCampaign(campaignId: string): void {
+    const handled = new Set<string>();
+    for (const [id, e] of [...live]) {
+      if (e.campaignId !== campaignId) continue;
+      handled.add(id);
+      clearExploreTimer(e);
+      e.exploreDirty = false;
+      if (!e.closed) dropPending(e);
+      closeWatchers(e);
+      live.delete(id);
+    }
+    // 兜底清理尚未加载进 live（如已淘汰或重启前创建）的未归档遭遇遗留挂账
+    const rows = d.all('SELECT id, meta FROM encounters WHERE campaign_id = ? AND closed = 0', campaignId);
+    for (const r of rows) {
+      const eid = String(r.id);
+      if (handled.has(eid)) continue;
+      let cards: Record<string, string> = {};
+      try { cards = (JSON.parse(String(r.meta || '{}')).cards ?? {}) as Record<string, string>; } catch { continue; }
+      for (const cardId of new Set(Object.values(cards))) {
+        const row = d.one('SELECT pending FROM cards WHERE id = ?', cardId);
+        if (!row?.pending) continue;
+        try {
+          const cur = JSON.parse(String(row.pending)) as CardPending;
+          if (cur?.encounter.id === eid) d.run('UPDATE cards SET pending = NULL WHERE id = ?', cardId);
+        } catch {
+          // 忽略格式异常的挂账
+        }
+      }
+    }
+  }
+
+  /** 立即刷盘所有待落盘的探索数据 */
+  function flushAllExplore(): void {
+    for (const e of live.values()) flushExplore(e);
+  }
+
+  /** 释放后台定时器（便于单测或优雅退出） */
+  function dispose(): void {
+    clearInterval(sweepTimer);
+    for (const e of live.values()) {
+      clearExploreTimer(e);
+      closeWatchers(e);
+    }
+    live.clear();
   }
 
   /** 引擎移动了棋子（推离、拉近，被借机攻击打倒停在半路）：照着改地图 */
@@ -486,8 +654,8 @@ export function createEncounters(d: Deps) {
   }
 
   /** 地图操作；返回拒绝原因 */
-  /** out.state：这次地图操作也动了战斗（扣了移动力），要整场重发；out.quiet：只存库不向其他端广播 */
-  function mapOp(e: Live, u: User, role: 'dm' | 'player', b: Row, out: { state: boolean; quiet?: boolean }): string | null {
+  /** out.state：这次地图操作也动了战斗（扣了移动力），要整场重发；out.quiet：只存库不向其他端广播；out.explore：标记探索数据有新增 */
+  function mapOp(e: Live, u: User, role: 'dm' | 'player', b: Row, out: { state: boolean; quiet?: boolean; explore?: boolean }): string | null {
     const m = e.map;
     const dm = role === 'dm';
     const num = (v: unknown, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
@@ -724,7 +892,7 @@ export function createEncounters(d: Deps) {
       }
       case 'vision': {
         const v = (m.vision ??= { on: false });
-        // 玩家 / DM 上报自己新探索到的格子：持久化到服务器，刷新页面不丢（不广播给其他端）
+        // 玩家 / DM 上报自己新探索到的格子：持久化到服务器，刷新页面不丢（不广播给其他端，延迟合并刷盘）
         if (b.explore != null) {
           if (!v.on) { out.quiet = true; return null; }
           if (!Array.isArray(b.explore) || b.explore.length > 5000) return '探索格子不对';
@@ -733,8 +901,12 @@ export function createEncounters(d: Deps) {
           const key = dm ? `${u.id}:dm` : String(u.id);
           const mapExp = (v.explored ??= {});
           const set = new Set(mapExp[key] ?? []);
+          const beforeSize = set.size;
           for (const k of list) set.add(k);
-          mapExp[key] = set.size > MAX_FOG ? [...set].slice(-MAX_FOG) : [...set];
+          if (set.size > beforeSize) {
+            mapExp[key] = set.size > MAX_FOG ? [...set].slice(-MAX_FOG) : [...set];
+            out.explore = true;
+          }
           out.quiet = true;
           return null;
         }
@@ -796,7 +968,7 @@ export function createEncounters(d: Deps) {
     }
   }
 
-  return async function handle(req: IncomingMessage, res: ServerResponse, u: User, path: string, method: string): Promise<boolean> {
+  async function handle(req: IncomingMessage, res: ServerResponse, u: User, path: string, method: string): Promise<boolean> {
     let m = path.match(/^\/api\/campaigns\/([\w-]{1,64})\/encounters$/);
     if (m) {
       const role = d.roleIn(u, m[1]);
@@ -813,7 +985,7 @@ export function createEncounters(d: Deps) {
         const name = String(b.name ?? '').trim().slice(0, 40) || '遭遇';
         const hr = d.campaignRules?.(m[1]) ?? [];
         const s = new Session(createEncounter(id), ctxOf({ dice: {}, map: newMap(), rules: hr }));
-        const now = Date.now();
+        const ts = now();
         // 从上一场复制地图（底图、格子、画笔；棋子不带）
         const src = typeof b.copyMapFrom === 'string' ? load(b.copyMapFrom) : null;
         const map = src && src.campaignId === m[1] ? { ...structuredClone(src.map), tokens: {}, trail: null } : null;
@@ -821,8 +993,8 @@ export function createEncounters(d: Deps) {
         const copies: Array<[string, string]> = [];
         for (const im of map?.bgs ?? []) { const old = im.id; im.id = randomUUID(); copies.push([im.id, old]); }
         d.run('INSERT INTO encounters (id, campaign_id, name, save, meta, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          id, m[1], name, JSON.stringify(s.save()), JSON.stringify({ ...(map ? { map } : {}), rules: hr }), now, now);
-        for (const [nid, old] of copies) d.run('INSERT INTO map_images (id, encounter_id, mime, data, created) SELECT ?, ?, mime, data, ? FROM map_images WHERE id = ? AND encounter_id = ?', nid, id, now, old, src!.id);
+          id, m[1], name, JSON.stringify(s.rawSave()), JSON.stringify({ ...(map ? { map } : {}), rules: hr }), ts, ts);
+        for (const [nid, old] of copies) d.run('INSERT INTO map_images (id, encounter_id, mime, data, created) SELECT ?, ?, mime, data, ? FROM map_images WHERE id = ? AND encounter_id = ?', nid, id, ts, old, src!.id);
         d.send(res, 200, { id, name });
         return true;
       }
@@ -852,21 +1024,28 @@ export function createEncounters(d: Deps) {
         'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store',
         connection: 'keep-alive', 'x-accel-buffering': 'no',   // nginx：别攒着，来一条发一条
       });
-      res.write(`event: state\ndata: ${JSON.stringify(stateOf(e))}\n\n`);
+      if (!safeWrite(e, res, `event: state\ndata: ${JSON.stringify(stateOf(e))}\n\n`)) return true;
       e.watchers.add(res);
       // ?peer=：这条连接的编号（页面每次打开随机生成），握手消息按它转发
       const peer = new URL(req.url ?? '', 'http://x').searchParams.get('peer');
       const pid = peer && /^[\w-]{4,32}$/.test(peer) ? peer : null;
       if (pid) e.peers.set(pid, { res, userId: u.id, name: u.name, role });
-      const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
-      req.on('close', () => {
+      const ping = setInterval(() => {
+        safeWrite(e, res, ': ping\n\n');
+      }, 25_000);
+      ping.unref?.();
+      const cleanup = (notifyLeft = true) => {
         clearInterval(ping);
         e.watchers.delete(res);
+        e.cleanups.delete(res);
+        e.lastAccess = now();
         if (pid && e.peers.get(pid)?.res === res) {
           e.peers.delete(pid);
-          rtcSend(e, pid, null, { t: 'left' });
+          if (notifyLeft) rtcSend(e, pid, null, { t: 'left' });
         }
-      });
+      };
+      e.cleanups.set(res, cleanup);
+      req.on('close', () => cleanup(true));
       return true;
     }
 
@@ -886,8 +1065,10 @@ export function createEncounters(d: Deps) {
 
     if (method === 'DELETE' && sub === '') {
       if (role !== 'dm') throw d.fail(403, '只有 DM 能删遭遇');
+      clearExploreTimer(e);
+      e.exploreDirty = false;
       if (!e.closed) dropPending(e);
-      for (const w of e.watchers) w.end();
+      closeWatchers(e);
       live.delete(e.id);
       d.run('DELETE FROM encounters WHERE id = ?', e.id);
       d.send(res, 200, { ok: true });
@@ -923,10 +1104,11 @@ export function createEncounters(d: Deps) {
         if (archiveCard(e, cardId, pendingNow(e, cid))) written.add(cardId);
       }
       for (const cardId of new Set(Object.values(e.cards))) if (!written.has(cardId)) archiveCard(e, cardId, null);
+      flushExplore(e);
       e.closed = true;
       e.seq++;
       e.lastTxCount = e.session.transactions.length;
-      d.run('UPDATE encounters SET closed = 1, updated = ? WHERE id = ?', Date.now(), e.id);
+      d.run('UPDATE encounters SET closed = 1, updated = ? WHERE id = ?', now(), e.id);
       broadcast(e, 'state', stateOf(e));
       d.send(res, 200, { ok: true, cards: written.size });
       return true;
@@ -946,25 +1128,30 @@ export function createEncounters(d: Deps) {
         const why = check(e, u, role, cmd);
         if (why) return reject(why);
         if (s.pending) return reject('还有一个决定没做完');
-        // DM 动玩家的角色：这一笔里 DM 就是它的主人
-        const subj = subjectOf(cmd);
-        const ctl = subj ? e.session.state.combatants[subj]?.controller ?? subj : null;
-        e.actingAs = role === 'dm' && ctl && e.owners[ctl] != null ? ctl : null;
         // 带卡加人：一张卡同时只挂一场没归档的遭遇，同一场里也只能有一份
         if (cmd.type === 'addCombatant' && typeof b.cardId === 'string') {
           const other = heldElsewhere(e, b.cardId);
           if (other) return reject(`「${cmd.combatant.name}」还在遭遇「${other.encounter.name || '另一场'}」里没归档：先去那边归档，或者把他移出那场`);
           if (Object.entries(e.cards).some(([cid, k]) => k === b.cardId && s.state.combatants[cid])) return reject(`「${cmd.combatant.name}」已经在这场遭遇里了`);
         }
+        // DM 动玩家的角色：这一笔里 DM 就是它的主人；若命令被拒绝则恢复原值
+        const subj = subjectOf(cmd);
+        const ctl = subj ? e.session.state.combatants[subj]?.controller ?? subj : null;
+        const prevActingAs = e.actingAs;
+        e.actingAs = role === 'dm' && ctl && e.owners[ctl] != null ? ctl : null;
         // 把带卡的人移出遭遇 = 只归档他一个（他在这场里的变化写进卡）
         const leaving = cmd.type === 'removeCombatant' && e.cards[cmd.id] ? pendingNow(e, cmd.id) : null;
         r = s.dispatch(cmd);
+        if (r.status === 'rejected') {
+          e.actingAs = prevActingAs;
+          return reject(r.reason);
+        }
         applyMoves(e, r);
-        if (leaving && r.status !== 'rejected' && cmd.type === 'removeCombatant') {
+        if (leaving && cmd.type === 'removeCombatant') {
           archiveCard(e, e.cards[cmd.id], leaving);
           e.lastPending.set(cmd.id, pendingKey(null));
         }
-        if (r.status !== 'rejected' && cmd.type === 'addCombatant') {
+        if (cmd.type === 'addCombatant') {
           const ctl = cmd.combatant.controller ?? cmd.combatant.id;
           // 玩家加的归自己；DM 替玩家加（带了非 DM 的卡主）就归卡主；绑定 DM 或 DM 自己的卡/怪不登记，直接归 DM
           const rawOwner = role === 'player' ? u.id : typeof b.owner === 'number' ? b.owner : null;
@@ -977,7 +1164,7 @@ export function createEncounters(d: Deps) {
           }
           if (role === 'dm' && b.hidden) e.hidden.push(cmd.combatant.id);
         }
-        if (r.status !== 'rejected' && cmd.type === 'removeCombatant') {
+        if (cmd.type === 'removeCombatant') {
           delete e.map.tokens[cmd.id];
           if (e.map.avatars) delete e.map.avatars[cmd.id];
           e.hidden = e.hidden.filter((x) => x !== cmd.id);
@@ -1021,7 +1208,7 @@ export function createEncounters(d: Deps) {
         if (s.pending) return reject('还有一个决定没做完');
         const before = { rules: e.rules, ownerRules: e.ownerRules };
         e.rules = d.campaignRules?.(e.campaignId) ?? [];
-        e.ownerRules = e.ownerRules.map((o) => ({ ...o, rules: d.ownerRules?.(o.ownerId) ?? [] }));
+        e.ownerRules = e.ownerRules.map((o) => ({ ...o, rules: d.ownerRules?.(o.ownerId, e.campaignId) ?? [] }));
         e.ctx = ctxOf(e);
         try { e.session = Session.restore(s.save(), e.ctx); } catch (err) {
           e.rules = before.rules;
@@ -1131,24 +1318,29 @@ export function createEncounters(d: Deps) {
         }
         if (!entry) return reject('空的');
         e.chat = [...e.chat, entry].slice(-300);
-        d.run('UPDATE encounters SET meta = ?, updated = ? WHERE id = ?', metaOf(e), Date.now(), e.id);
+        clearExploreTimer(e);
+        e.exploreDirty = false;
+        d.run('UPDATE encounters SET meta = ?, updated = ? WHERE id = ?', metaOf(e), now(), e.id);
         broadcast(e, 'chat', entry);
         d.send(res, 200, { status: 'done' });
         return true;
       } else if (op === 'map') {
-        const out = { state: false, quiet: false };
+        const out = { state: false, quiet: false, explore: false };
         const why = mapOp(e, u, role, b, out);
         if (why) return reject(why);
         if (out.state) changed(e);
-        else if (out.quiet) d.run('UPDATE encounters SET meta = ?, updated = ? WHERE id = ?', metaOf(e), Date.now(), e.id);
+        else if (out.quiet) { if (out.explore) scheduleExploreFlush(e); }
         else mapChanged(e);
         d.send(res, 200, { status: 'done' });
         return true;
       } else throw d.fail(400, '不认识的操作');
+      if (r.status === 'rejected') return reject(r.reason);
       changed(e, fullSync);
-      d.send(res, 200, r.status === 'rejected' ? { status: 'rejected', reason: r.reason } : { status: r.status });
+      d.send(res, 200, { status: r.status });
       return true;
     }
     return false;
-  };
+  }
+
+  return Object.assign(handle, { evictCampaign, sweepIdle, flushAllExplore, dispose });
 }

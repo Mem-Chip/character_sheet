@@ -16,7 +16,7 @@ import { useLibraryVersion } from '../../lib/library';
 import type { Engine } from '../../lib/engine';
 import { AimBar } from './Hotbar';
 import { DAMAGE_TYPES, type Namer } from './shared';
-import { isActionKey, isConditionKey, nameOfKey } from '../../../src/keys';
+import { isActionKey, nameOfKey } from '../../../src/keys';
 
 export type Group = '武器攻击' | '法术' | '法术（未自动化）' | '特性' | '物品' | '通用动作' | '时机触发';
 export const GROUPS: Group[] = ['武器攻击', '法术', '法术（未自动化）', '特性', '通用动作', '时机触发'];
@@ -75,106 +75,108 @@ export function CostIcon({ kind }: { kind: CostKind }) {
 }
 
 export function actionsFor(s: Session, rules: RuleBook, spells: Json[], id: string): ActItem[] {
-  const c = s.state.combatants[id];
-  const v = s.view(id);
-  const names = v.resourceNames ?? {};
-  const inCombat = s.state.round !== null;
-  const out: ActItem[] = [];
-  for (const row of v.attacks) {
-    const can = !c.live.dead && (!inCombat || c.economy.attacksLeft > 0 || c.economy.action > 0);
-    out.push({
-      ref: `weapon:${row.id}`, group: '武器攻击', name: row.name, term: { kind: 'item', name: row.name }, held: row.held !== false, weaponId: row.id,
-      sub: `${sgn(row.bonus)} · ${row.damage} ${row.damageType}${row.mastery ? ` · ${row.mastery}` : ''}`,
-      action: weaponAction(row), slot: null, needsTargets: true, ok: can,
-      why: can ? '' : c.live.dead ? '已死亡' : '本回合动作与攻击次数已耗尽',
-    });
-  }
-  // 准备了、但规则书里还没有动态数据的法术：可以手动施放（付代价，效果由人处理）
-  for (const key of v.sources) {
-    if (!/^[^:]+:spell:/.test(key) || rules.entry(key)?.actions?.length) continue;
-    const nm = key.slice(key.indexOf(':spell:') + ':spell:'.length);
-    const sp = spells.find((x) => x.name === nm);
-    const level = Number(sp?.level ?? 1);
-    const unit = sp?.time?.[0]?.unit as string | undefined;
-    const activation = (unit && TIME_UNIT[unit]) || 'none';
-    const concentration = !!sp?.duration?.some((d: Json) => d.concentration);
-    const timeText = unit && !TIME_UNIT[unit] ? `${sp.time[0].number ?? ''} ${unit === 'minute' ? '分钟' : unit === 'hour' ? '小时' : unit}` : ACT_CN[activation];
-    out.push({
-      ref: `manual:${nm}`, group: '法术（未自动化）', name: nm, term: { kind: 'spell', name: nm },
-      sub: [level ? `${level} 环` : '戏法', timeText, concentration ? '专注' : ''].filter(Boolean).join(' · '),
-      action: { id: 'manual', name: nm, activation, root: [] },
-      slot: level > 0 ? { min: level } : null, needsTargets: false,
-      ok: !c.live.dead, why: c.live.dead ? '已死亡' : '',
-      manual: { activation, concentration },
-    });
-  }
-  // 身上的效应给的动作（专注效应 = 正在施这道法术，给它的后续动作；龙息术给盟友「喷吐」……）
-  const granted = new Set(s.peek((tx) => grantedActions(tx, id)));
-  /** 不专注的法术留下的东西还在不在（身上 / 自己放出去的效应，或自己放的区域）：信仰守卫这类没有专注状态的，靠这个判断 */
-  const spellLive = (key: string) =>
-    Object.values(s.state.effects).some((e) => (e.bearer === id || e.source === id) && e.key.split('#')[0] === key)
-    || Object.values(s.state.zones ?? {}).some((z) => z.source === id && z.entryKey === key);
-  const own = new Set(v.sources);
-  const offTurn = (a: Action) => inCombat && s.state.order[s.state.turnIndex] !== id && (a.activation === 'action' || a.activation === 'bonus');
-  const keys = [...v.sources, ...rules.keys().filter(isActionKey), ...[...granted].map((r) => r.split('#')[0])];
-  const seen = new Set<string>();
-  for (const key of keys) {
-    const e = rules.entry(key) ?? v.entries?.[key];
-    if (!e?.actions?.length || seen.has(key)) continue;
-    seen.add(key);
-    for (const [i, a] of e.actions.entries()) {
-      if (a.trigger) continue;   // 窗口触发的动作列在「时机到了会问」里
-      const isGranted = granted.has(`${key}#${a.id}`);
-      // 自己不会的条目：只列效应给的那几个动作
-      if (!own.has(key) && !isActionKey(key) && !isGranted) continue;
-      // 同一条能力里排在后面的动作（移动匕首之云、延长狂暴、收起飞翼……）：条件不满足就不列，免得一直占着位置
-      if (i > 0 && s.peek((tx) => requiresFails(tx, id, a))) continue;
-      // 法术的后续动作（不花法术位的）：效应给了才列。专注法术靠专注效应给；
-      // 不专注的法术数据里没写 grants 的，退一步看这道法术留下的东西还在不在
-      if (i > 0 && /:spell:/.test(key) && !isGranted && !(a.cost ?? []).some((k) => 'slot' in k)
-        && (e.actions[0].concentration || a.requires === undefined && !spellLive(key))) continue;
-      // 瞬发法术：动作法术按附赠动作算代价
-      const eff = s.peek((tx) => effectiveAction(tx, id, a));
-      const costs = actionCosts(eff);
-      const can = s.peek((tx) => canPay(tx, id, costs));
-      const slotCost = (a.cost ?? []).find((k): k is Extract<Cost, { slot: unknown }> => 'slot' in k);
-      const slotBlocked = inCombat && (a.tags ?? []).includes('spell') && !!slotCost && c.economy.slotSpellCast;
-      const ok = can && !slotBlocked;
-      const group: Group = (a.tags ?? []).includes('spell') ? '法术' : (a.tags ?? []).includes('item') ? '物品' : isActionKey(key) ? '通用动作' : '特性';
-      const act = typeof eff.activation === 'string' ? ACT_CN[eff.activation] + (eff !== a ? '（瞬发）' : '') : '';
-      const t = a.targeting;
-      // free:<res>:<spellKey> 的悬浮查词指向原法术键
-      const termKey = key.startsWith('free:') ? key.slice(key.indexOf(':', 5) + 1) : key;
+  return s.read((tx) => {
+    const c = s.state.combatants[id];
+    const v = s.view(id);
+    const names = v.resourceNames ?? {};
+    const inCombat = s.state.round !== null;
+    const out: ActItem[] = [];
+    for (const row of v.attacks) {
+      const can = !c.live.dead && (!inCombat || c.economy.attacksLeft > 0 || c.economy.action > 0);
       out.push({
-        ref: `${key}#${a.id}`, group, name: a.name, term: termOfKey(termKey),
-        sub: [act, ...(a.cost ?? []).map((k) => describeCost(k, names)), a.concentration ? '专注' : ''].filter(Boolean).join(' · '),
-        action: a, slot: slotCost?.slot ?? null,
-        needsTargets: !!t && (t.type === 'creature' || t.type === 'area'),
-        ok,
-        why: ok ? '' : slotBlocked ? '本回合已消耗过法术位（免法术位法术不受限制；可在动作经济栏点击重置）' : offTurn(a) ? '非当前角色的回合（回合外仅可使用反应）' : `资源不足：${costs.map((k) => describeCost(k, names)).join('、')}`,
+        ref: `weapon:${row.id}`, group: '武器攻击', name: row.name, term: { kind: 'item', name: row.name }, held: row.held !== false, weaponId: row.id,
+        sub: `${sgn(row.bonus)} · ${row.damage} ${row.damageType}${row.mastery ? ` · ${row.mastery}` : ''}`,
+        action: weaponAction(row), slot: null, needsTargets: true, ok: can,
+        why: can ? '' : c.live.dead ? '已死亡' : '本回合动作与攻击次数已耗尽',
       });
     }
-  }
-  // 时机能力：常驻的触发器 + 窗口触发的动作
-  for (const key of new Set(v.sources)) {
-    const e = rules.entry(key) ?? v.entries?.[key];
-    if (!e || e.automation === 'manual') continue;
-    const timed = [
-      ...(e.triggers ?? []).map((t) => ({ id: t.id, name: t.label ?? e.name ?? t.id, on: t.on, cost: t.cost ?? [], action: null as Action | null })),
-      ...(e.actions ?? []).filter((a) => a.trigger).map((a) => ({ id: a.id, name: a.name, on: a.trigger!.on, cost: actionCosts(a), action: a })),
-    ];
-    for (const t of timed) {
-      const on = [t.on].flat().map((x) => EVENT_CN[x] ?? x).join(' / ');
-      const ok = s.peek((tx) => canPay(tx, id, t.cost));
+    // 准备了、但规则书里还没有动态数据的法术：可以手动施放（付代价，效果由人处理）
+    for (const key of v.sources) {
+      if (!/^[^:]+:spell:/.test(key) || rules.entry(key)?.actions?.length) continue;
+      const nm = key.slice(key.indexOf(':spell:') + ':spell:'.length);
+      const sp = spells.find((x) => x.name === nm);
+      const level = Number(sp?.level ?? 1);
+      const unit = sp?.time?.[0]?.unit as string | undefined;
+      const activation = (unit && TIME_UNIT[unit]) || 'none';
+      const concentration = !!sp?.duration?.some((d: Json) => d.concentration);
+      const timeText = unit && !TIME_UNIT[unit] ? `${sp.time[0].number ?? ''} ${unit === 'minute' ? '分钟' : unit === 'hour' ? '小时' : unit}` : ACT_CN[activation];
       out.push({
-        ref: `${key}~${t.id}`, group: '时机触发', name: t.name,
-        sub: [on, ...t.cost.map((k) => describeCost(k, names))].filter(Boolean).join(' · '),
-        action: t.action ?? { id: t.id, name: t.name, activation: 'none', root: [] },
-        slot: null, needsTargets: false, ok, why: ok ? '' : '当前资源不足', passive: true,
+        ref: `manual:${nm}`, group: '法术（未自动化）', name: nm, term: { kind: 'spell', name: nm },
+        sub: [level ? `${level} 环` : '戏法', timeText, concentration ? '专注' : ''].filter(Boolean).join(' · '),
+        action: { id: 'manual', name: nm, activation, root: [] },
+        slot: level > 0 ? { min: level } : null, needsTargets: false,
+        ok: !c.live.dead, why: c.live.dead ? '已死亡' : '',
+        manual: { activation, concentration },
       });
     }
-  }
-  return out;
+    // 身上的效应给的动作（专注效应 = 正在施这道法术，给它的后续动作；龙息术给盟友「喷吐」……）
+    const granted = new Set(grantedActions(tx, id));
+    /** 不专注的法术留下的东西还在不在（身上 / 自己放出去的效应，或自己放的区域）：信仰守卫这类没有专注状态的，靠这个判断 */
+    const spellLive = (key: string) =>
+      Object.values(s.state.effects).some((e) => (e.bearer === id || e.source === id) && e.key.split('#')[0] === key)
+      || Object.values(s.state.zones ?? {}).some((z) => z.source === id && z.entryKey === key);
+    const own = new Set(v.sources);
+    const offTurn = (a: Action) => inCombat && s.state.order[s.state.turnIndex] !== id && (a.activation === 'action' || a.activation === 'bonus');
+    const keys = [...v.sources, ...rules.actionKeys(), ...[...granted].map((r) => r.split('#')[0])];
+    const seen = new Set<string>();
+    for (const key of keys) {
+      const e = rules.entry(key) ?? v.entries?.[key];
+      if (!e?.actions?.length || seen.has(key)) continue;
+      seen.add(key);
+      for (const [i, a] of e.actions.entries()) {
+        if (a.trigger) continue;   // 窗口触发的动作列在「时机到了会问」里
+        const isGranted = granted.has(`${key}#${a.id}`);
+        // 自己不会的条目：只列效应给的那几个动作
+        if (!own.has(key) && !isActionKey(key) && !isGranted) continue;
+        // 同一条能力里排在后面的动作（移动匕首之云、延长狂暴、收起飞翼……）：条件不满足就不列，免得一直占着位置
+        if (i > 0 && requiresFails(tx, id, a)) continue;
+        // 法术的后续动作（不花法术位的）：效应给了才列。专注法术靠专注效应给；
+        // 不专注的法术数据里没写 grants 的，退一步看这道法术留下的东西还在不在
+        if (i > 0 && /:spell:/.test(key) && !isGranted && !(a.cost ?? []).some((k) => 'slot' in k)
+          && (e.actions[0].concentration || a.requires === undefined && !spellLive(key))) continue;
+        // 瞬发法术：动作法术按附赠动作算代价
+        const eff = effectiveAction(tx, id, a);
+        const costs = actionCosts(eff);
+        const can = canPay(tx, id, costs);
+        const slotCost = (a.cost ?? []).find((k): k is Extract<Cost, { slot: unknown }> => 'slot' in k);
+        const slotBlocked = inCombat && (a.tags ?? []).includes('spell') && !!slotCost && c.economy.slotSpellCast;
+        const ok = can && !slotBlocked;
+        const group: Group = (a.tags ?? []).includes('spell') ? '法术' : (a.tags ?? []).includes('item') ? '物品' : isActionKey(key) ? '通用动作' : '特性';
+        const act = typeof eff.activation === 'string' ? ACT_CN[eff.activation] + (eff !== a ? '（瞬发）' : '') : '';
+        const t = a.targeting;
+        // free:<res>:<spellKey> 的悬浮查词指向原法术键
+        const termKey = key.startsWith('free:') ? key.slice(key.indexOf(':', 5) + 1) : key;
+        out.push({
+          ref: `${key}#${a.id}`, group, name: a.name, term: termOfKey(termKey),
+          sub: [act, ...(a.cost ?? []).map((k) => describeCost(k, names)), a.concentration ? '专注' : ''].filter(Boolean).join(' · '),
+          action: a, slot: slotCost?.slot ?? null,
+          needsTargets: !!t && (t.type === 'creature' || t.type === 'area'),
+          ok,
+          why: ok ? '' : slotBlocked ? '本回合已消耗过法术位（免法术位法术不受限制；可在动作经济栏点击重置）' : offTurn(a) ? '非当前角色的回合（回合外仅可使用反应）' : `资源不足：${costs.map((k) => describeCost(k, names)).join('、')}`,
+        });
+      }
+    }
+    // 时机能力：常驻的触发器 + 窗口触发的动作
+    for (const key of new Set(v.sources)) {
+      const e = rules.entry(key) ?? v.entries?.[key];
+      if (!e || e.automation === 'manual') continue;
+      const timed = [
+        ...(e.triggers ?? []).map((t) => ({ id: t.id, name: t.label ?? e.name ?? t.id, on: t.on, cost: t.cost ?? [], action: null as Action | null })),
+        ...(e.actions ?? []).filter((a) => a.trigger).map((a) => ({ id: a.id, name: a.name, on: a.trigger!.on, cost: actionCosts(a), action: a })),
+      ];
+      for (const t of timed) {
+        const on = [t.on].flat().map((x) => EVENT_CN[x] ?? x).join(' / ');
+        const ok = canPay(tx, id, t.cost);
+        out.push({
+          ref: `${key}~${t.id}`, group: '时机触发', name: t.name,
+          sub: [on, ...t.cost.map((k) => describeCost(k, names))].filter(Boolean).join(' · '),
+          action: t.action ?? { id: t.id, name: t.name, activation: 'none', root: [] },
+          slot: null, needsTargets: false, ok, why: ok ? '' : '当前资源不足', passive: true,
+        });
+      }
+    }
+    return out;
+  });
 }
 
 function durText(d: Duration, e: ActiveEffect): string {
@@ -196,7 +198,10 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
   // 自制法术的记录来自资料库：库取回来 / 改了要重算
   const libV = useLibraryVersion();
   const spells: Json[] = useMemo(() => engine.env.store.spellsAny, [engine, ui.version, libV]);
-  const items = useMemo(() => (id ? actionsFor(s, engine.rules, spells, id) : []), [s, engine.rules, spells, id, ui.version]);
+  const items = useMemo(
+    () => (id ? actionsFor(s, engine.rules, spells, id) : []),
+    [s, s.state, s.state.seq, engine.rules, spells, id, ui.version],
+  );
   const [slotPick, setSlotPick] = useState<Record<string, number>>({});
   const [asReaction, setAsReaction] = useState(false);
   const [amt, setAmt] = useState(5);
@@ -234,8 +239,8 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
       </Panel>
     );
   }
-  const conc = s.peek((tx) => concentrationOf(tx, id));
-  const conditions = engine.rules.keys().filter(isConditionKey);
+  const conc = s.read((tx) => concentrationOf(tx, id));
+  const conditions = engine.rules.conditionKeys();
   const tnames = ui.targets.map(name);
 
   const slotsFor = (min: number, max = 9) => freeSlots(s, id, min, max);
@@ -580,13 +585,15 @@ export function runAction(s: Session, ui: CombatUi, id: string, it: ActItem, slo
   // 要目标的：进选目标模式，在地图 / 先攻条上点人，再确认
   if (it.needsTargets) {
     const t = it.action.targeting;
-    const max = t?.type === 'creature' ? s.peek((tx) => maxTargets(tx, id, it.action, slotLevel)) : null;
+    const { max, range } = s.read((tx) => ({
+      max: t?.type === 'creature' ? maxTargets(tx, id, it.action, slotLevel) : null,
+      // 射程：远程法术这类效应会改法术的射程（引擎算，界面照着筛）
+      range: effectiveRange(tx, id, it.action) ?? rangeOf(t?.range),
+    }));
     const area = t?.type === 'area' && t.area
       // 锥和线都从施法者身上出发（数据里个别写了数字射程的也是）
       ? { area: t.area, self: t.range === 'self' || t.area.shape === 'cone' || t.area.shape === 'line' }
       : undefined;
-    // 射程：远程法术这类效应会改法术的射程（引擎算，界面照着筛）
-    const range = s.peek((tx) => effectiveRange(tx, id, it.action)) ?? rangeOf(t?.range);
     combat.startAim({ actor: id, ref: it.ref, name: it.name, max, repeat: !!t?.repeat, cmd, range, area });
     return;
   }

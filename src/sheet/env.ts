@@ -75,6 +75,8 @@ export class SheetEnv {
   /** 我自己资料库里的自制书（不在战役里的卡能选这些子职）；界面挂进来 */
   userBrew: () => BrewData[] = () => [];
   private campRules: HomeRuleEntry[] = [];
+  /** 串行队列尾：保证并发 compute() 原子串行执行，避免全局 Source 与 store.brew 互相篡改 */
+  private computeQueue: Promise<unknown> = Promise.resolve();
   /** 计算前改角色的钩子（原项目 Plugins.applyCharHooks） */
   readonly charHooks: Array<(char: CharData) => void> = [];
   readonly log: (msg: string, level?: number) => void;
@@ -128,6 +130,7 @@ export class SheetEnv {
     this.campRules = c?.homerules ?? [];
     // 自制书：战役里的卡只用这个战役挂的，不在战役里的用我自己库里的（和条目放行同一个规矩）
     this.store.brew = c ? (c.brew ?? []) : this.userBrew();
+    this.store.invalidateDerived();
     // 数据文件还是要装：战役启用的书 + 我库里条目所在的书（只装数据，不放行）
     const books = [...new Set([...camp, ...this.userSources().map((s) => String(s).toUpperCase())])];
     if (books.length) {
@@ -136,9 +139,18 @@ export class SheetEnv {
     }
   }
 
+  /** 在串行队列中执行，保证 useCampaign → computeCharacter 原子串行，异常不卡死后续调用 */
+  private enqueue<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.computeQueue.then(fn, fn);
+    this.computeQueue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
   async compute(char: CharData): Promise<Record<string, any>> {
-    await this.useCampaign(this.campaignOf(char));
-    return computeCharacter(this, char);
+    return this.enqueue(async () => {
+      await this.useCampaign(this.campaignOf(char));
+      return computeCharacter(this, char);
+    });
   }
   applyOriginFeatDefault(char: CharData): boolean { return applyOriginFeatDefault(this, char); }
   classSkillBudget(char: CharData) { return classSkillBudget(this, char); }

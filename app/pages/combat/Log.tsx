@@ -1,5 +1,5 @@
 /** 战斗日志：按事务分组，新的在上面。掷骰带回执；DM 可以事后改某次检定的结果或某次伤害 */
-import { useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { describeRoll, type ChatRoll, type GameEvent, type Session } from '../../../src/combat';
 import { NumInput, Panel } from '../../components/ui';
 import { combat, useCombat } from '../../lib/combat';
@@ -43,40 +43,89 @@ const OUTCOMES: Record<string, Array<[string, string]>> = {
 
 /** 属于地图布置 / 开关门的环境类事件：默认在日志中合并折叠，避免画墙开关门刷屏 */
 const MAP_EDIT_CMDS = new Set(['setWalls', 'door', 'setTerrain']);
+const EMPTY_HIDDEN: string[] = [];
 
-export function Log({ s, name, onCollapse }: { s: Session; name: Namer; onCollapse?: () => void }) {
-  const ui = useCombat();
-  const dm = !ui.remote || ui.remote.role === 'dm';
+/** 轻量递归检测对象/数组中是否引用了隐藏单位 ID（零 JSON.stringify 分配，兼顾字符串值与对象键） */
+export function containsHiddenId(value: unknown, hiddenSet: ReadonlySet<string>, depth = 0): boolean {
+  if (hiddenSet.size === 0 || value == null || depth > 16) return false;
+  if (typeof value === 'string') return hiddenSet.has(value);
+  if (typeof value !== 'object') return false;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      if (containsHiddenId(value[i], hiddenSet, depth + 1)) return true;
+    }
+    return false;
+  }
+  const obj = value as Record<string, unknown>;
+  for (const k in obj) {
+    if (!Object.prototype.hasOwnProperty.call(obj, k)) continue;
+    if (hiddenSet.has(k) || containsHiddenId(obj[k], hiddenSet, depth + 1)) return true;
+  }
+  return false;
+}
+
+interface LogListProps {
+  s: Session;
+  stateRef: Session['state'];
+  seq: number;
+  txLen: number;
+  lastTx: Session['transactions'][number] | undefined;
+  pending: Session['pending'];
+  locked: number;
+  dm: boolean;
+  hidden: string[];
+  replay: number | null;
+  chat: ChatRoll[];
+  me: number;
+  isRemote: boolean;
+  archived: boolean;
+  reveal: Record<string, boolean> | undefined;
+  diceOpen: boolean;
+  owners: Record<string, number> | undefined;
+  hold: ReturnType<typeof useDiceHold>;
+  showAll: boolean;
+  showMapOps: boolean;
+  open: string | null;
+  openGroups: Record<string, boolean>;
+  nameRef: MutableRefObject<Namer>;
+  setOpen: Dispatch<SetStateAction<string | null>>;
+  setShowAll: Dispatch<SetStateAction<boolean>>;
+  setOpenGroups: Dispatch<SetStateAction<Record<string, boolean>>>;
+  onRollback: (target: number) => void;
+}
+
+/** 日志列表主体：memo 隔离，切换选中棋子 / 弹 toast / 移动视角时不重渲染日志条目 */
+const LogList = memo(function LogList({
+  s, stateRef: _stateRef, seq: _seq, txLen: _txLen, lastTx: _lastTx, pending: _pending, locked: _locked,
+  dm, hidden, replay, chat, me, isRemote, archived, reveal: _reveal, diceOpen: _diceOpen, owners: _owners,
+  hold, showAll, showMapOps, open, openGroups, nameRef, setOpen, setShowAll, setOpenGroups, onRollback,
+}: LogListProps) {
+  const name = nameRef.current;
+  const hiddenKey = hidden.length ? hidden.join('\0') : '';
+  const hiddenSet = useMemo(() => new Set(hidden), [hiddenKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hiddenCache = useMemo(() => new WeakMap<object, boolean>(), [hiddenKey]);
   // 玩家视角：DM 藏起来的参与者相关的整笔都不显示；怪物的数值不显示
-  const hidden = ui.remote && !dm ? ui.remote.hidden : [];
-  const mentionsHidden = (x: unknown) => hidden.length > 0 && hidden.some((h) => JSON.stringify(x).includes(`"${h}"`));
+  const mentionsHidden = (x: unknown): boolean => {
+    if (hiddenSet.size === 0 || x == null) return false;
+    if (typeof x === 'object') {
+      const hit = hiddenCache.get(x);
+      if (hit !== undefined) return hit;
+      const res = containsHiddenId(x, hiddenSet);
+      hiddenCache.set(x, res);
+      return res;
+    }
+    return typeof x === 'string' && hiddenSet.has(x);
+  };
   const secret = (id: unknown) => combat.isSecret(String(id ?? ''));
   const txs = s.transactions;
-  const [open, setOpen] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
-  const [showMapOps, setShowMapOps] = useState(false);
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
-  // 3D / 2D 骰子还在滚的那段：按事件水位线分段显示，已停稳的掷骰先写入日志，未停稳的后续部分显示「掷骰中…」（回放时不管）
-  const hold = useDiceHold();
-  const holdFloor = (txIndex: number): number | null => (ui.replay === null ? heldEventFloor(hold, txIndex) : null);
+  const holdFloor = (txIndex: number): number | null => (replay === null ? heldEventFloor(hold, txIndex) : null);
   const shown = showAll ? txs.length : Math.min(txs.length, 40);
   // 指令框掷的骰：按「掷的时候有几笔事务」插进去
-  const chat: ChatRoll[] = ui.remote ? ui.remote.chat : ui.chat;
   const chatAt = (n: number) => chat.filter((c) => (n === txs.length ? c.afterTx >= n : c.afterTx === n)).reverse();
-  const me = ui.remote ? ui.remote.me : 0;
-  const r = ui.remote;
-  const archived = !!(r ? r.archived : ui.archived);
-  const confirmRollback = (target: number) => {
-    const drop = txs.length - target;
-    if (drop <= 0) return;
-    const where = target === 0 ? '起点（第 1 笔之前）' : `第 #${target} 笔之后`;
-    if (!confirm(`回滚到${where}？将撤回之后的 ${drop} 笔记录（含地图位置变化），此操作不可恢复。`)) return;
-    combat.rollbackTo(target);
-  };
   /** 战役遭遇里这次掷骰在玩家那边是不是暗骰（DM 那边照样看全，只是标出来） */
   const darkOf = (t: Session['transactions'][number], i: number, k: number): boolean | undefined => {
     const e = t.events[k];
-    if (!r || (e.type !== 'd20Rolled' && e.type !== 'damageRolled')) return undefined;
+    if (!isRemote || (e.type !== 'd20Rolled' && e.type !== 'damageRolled')) return undefined;
     const p = e.payload as { index: number; roller?: string; source?: string | null };
     // 这次用的骰子：上一次掷骰事件之后、这一条之前掷的
     let prev = -1;
@@ -84,6 +133,205 @@ export function Log({ s, name, onCollapse }: { s: Session; name: Namer; onCollap
     const tapeDark = t.input.tape.some((x) => x?.dark && x.ev != null && x.ev > prev && x.ev <= k);
     return combat.rollDark(`${e.type === 'd20Rolled' ? 'r' : 'd'}:${i}:${p.index}`, p.roller ?? p.source ?? null, tapeDark);
   };
+
+  return (
+    <div className="log">
+      {!txs.length && !chat.length && !s.pending && <div className="empty">暂无战斗日志。</div>}
+      {replay === null && s.pending && (() => {
+        const p = s.pending;
+        const cmd = p.input.cmd as { type: string; quiet?: boolean };
+        if (mentionsHidden(cmd) || (cmd.quiet && !dm) || cmd.type === 'setTriggerOff') return null;
+        const idx = txs.length;
+        const floor = holdFloor(idx);
+        const fakeTx = { input: p.input, events: p.preview } as Session['transactions'][number];
+        const darkSeq = new Map<number, boolean>();
+        const diceAt = diceByEvent(fakeTx);
+        const chipsOf = new Map<number, DieChip[]>();
+        p.preview.forEach((e, k) => {
+          if (floor !== null && k >= floor) return;
+          const c = diceAt.get(k);
+          if (c) chipsOf.set(e.seq, c);
+        });
+        const lines = p.preview
+          .map((e, k) => ({ e, k }))
+          .filter(({ k }) => floor === null || k < floor)
+          .map(({ e, k }) => { const d = darkOf(fakeTx, idx, k); if (d !== undefined) darkSeq.set(e.seq, d); return e; })
+          .filter((e) => e.type !== 'combatantAdded')
+          .map((e) => (e.type === 'combatStarted' && hiddenSet.size > 0 ? { ...e, payload: { ...e.payload, order: (e.payload as { order: string[] }).order.filter((x) => !hiddenSet.has(x)) } } : e))
+          .filter((e) => e.type === 'combatStarted' || !mentionsHidden(e.payload))
+          .map((e) => describe(e, name, secret, darkSeq.has(e.seq) ? !dm && darkSeq.get(e.seq) : undefined))
+          .filter((x): x is Line => !!x);
+        const rolling = floor !== null;
+        return (
+          <div className="tx latest pending">
+            <div className="hd">
+              <span className="tiny faint num">#{idx + 1}</span>
+              <span className="who">{txTitle(p.input.cmd as never, name)}</span>
+              <span className="tag accent">进行中</span>
+              {cmd.quiet && <span className="tag" title="暗中执行：不对玩家日志公开">暗</span>}
+            </div>
+            {lines.map((l) => (
+              <LineView
+                key={l.seq}
+                l={l}
+                dm={dm}
+                open={false}
+                onToggle={() => {}}
+                chips={!dm && darkSeq.get(l.seq) ? undefined : chipsOf.get(l.seq)}
+              />
+            ))}
+            {rolling ? (
+              <div className="evline"><span className="txt faint">掷骰中…</span></div>
+            ) : (
+              <div className="evline"><span className="txt faint">等待 {name(p.decision.to)} {p.decision.kind === 'physicalDice' ? '掷骰' : '决定'}…</span></div>
+            )}
+          </div>
+        );
+      })()}
+      {chatAt(txs.length).map((c) => <ChatLine key={c.id} c={c} mine={c.by === me} dm={dm} remote={isRemote} held={hold.chat.has(c.id)} />)}
+      {(() => {
+        const entries = txs.slice(-shown).map((t, k) => ({ t, i: txs.length - shown + k })).reverse();
+        const collapseMap = !showMapOps && replay === null;
+        // 连续的地图编辑事务合并折叠，减少画墙/开关门刷屏；回放模式或开启「地图操作」时逐条显示
+        const blocks: Array<
+          | { kind: 'tx'; t: Session['transactions'][number]; i: number }
+          | { kind: 'mapGroup'; key: string; items: Array<{ t: Session['transactions'][number]; i: number }> }
+        > = [];
+        for (const item of entries) {
+          const cmd = item.t.input.cmd as { type: string; quiet?: boolean };
+          if (mentionsHidden(cmd) || (cmd.quiet && !dm) || cmd.type === 'setTriggerOff') {
+            blocks.push({ kind: 'tx', ...item });
+            continue;
+          }
+          if (collapseMap && MAP_EDIT_CMDS.has(cmd.type) && !chatAt(item.i).length) {
+            const prev = blocks[blocks.length - 1];
+            if (prev && prev.kind === 'mapGroup') prev.items.push(item);
+            else blocks.push({ kind: 'mapGroup', key: `mg-${item.i}`, items: [item] });
+          } else {
+            blocks.push({ kind: 'tx', ...item });
+          }
+        }
+        const renderTx = (t: Session['transactions'][number], i: number) => {
+          const chats = chatAt(i).map((c) => <ChatLine key={c.id} c={c} mine={c.by === me} dm={dm} remote={isRemote} held={hold.chat.has(c.id)} />);
+          const cmd = t.input.cmd as { type: string; quiet?: boolean };
+          // 藏着的人、DM 暗中执行的、只是改个人偏好（触发提示开关）的：玩家看不到这一笔
+          if (mentionsHidden(cmd) || (cmd.quiet && !dm) || cmd.type === 'setTriggerOff') return chats.length ? <div key={i}>{chats}</div> : null;
+          // 「加入 xx」的标题已经说了，不再重复那一行
+          const floor = holdFloor(i);
+          const darkSeq = new Map<number, boolean>();
+          const diceAt = diceByEvent(t);
+          const chipsOf = new Map<number, DieChip[]>();
+          t.events.forEach((e, k) => {
+            if (floor !== null && k >= floor) return;
+            const c = diceAt.get(k);
+            if (c) chipsOf.set(e.seq, c);
+          });
+          const lastTxFlag = i === txs.length - 1 && !s.pending && replay === null;
+          const lines = t.events
+            .map((e, k) => ({ e, k }))
+            .filter(({ k }) => floor === null || k < floor)
+            .map(({ e, k }) => { const d = darkOf(t, i, k); if (d !== undefined) darkSeq.set(e.seq, d); return e; })
+            .filter((e) => e.type !== 'combatantAdded')
+            // 先攻顺序里去掉藏着的；其他提到藏着的人的事件整条不显示
+            .map((e) => (e.type === 'combatStarted' && hiddenSet.size > 0 ? { ...e, payload: { ...e.payload, order: (e.payload as { order: string[] }).order.filter((x) => !hiddenSet.has(x)) } } : e))
+            .filter((e) => e.type === 'combatStarted' || !mentionsHidden(e.payload))
+            .map((e) => describe(e, name, secret, darkSeq.has(e.seq) ? !dm && darkSeq.get(e.seq) : undefined)).filter((x): x is Line => !!x);
+          const overridden = t.input.overrides.length > 0;
+          const isReplayAt = replay === i + 1;
+          const isFuture = replay !== null && i + 1 > replay;
+          const rolling = floor !== null;
+          return (
+            <div key={i}>
+            <div
+              className={'tx' + (replay === null && !s.pending && i === txs.length - 1 ? ' latest' : '') + (isReplayAt ? ' replaying' : '') + (isFuture ? ' future' : '')}
+              onClick={replay !== null ? () => combat.setReplay(i + 1) : undefined}
+              style={replay !== null ? { cursor: 'pointer' } : undefined}
+              title={replay !== null ? `跳转至第 #${i + 1} 笔之后` : undefined}
+            >
+              <div className="hd">
+                <span className="tiny faint num">#{i + 1}</span>
+                <span className="who">{txTitle(t.input.cmd as never, name)}</span>
+                {overridden && <span className="tag warn">已裁定</span>}
+                {cmd.quiet && <span className="tag" title="暗中执行：不对玩家日志公开">暗</span>}
+                {isReplayAt && <span className="tag accent">当前位置</span>}
+                {dm && !archived && i + 1 < txs.length && i + 1 >= s.locked && (
+                  <button
+                    className="btn ghost sm rollback-btn"
+                    onClick={(e) => { e.stopPropagation(); onRollback(i + 1); }}
+                    title={`回滚到第 #${i + 1} 笔之后（撤回之后的 ${txs.length - (i + 1)} 笔记录）`}
+                  >回滚至此</button>
+                )}
+              </div>
+              {lines.map((l) => (
+                <LineView
+                  key={l.seq}
+                  l={l}
+                  dm={dm}
+                  open={open === `${i}:${l.seq}`}
+                  onToggle={() => setOpen(open === `${i}:${l.seq}` ? null : `${i}:${l.seq}`)}
+                  onOverride={rolling ? undefined : (patch) => { setOpen(null); combat.override(i, patch); }}
+                  dark={isRemote && dm && l.dice ? darkSeq.get(l.seq) : undefined}
+                  onDark={(d) => l.dice && combat.reveal({ key: `${l.dice.kind}:${i}:${l.dice.index}` }, !d)}
+                  chips={!dm && darkSeq.get(l.seq) ? undefined : chipsOf.get(l.seq)}
+                  heroOf={(c) => (lastTxFlag && !rolling ? heroFor(s, c) : null)}
+                  onReroll={rolling ? undefined : (c, o) => combat.rerollDie(i, { tape: c.tape, term: c.term, face: c.face }, o)}
+                />
+              ))}
+              {rolling && <div className="evline"><span className="txt faint">掷骰中…</span></div>}
+            </div>
+            {chats}
+            </div>
+          );
+        };
+        return blocks.map((b) => {
+          if (b.kind === 'tx') return renderTx(b.t, b.i);
+          const expanded = !!openGroups[b.key];
+          const kinds = [...new Set(b.items.map((x) => txTitle(x.t.input.cmd as never, name)))].slice(0, 3).join('、');
+          return (
+            <div key={b.key}>
+              <div className="tx" style={{ padding: '4px 8px', opacity: 0.78 }}>
+                <div className="hd" style={{ cursor: 'pointer' }} onClick={() => setOpenGroups((g) => ({ ...g, [b.key]: !g[b.key] }))}>
+                  <span className="tiny faint">地图布置 · {b.items.length} 笔（{kinds}）</span>
+                  <span style={{ flex: 1 }} />
+                  <span className="tiny faint">{expanded ? '收起 ▴' : '展开 ▾'}</span>
+                </div>
+              </div>
+              {expanded && b.items.map((x) => renderTx(x.t, x.i))}
+            </div>
+          );
+        });
+      })()}
+      {txs.length > shown && <div className="empty"><button className="btn sm" onClick={() => setShowAll(true)}>显示更早的 {txs.length - shown} 笔</button></div>}
+    </div>
+  );
+});
+
+export const Log = memo(function Log({ s, name, onCollapse }: { s: Session; name: Namer; onCollapse?: () => void }) {
+  const ui = useCombat();
+  const dm = !ui.remote || ui.remote.role === 'dm';
+  const hidden = ui.remote && !dm ? ui.remote.hidden : EMPTY_HIDDEN;
+  const txs = s.transactions;
+  const [open, setOpen] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [showMapOps, setShowMapOps] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  // 3D / 2D 骰子还在滚的那段：按事件水位线分段显示，已停稳的掷骰先写入日志，未停稳的后续部分显示「掷骰中…」（回放时不管）
+  const hold = useDiceHold();
+  const chat: ChatRoll[] = ui.remote ? ui.remote.chat : ui.chat;
+  const me = ui.remote ? ui.remote.me : 0;
+  const r = ui.remote;
+  const archived = !!(r ? r.archived : ui.archived);
+  const nameRef = useRef(name);
+  nameRef.current = name;
+  const txLenRef = useRef(txs.length);
+  txLenRef.current = txs.length;
+  const confirmRollback = useCallback((target: number) => {
+    const drop = txLenRef.current - target;
+    if (drop <= 0) return;
+    const where = target === 0 ? '起点（第 1 笔之前）' : `第 #${target} 笔之后`;
+    if (!confirm(`回滚到${where}？将撤回之后的 ${drop} 笔记录（含地图位置变化），此操作不可恢复。`)) return;
+    combat.rollbackTo(target);
+  }, []);
 
   return (
     <div className="logwrap">
@@ -131,179 +379,40 @@ export function Log({ s, name, onCollapse }: { s: Session; name: Namer; onCollap
           <button className="btn sm" disabled={ui.replay >= txs.length} onClick={() => combat.setReplay(ui.replay! + 1)} title="下一笔">▶</button>
         </div>
       )}
-      <div className="log">
-        {!txs.length && !chat.length && !s.pending && <div className="empty">暂无战斗日志。</div>}
-        {ui.replay === null && s.pending && (() => {
-          const p = s.pending;
-          const cmd = p.input.cmd as { type: string; quiet?: boolean };
-          if (mentionsHidden(cmd) || (cmd.quiet && !dm) || cmd.type === 'setTriggerOff') return null;
-          const idx = txs.length;
-          const floor = holdFloor(idx);
-          const fakeTx = { input: p.input, events: p.preview } as Session['transactions'][number];
-          const darkSeq = new Map<number, boolean>();
-          const diceAt = diceByEvent(fakeTx);
-          const chipsOf = new Map<number, DieChip[]>();
-          p.preview.forEach((e, k) => {
-            if (floor !== null && k >= floor) return;
-            const c = diceAt.get(k);
-            if (c) chipsOf.set(e.seq, c);
-          });
-          const lines = p.preview
-            .map((e, k) => ({ e, k }))
-            .filter(({ k }) => floor === null || k < floor)
-            .map(({ e, k }) => { const d = darkOf(fakeTx, idx, k); if (d !== undefined) darkSeq.set(e.seq, d); return e; })
-            .filter((e) => e.type !== 'combatantAdded')
-            .map((e) => (e.type === 'combatStarted' && hidden.length ? { ...e, payload: { ...e.payload, order: (e.payload as { order: string[] }).order.filter((x) => !hidden.includes(x)) } } : e))
-            .filter((e) => e.type === 'combatStarted' || !mentionsHidden(e.payload))
-            .map((e) => describe(e, name, secret, darkSeq.has(e.seq) ? !dm && darkSeq.get(e.seq) : undefined))
-            .filter((x): x is Line => !!x);
-          const rolling = floor !== null;
-          return (
-            <div className="tx latest pending">
-              <div className="hd">
-                <span className="tiny faint num">#{idx + 1}</span>
-                <span className="who">{txTitle(p.input.cmd as never, name)}</span>
-                <span className="tag accent">进行中</span>
-                {cmd.quiet && <span className="tag" title="暗中执行：不对玩家日志公开">暗</span>}
-              </div>
-              {lines.map((l) => (
-                <LineView
-                  key={l.seq}
-                  l={l}
-                  dm={dm}
-                  open={false}
-                  onToggle={() => {}}
-                  chips={!dm && darkSeq.get(l.seq) ? undefined : chipsOf.get(l.seq)}
-                />
-              ))}
-              {rolling ? (
-                <div className="evline"><span className="txt faint">掷骰中…</span></div>
-              ) : (
-                <div className="evline"><span className="txt faint">等待 {name(p.decision.to)} {p.decision.kind === 'physicalDice' ? '掷骰' : '决定'}…</span></div>
-              )}
-            </div>
-          );
-        })()}
-        {chatAt(txs.length).map((c) => <ChatLine key={c.id} c={c} mine={c.by === me} dm={dm} held={hold.chat.has(c.id)} />)}
-        {(() => {
-          const entries = txs.slice(-shown).map((t, k) => ({ t, i: txs.length - shown + k })).reverse();
-          const collapseMap = !showMapOps && ui.replay === null;
-          // 连续的地图编辑事务合并折叠，减少画墙/开关门刷屏；回放模式或开启「地图操作」时逐条显示
-          const blocks: Array<
-            | { kind: 'tx'; t: Session['transactions'][number]; i: number }
-            | { kind: 'mapGroup'; key: string; items: Array<{ t: Session['transactions'][number]; i: number }> }
-          > = [];
-          for (const item of entries) {
-            const cmd = item.t.input.cmd as { type: string; quiet?: boolean };
-            if (mentionsHidden(cmd) || (cmd.quiet && !dm) || cmd.type === 'setTriggerOff') {
-              blocks.push({ kind: 'tx', ...item });
-              continue;
-            }
-            if (collapseMap && MAP_EDIT_CMDS.has(cmd.type) && !chatAt(item.i).length) {
-              const prev = blocks[blocks.length - 1];
-              if (prev && prev.kind === 'mapGroup') prev.items.push(item);
-              else blocks.push({ kind: 'mapGroup', key: `mg-${item.i}`, items: [item] });
-            } else {
-              blocks.push({ kind: 'tx', ...item });
-            }
-          }
-          const renderTx = (t: Session['transactions'][number], i: number) => {
-            const chats = chatAt(i).map((c) => <ChatLine key={c.id} c={c} mine={c.by === me} dm={dm} held={hold.chat.has(c.id)} />);
-            const cmd = t.input.cmd as { type: string; quiet?: boolean };
-            // 藏着的人、DM 暗中执行的、只是改个人偏好（触发提示开关）的：玩家看不到这一笔
-            if (mentionsHidden(cmd) || (cmd.quiet && !dm) || cmd.type === 'setTriggerOff') return chats.length ? <div key={i}>{chats}</div> : null;
-            // 「加入 xx」的标题已经说了，不再重复那一行
-            const floor = holdFloor(i);
-            const darkSeq = new Map<number, boolean>();
-            const diceAt = diceByEvent(t);
-            const chipsOf = new Map<number, DieChip[]>();
-            t.events.forEach((e, k) => {
-              if (floor !== null && k >= floor) return;
-              const c = diceAt.get(k);
-              if (c) chipsOf.set(e.seq, c);
-            });
-            const lastTx = i === txs.length - 1 && !s.pending && ui.replay === null;
-            const lines = t.events
-              .map((e, k) => ({ e, k }))
-              .filter(({ k }) => floor === null || k < floor)
-              .map(({ e, k }) => { const d = darkOf(t, i, k); if (d !== undefined) darkSeq.set(e.seq, d); return e; })
-              .filter((e) => e.type !== 'combatantAdded')
-              // 先攻顺序里去掉藏着的；其他提到藏着的人的事件整条不显示
-              .map((e) => (e.type === 'combatStarted' && hidden.length ? { ...e, payload: { ...e.payload, order: (e.payload as { order: string[] }).order.filter((x) => !hidden.includes(x)) } } : e))
-              .filter((e) => e.type === 'combatStarted' || !mentionsHidden(e.payload))
-              .map((e) => describe(e, name, secret, darkSeq.has(e.seq) ? !dm && darkSeq.get(e.seq) : undefined)).filter((x): x is Line => !!x);
-            const overridden = t.input.overrides.length > 0;
-            const isReplayAt = ui.replay === i + 1;
-            const isFuture = ui.replay !== null && i + 1 > ui.replay;
-            const rolling = floor !== null;
-            return (
-              <div key={i}>
-              <div
-                className={'tx' + (ui.replay === null && !s.pending && i === txs.length - 1 ? ' latest' : '') + (isReplayAt ? ' replaying' : '') + (isFuture ? ' future' : '')}
-                onClick={ui.replay !== null ? () => combat.setReplay(i + 1) : undefined}
-                style={ui.replay !== null ? { cursor: 'pointer' } : undefined}
-                title={ui.replay !== null ? `跳转至第 #${i + 1} 笔之后` : undefined}
-              >
-                <div className="hd">
-                  <span className="tiny faint num">#{i + 1}</span>
-                  <span className="who">{txTitle(t.input.cmd as never, name)}</span>
-                  {overridden && <span className="tag warn">已裁定</span>}
-                  {cmd.quiet && <span className="tag" title="暗中执行：不对玩家日志公开">暗</span>}
-                  {isReplayAt && <span className="tag accent">当前位置</span>}
-                  {dm && !archived && i + 1 < txs.length && i + 1 >= s.locked && (
-                    <button
-                      className="btn ghost sm rollback-btn"
-                      onClick={(e) => { e.stopPropagation(); confirmRollback(i + 1); }}
-                      title={`回滚到第 #${i + 1} 笔之后（撤回之后的 ${txs.length - (i + 1)} 笔记录）`}
-                    >回滚至此</button>
-                  )}
-                </div>
-                {lines.map((l) => (
-                  <LineView
-                    key={l.seq}
-                    l={l}
-                    dm={dm}
-                    open={open === `${i}:${l.seq}`}
-                    onToggle={() => setOpen(open === `${i}:${l.seq}` ? null : `${i}:${l.seq}`)}
-                    onOverride={rolling ? undefined : (patch) => { setOpen(null); combat.override(i, patch); }}
-                    dark={r && dm && l.dice ? darkSeq.get(l.seq) : undefined}
-                    onDark={(d) => l.dice && combat.reveal({ key: `${l.dice.kind}:${i}:${l.dice.index}` }, !d)}
-                    chips={!dm && darkSeq.get(l.seq) ? undefined : chipsOf.get(l.seq)}
-                    heroOf={(c) => (lastTx && !rolling ? heroFor(s, c) : null)}
-                    onReroll={rolling ? undefined : (c, o) => combat.rerollDie(i, { tape: c.tape, term: c.term, face: c.face }, o)}
-                  />
-                ))}
-                {rolling && <div className="evline"><span className="txt faint">掷骰中…</span></div>}
-              </div>
-              {chats}
-              </div>
-            );
-          };
-          return blocks.map((b) => {
-            if (b.kind === 'tx') return renderTx(b.t, b.i);
-            const expanded = !!openGroups[b.key];
-            const kinds = [...new Set(b.items.map((x) => txTitle(x.t.input.cmd as never, name)))].slice(0, 3).join('、');
-            return (
-              <div key={b.key}>
-                <div className="tx" style={{ padding: '4px 8px', opacity: 0.78 }}>
-                  <div className="hd" style={{ cursor: 'pointer' }} onClick={() => setOpenGroups((g) => ({ ...g, [b.key]: !g[b.key] }))}>
-                    <span className="tiny faint">地图布置 · {b.items.length} 笔（{kinds}）</span>
-                    <span style={{ flex: 1 }} />
-                    <span className="tiny faint">{expanded ? '收起 ▴' : '展开 ▾'}</span>
-                  </div>
-                </div>
-                {expanded && b.items.map((x) => renderTx(x.t, x.i))}
-              </div>
-            );
-          });
-        })()}
-        {txs.length > shown && <div className="empty"><button className="btn sm" onClick={() => setShowAll(true)}>显示更早的 {txs.length - shown} 笔</button></div>}
-      </div>
+      <LogList
+        s={s}
+        stateRef={s.state}
+        seq={s.state.seq}
+        txLen={txs.length}
+        lastTx={txs[txs.length - 1]}
+        pending={s.pending}
+        locked={s.locked}
+        dm={dm}
+        hidden={hidden}
+        replay={ui.replay}
+        chat={chat}
+        me={me}
+        isRemote={!!r}
+        archived={archived}
+        reveal={r?.reveal}
+        diceOpen={!!r?.diceOpen}
+        owners={r?.owners}
+        hold={hold}
+        showAll={showAll}
+        showMapOps={showMapOps}
+        open={open}
+        openGroups={openGroups}
+        nameRef={nameRef}
+        setOpen={setOpen}
+        setShowAll={setShowAll}
+        setOpenGroups={setOpenGroups}
+        onRollback={confirmRollback}
+      />
     </Panel>
     <CommandBox />
     </div>
   );
-}
+});
 
 /** 这颗骰子能不能用英雄激励重骰：掷的人是我能控制的角色、还有英雄激励（引擎那边还会再查一遍） */
 function heroFor(s: Session, c: DieChip): { id: string; name: string; left: number } | null {
@@ -482,9 +591,8 @@ function TermLine({ c }: { c: ChatRoll }) {
 }
 
 /** 指令框掷的一次骰。私密的：别人只看到「掷了骰子」；DM 可以点开看 */
-function ChatLine({ c, mine, dm, held }: { c: ChatRoll; mine: boolean; dm: boolean; held?: boolean }) {
+function ChatLine({ c, mine, dm, remote, held }: { c: ChatRoll; mine: boolean; dm: boolean; remote: boolean; held?: boolean }) {
   const [peek, setPeek] = useState(false);
-  const remote = !!useCombat().remote;
   const visible = (!c.private || mine || peek) && !held;
   if (c.term) return <TermLine c={c} />;
   if (c.text != null) return <div className="chatroll said"><div className="evline"><span className="txt"><b>{c.byName}</b>：{c.text}</span></div></div>;

@@ -51,9 +51,10 @@ export type TxResult =
   | { kind: 'pending'; decision: Decision; preview: GameEvent[]; tape: TapeEntry[] }
   | { kind: 'rejected'; reason: string };
 
-/** 纯函数：从 state 出发跑一笔事务。不改传入的 state */
-export function runTx(state: EncounterState, input: TxInput, ctx: EngineCtx): TxResult {
-  const draft = structuredClone(state);
+/** 历史检查点步长：每 16 笔已提交事务缓存一份状态快照，加速撤销 / 裁定 / 重骰 / 回放 */
+const CHECKPOINT_STRIDE = 16;
+
+function runTxCore(draft: EncounterState, input: TxInput, ctx: EngineCtx): TxResult {
   const tx = new Tx(draft, input, ctx);
   try {
     handle(tx, input.cmd);
@@ -75,6 +76,11 @@ export function runTx(state: EncounterState, input: TxInput, ctx: EngineCtx): Tx
     if (e instanceof Rejected) return { kind: 'rejected', reason: e.message };
     return { kind: 'rejected', reason: `规则执行出错：${(e as Error).message}` };
   }
+}
+
+/** 纯函数：从 state 出发跑一笔事务。不改传入的 state */
+export function runTx(state: EncounterState, input: TxInput, ctx: EngineCtx): TxResult {
+  return runTxCore(structuredClone(state), input, ctx);
 }
 
 function handle(tx: Tx, cmd: Command): void {
@@ -546,7 +552,9 @@ export class Session {
   private txKeys: string[] = [];
   /** 事后裁定导致重跑时，排在暂停事务后面、还没重跑的事务 */
   private queue: TxInput[] = [];
-  /** view() 只读缓存：复用同一个只读 Tx 命中 effectiveView 的 WeakMap，避免每次 view() 都 structuredClone 整场状态 */
+  /** 定期状态检查点：key = 已完成事务数（CHECKPOINT_STRIDE 的倍数），value = 对应时刻的状态快照 */
+  private checkpoints = new Map<number, EncounterState>();
+  /** view() / read() 只读缓存：复用同一个只读 Tx 命中 effectiveView 的 WeakMap，避免每次查询都 structuredClone 整场状态 */
   private viewTxCache: { state: EncounterState; seq: number; tx: Tx } | null = null;
   state: EncounterState;
   pending: { input: TxInput; decision: Decision; preview: GameEvent[] } | null = null;
@@ -558,18 +566,27 @@ export class Session {
     this.state = structuredClone(init);
   }
 
-  /** 某个参与者当前的有效数值（基础 + 效应的静态部分）—— 界面和测试用 */
-  view(id: string): CombatantView {
+  private readTx(): Tx {
     let hit = this.viewTxCache;
     if (!hit || hit.state !== this.state || hit.seq !== this.state.seq) {
       const tx = new Tx(this.state, { cmd: { type: 'endCombat' }, by: 'view', tape: [], answers: {}, overrides: [] }, this.ctx);
       hit = { state: this.state, seq: this.state.seq, tx };
       this.viewTxCache = hit;
     }
-    return effectiveView(hit.tx, id);
+    return hit.tx;
   }
 
-  /** 在当前状态上做只读查询（has / 有效数值 / 收集修正…） */
+  /** 某个参与者当前的有效数值（基础 + 效应的静态部分）—— 界面和测试用 */
+  view(id: string): CombatantView {
+    return effectiveView(this.readTx(), id);
+  }
+
+  /** 在当前状态上做只读查询（复用内部 viewTxCache，不深拷贝 state；回调内不得修改状态） */
+  read<T>(fn: (tx: Tx) => T): T {
+    return fn(this.readTx());
+  }
+
+  /** 在当前状态副本上做隔离查询（深拷贝 state，供测试或需要隔离草稿的场景使用） */
   peek<T>(fn: (tx: Tx) => T): T {
     const tx = new Tx(structuredClone(this.state), { cmd: { type: 'endCombat' }, by: 'view', tape: [], answers: {}, overrides: [] }, this.ctx);
     return fn(tx);
@@ -616,12 +633,22 @@ export class Session {
     return this.run(input);
   }
 
-  /** 存档：起点 + 每笔事务的输入（命令、骰面磁带、回答、裁定）+ 等待中的那笔 */
+  /** 存档：起点 + 每笔事务的输入（命令、骰面磁带、回答、裁定）+ 等待中的那笔（深拷贝副本） */
   save(): SessionSave {
     return {
       base: structuredClone(this.base),
       inputs: this.txs.map((t) => structuredClone(t.input)),
       pending: this.pending ? structuredClone(this.pending.input) : null,
+      ...(this.locked ? { locked: this.locked } : {}),
+    };
+  }
+
+  /** 存档（零拷贝视图）：与 save() 同构，专供 JSON.stringify 直接序列化使用（调用方不得修改返回对象） */
+  rawSave(): SessionSave {
+    return {
+      base: this.base,
+      inputs: this.txs.map((t) => t.input),
+      pending: this.pending ? this.pending.input : null,
       ...(this.locked ? { locked: this.locked } : {}),
     };
   }
@@ -683,15 +710,12 @@ export class Session {
   syncFrom(save: SessionSave): 'incremental' | 'full' | 'base-mismatch' {
     if (this.getBaseKey() !== JSON.stringify(save.base)) return 'base-mismatch';
     const nextLocked = save.locked ?? 0;
-    let prefixMatch = save.inputs.length >= this.txs.length && nextLocked >= this.locked;
-    if (prefixMatch) {
-      for (let i = 0; i < this.txs.length; i++) {
-        if (this.getTxKey(i) !== JSON.stringify(save.inputs[i])) {
-          prefixMatch = false;
-          break;
-        }
-      }
+    let commonLen = 0;
+    const minLen = Math.min(this.txs.length, save.inputs.length);
+    while (commonLen < minLen && this.getTxKey(commonLen) === JSON.stringify(save.inputs[commonLen])) {
+      commonLen++;
     }
+    const prefixMatch = commonLen === this.txs.length && save.inputs.length >= this.txs.length && nextLocked >= this.locked;
     if (prefixMatch) {
       const ok = this.applyDelta({
         fromTx: this.txs.length,
@@ -703,7 +727,7 @@ export class Session {
     }
     this.pending = null;
     this.locked = 0;
-    this.rebuild(structuredClone(save.inputs));
+    this.rebuild(structuredClone(save.inputs), commonLen);
     if (save.pending && !this.pending) this.run(structuredClone(save.pending));
     this.lock(nextLocked);
     return 'full';
@@ -719,10 +743,35 @@ export class Session {
     return this.txKeys[i];
   }
 
-  /** 回放：从起点只重跑前 n 笔事务（0 <= n <= transactions.length），返回那一刻的只读会话快照 */
+  /** 回放：从最近检查点起步只重跑到第 n 笔事务（0 <= n <= transactions.length），返回那一刻的只读会话快照 */
   replayTo(n: number): Session {
     const k = Math.max(0, Math.min(this.txs.length, Math.floor(n)));
     const s = new Session(this.base, this.ctx);
+    if (k === 0) return s;
+    let startIdx = 0;
+    let startState: EncounterState | null = null;
+    if (k === this.txs.length) {
+      startIdx = k;
+      startState = structuredClone(this.state);
+    } else {
+      const cpIdx = this.nearestCheckpoint(k);
+      if (cpIdx > 0) {
+        startIdx = cpIdx;
+        startState = structuredClone(this.checkpoints.get(cpIdx)!);
+      }
+    }
+    if (startIdx > 0 && startState) {
+      s.txs = this.txs.slice(0, startIdx).map((t) => ({ input: structuredClone(t.input), events: structuredClone(t.events) }));
+      s.state = startState;
+      for (const [ck, cs] of this.checkpoints) {
+        if (ck <= startIdx) s.checkpoints.set(ck, structuredClone(cs));
+      }
+      if (startIdx < k) {
+        s.queue = this.txs.slice(startIdx, k).map((t) => structuredClone(t.input));
+        s.drain(true);
+      }
+      return s;
+    }
     s.rebuild(this.txs.slice(0, k).map((t) => structuredClone(t.input)));
     return s;
   }
@@ -752,15 +801,17 @@ export class Session {
     const prev = last.input.reask;
     const reask: 'all' | UserId[] = who === 'all' || prev === 'all' ? 'all' : [...new Set([...(prev ?? []), ...who])];
     const { redo: _old, ...input } = structuredClone(last.input);
-    this.rebuild(this.txs.slice(0, -1).map((t) => t.input));
+    const prevLen = this.txs.length - 1;
+    this.rebuild(this.txs.slice(0, prevLen).map((t) => t.input), prevLen);
     return this.run({ ...input, tape: [], answers: {}, reask, redo: { tape: input.tape, answers: input.answers, ...(prev ? { reask: prev } : {}) } });
   }
 
   /** 撤销最后几笔（最多撤到已归档的那里为止） */
   undo(count = 1): void {
     this.cancelPending();
-    const keep = this.txs.slice(0, Math.max(this.locked, this.txs.length - count)).map((t) => t.input);
-    this.rebuild(keep);
+    const keepLen = Math.max(this.locked, this.txs.length - count);
+    const keep = this.txs.slice(0, keepLen).map((t) => t.input);
+    this.rebuild(keep, keepLen);
   }
 
   /** 回滚到第 txCount 笔之后的状态（0 = 回到第 1 笔前；不能越过已归档锁定点）。返回实际撤回的笔数 */
@@ -781,9 +832,9 @@ export class Session {
     const t = this.txs[txIndex];
     if (!t) return { status: 'rejected', reason: `没有第 ${txIndex} 笔事务` };
     if (txIndex < this.locked) return { status: 'rejected', reason: this.lockedMsg() };
-    const inputs = this.txs.map((x) => structuredClone(x.input));
+    const inputs = this.txs.map((x, i) => (i >= txIndex ? structuredClone(x.input) : x.input));
     inputs[txIndex].overrides = [...inputs[txIndex].overrides.filter((o) => !sameTarget(o, patch)), patch];
-    return this.rebuild(inputs);
+    return this.rebuild(inputs, txIndex);
   }
 
   /**
@@ -809,7 +860,7 @@ export class Session {
       const c = o.who ? this.state.combatants[o.who] : undefined;
       if (!c) return no('没有指定用谁的英雄激励');
       if (!entry.user || entry.user !== c.controller) return no(`这颗骰子不是 ${c.name} 掷的`);
-      const left = this.peek((tx) => (effectiveView(tx, c.id).resources['英雄激励'] ?? 0) - (c.live.resourcesUsed['英雄激励'] ?? 0));
+      const left = this.read((tx) => (effectiveView(tx, c.id).resources['英雄激励'] ?? 0) - (c.live.resourcesUsed['英雄激励'] ?? 0));
       if (left < 1) return no(`${c.name} 没有英雄激励`);
     }
     let value = o.value;
@@ -821,28 +872,89 @@ export class Session {
       value = got[0][0];
     }
     if (!Number.isInteger(value) || value < 1 || value > faces) return no(`点数要在 1～${faces} 之间`);
-    const inputs = this.txs.map((x) => structuredClone(x.input));
+    const inputs = this.txs.map((x, i) => (i >= txIndex ? structuredClone(x.input) : x.input));
     const e = inputs[txIndex].tape[at.tape];
     e.faces[at.term][at.face] = value;
     e.rerolls = [...(e.rerolls ?? []), { term: at.term, face: at.face, from: old, to: value, by: o.by, ...(o.who ? { who: o.who } : {}) }];
-    return this.rebuild(inputs);
+    return this.rebuild(inputs, txIndex);
   }
 
-  private rebuild(inputs: TxInput[]): DispatchResult {
-    this.txs = [];
-    this.txKeys = [];
+  private nearestCheckpoint(target: number): number {
+    let best = 0;
+    for (const k of this.checkpoints.keys()) {
+      if (k <= target && k > best) best = k;
+    }
+    return best;
+  }
+
+  private maybeSaveCheckpoint(): void {
+    const len = this.txs.length;
+    if (len > 0 && len % CHECKPOINT_STRIDE === 0) {
+      this.checkpoints.set(len, structuredClone(this.state));
+    }
+  }
+
+  /** 原地重放中途遇到 pending / rejected 时，从最近检查点重建未污染的当前状态（最多重跑 < CHECKPOINT_STRIDE 笔） */
+  private recoverCleanState(): void {
+    const len = this.txs.length;
+    const cpIdx = this.nearestCheckpoint(len);
+    const clean = cpIdx > 0 ? structuredClone(this.checkpoints.get(cpIdx)!) : structuredClone(this.base);
+    for (let i = cpIdx; i < len; i++) {
+      const r = runTxCore(clean, this.txs[i].input, this.ctx);
+      if (r.kind !== 'done') throw new Error(`重放历史事务 #${i} 失败`);
+    }
+    this.state = clean;
     this.viewTxCache = null;
-    this.state = structuredClone(this.base);
-    this.queue = inputs.slice();
-    return this.drain();
   }
 
-  private drain(): DispatchResult {
+  private rebuild(inputs: TxInput[], keepPrefix = 0): DispatchResult {
+    const validPrefix = Math.max(0, Math.min(keepPrefix, this.txs.length, inputs.length));
+    let startIdx = 0;
+    let startState: EncounterState;
+    if (validPrefix === this.txs.length && validPrefix > 0) {
+      startIdx = validPrefix;
+      startState = structuredClone(this.state);
+    } else {
+      const cpIdx = this.nearestCheckpoint(validPrefix);
+      startIdx = cpIdx;
+      startState = cpIdx > 0 ? structuredClone(this.checkpoints.get(cpIdx)!) : structuredClone(this.base);
+    }
+    this.txs.length = startIdx;
+    this.txKeys.length = startIdx;
+    for (const k of [...this.checkpoints.keys()]) {
+      if (k > startIdx) this.checkpoints.delete(k);
+    }
+    this.viewTxCache = null;
+    this.state = startState;
+    this.queue = inputs.slice(startIdx);
+    return this.drain(true);
+  }
+
+  private drain(freshDraft = false): DispatchResult {
     let last: DispatchResult = { status: 'done', events: [] };
+    if (!this.queue.length) return last;
+    // 历史批量重放：在独立草稿 state 上原地推进，省去每笔事务的整场深拷贝；
+    // 每 CHECKPOINT_STRIDE 笔存一份快照，遇 pending / rejected 时从最近检查点恢复干净状态。
+    let draft = freshDraft ? this.state : structuredClone(this.state);
+    this.viewTxCache = null;
     while (this.queue.length) {
       const input = this.queue.shift()!;
-      last = this.run(input, true);
-      if (last.status !== 'done') return last;
+      const out = runTxCore(draft, input, this.ctx);
+      if (out.kind === 'done') {
+        const { redo, ...kept } = input;
+        this.txs.push({ input: { ...kept, tape: out.tape, ...(redo ? { answers: out.answers } : {}) }, events: out.events });
+        draft = out.state;
+        this.state = draft;
+        this.maybeSaveCheckpoint();
+        last = { status: 'done', events: out.events };
+        continue;
+      }
+      this.recoverCleanState();
+      if (out.kind === 'pending') {
+        this.pending = { input: { ...input, tape: out.tape }, decision: out.decision, preview: out.preview };
+        return { status: 'pending', decision: out.decision, preview: out.preview };
+      }
+      return { status: 'rejected', reason: out.reason };
     }
     return last;
   }
@@ -854,8 +966,10 @@ export class Session {
       const { redo, ...kept } = input;
       this.txs.push({ input: { ...kept, tape: out.tape, ...(redo ? { answers: out.answers } : {}) }, events: out.events });
       this.state = out.state;
+      this.viewTxCache = null;
+      this.maybeSaveCheckpoint();
       if (!fromQueue && this.queue.length) {
-        const rest = this.drain();
+        const rest = this.drain(true);
         if (rest.status !== 'done') return rest;
       }
       return { status: 'done', events: out.events };
