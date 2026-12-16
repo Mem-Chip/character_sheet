@@ -837,6 +837,36 @@ function spellPoolOptions(tx: Tx, ctx: ExecCtx, pool: Pool, keys: Iterable<strin
   return out.sort((a, b) => a.label.localeCompare(b.label, 'zh'));
 }
 
+/** 为免法术位施放的指定法术（如魔法学徒所选 1 环法术）构造专属动作条目：把法术位代价换成指定资源，并固定 slot.level 为基础环阶 */
+export function freeSpellEntry(tx: Tx, spellKey: string, resource: string, label: string, customEntry?: Entry): Entry | null {
+  const src = tx.rules.entry(spellKey) ?? customEntry;
+  if (src?.actions?.length) {
+    const a0 = structuredClone(src.actions[0]);
+    absolutizeTemplates(tx, a0, spellKey);
+    const base = slotBaseOf(src.actions, a0.id) ?? 1;
+    const restCosts = (a0.cost ?? []).filter((k) => !('slot' in k));
+    a0.cost = [...restCosts, { resource }];
+    substituteSlotLevel(a0, base);
+    a0.name = `${a0.name}（${label}·免法术位）`;
+    return { name: a0.name, actions: [a0], ...(src.text ? { text: src.text } : {}) };
+  }
+  const idx = spellKey.indexOf(':spell:');
+  const nm = idx >= 0 ? spellKey.slice(idx + ':spell:'.length) : spellKey;
+  if (!nm) return null;
+  const fullName = `${nm}（${label}·免法术位）`;
+  return {
+    name: fullName,
+    actions: [{
+      id: 'free-cast',
+      name: fullName,
+      activation: 'action',
+      cost: [{ resource }],
+      tags: ['spell', 'manual'],
+      root: [{ kind: 'note', text: `免法术位施放「${nm}」（${label}），该法术暂无自动化数据，效果请手动处理` }],
+    }],
+  };
+}
+
 /** 来源动作的法术位基础环阶（`cost: [{slot:{min}}]` 的 min） */
 function slotBaseOf(actions: Action[] | undefined, id: string | undefined): number | undefined {
   const a = (actions ?? []).find((x) => x.id === id) ?? (actions ?? [])[0];

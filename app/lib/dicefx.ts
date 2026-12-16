@@ -28,6 +28,16 @@ export function setDiceFxScope(v: DiceFxScope): void {
   try { localStorage.setItem(PREF_KEY, v); } catch { /* 无所谓 */ }
 }
 
+/** 骰子显示模式：3d = WebGL 物理 3D 骰子；lite = 零 WebGL 开销的 2D 轻量结果条 */
+export type DiceFxStyle = '3d' | 'lite';
+const STYLE_KEY = 'dnd2024-engine:dice3d:style';
+export function diceFxStyle(): DiceFxStyle {
+  try { return localStorage.getItem(STYLE_KEY) === 'lite' ? 'lite' : '3d'; } catch { return '3d'; }
+}
+export function setDiceFxStyle(v: DiceFxStyle): void {
+  try { localStorage.setItem(STYLE_KEY, v); } catch { /* 无所谓 */ }
+}
+
 /** 别人的暗骰（/pr、DM 的暗骰、怪物的骰子）在我这里怎么显示：空白骰子（看得到在掷，看不到点数）/ 不显示 */
 export type DarkShow = 'blank' | 'none';
 const DARK_KEY = 'dnd2024-engine:dice3d:dark';
@@ -79,6 +89,7 @@ function localFull(v: DiceLocal): DiceOptions {
 
 type Mod = typeof import('./dice3d');
 let mod: Promise<Mod> | null = null;
+let loadedMod: Mod | null = null;
 let applied = '';
 /** 自动整页刷新过没有（每个标签页只自动刷一次，避免死循环） */
 const RELOAD_KEY = 'dnd2024-engine:dice3d:reloaded';
@@ -86,6 +97,7 @@ function load(): Promise<Mod> {
   if (!mod) {
     mod = import('./dice3d')
       .then((m) => {
+        loadedMod = m;
         m.mountDice(document.body, { ...localFull(diceLocal()), theme: themeNow() });
         // 跟着页面的深浅色走
         new MutationObserver(() => m.configureDice({ theme: themeNow() })).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -94,6 +106,7 @@ function load(): Promise<Mod> {
       .catch((err: unknown) => {
         // ⚠️ 别把失败的 promise 缓存住：以前这里一失败就永久静默（掷骰什么都不播，也没有任何提示）
         mod = null;
+        loadedMod = null;
         console.warn('[3D 骰子] 加载失败：', err);
         // 部署换了文件名、浏览器还缓存着旧的主包时，这个动态分块会 404。
         // 自动整页刷新一次通常就好了；只自动刷一次，避免死循环。
@@ -112,39 +125,61 @@ function load(): Promise<Mod> {
   return mod;
 }
 
-/** 提前把分块拉下来（战斗页一打开就调），失败也能早点在控制台看到 */
+/** 提前把分块拉下来（战斗页一打开就调），关闭或轻量模式下不加载 WebGL/Three.js */
 export function warmDice(): void {
+  if (diceFxScope() === 'off' || diceFxStyle() === 'lite') return;
   void load().catch(() => { /* 上面的 catch 已经提示过了 */ });
 }
 const themeNow = (): 'light' | 'dark' => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
 
 /* ───── 提示条：正在掷什么（和动画一起出现、一起消失，可以手动关） ───── */
-/** rolling：骰子还在滚，只写在干什么（title）；停稳后补上结果（result + detail） */
-export interface DiceCaption { id: number; title: string; result?: string; detail?: string; settled: boolean }
+/** rolling：骰子还在滚，只写在干什么（title）；停稳后补上结果（result + detail）；lite 模式带骰面徽章 */
+export interface DiceCaptionDie { faces: number; value?: number; dropped?: boolean; blank?: boolean; color?: string }
+export interface DiceCaption { id: number; title: string; result?: string; detail?: string; settled: boolean; lite?: boolean; dice?: DiceCaptionDie[] }
 let caption: DiceCaption | null = null;
 let capSeq = 0;
 const capSubs = new Set<() => void>();
 export const diceCaption = () => caption;
 export const subscribeCaption = (f: () => void) => { capSubs.add(f); return () => { capSubs.delete(f); }; };
 const setCaption = (c: DiceCaption | null) => { caption = c; for (const f of capSubs) f(); };
-export const closeCaption = () => setCaption(null);
+export const closeCaption = () => { skipLite?.(); setCaption(null); };
 
-/* ───── 日志等骰子：骰子还在滚的那几笔（指令框的那几次），日志里先不出结果，停稳了再显示 ───── */
-/** 还没停稳的：事务序号 → 还有几次没停；指令框掷骰的 id */
-let holdTx = new Map<number, number>();
+/* ───── 日志等骰子：按事件下标精细压住还在滚的那段结果，前一次停稳立刻先上屏 ───── */
+/** 还没停稳的战斗掷骰：每条记录一个正在滚的 (事务下标, 起始事件下标) */
+interface TxHoldToken { tx: number; ev: number }
+let holdTokens = new Set<TxHoldToken>();
 let holdChat = new Set<string>();
-export interface DiceHold { tx: number | null; chat: ReadonlySet<string> }
-let hold: DiceHold = { tx: null, chat: holdChat };
+export interface DiceHold {
+  /** 最早一笔仍有骰子在滚的事务下标（null = 全部已停稳） */
+  tx: number | null;
+  /** 每笔正在滚的事务当前最早被压住的事件下标（0..minEv-1 已经停稳可直接写入日志） */
+  txEv: ReadonlyMap<number, number>;
+  chat: ReadonlySet<string>;
+}
+let hold: DiceHold = { tx: null, txEv: new Map(), chat: holdChat };
 const holdSubs = new Set<() => void>();
 function holdChanged(): void {
-  hold = { tx: holdTx.size ? Math.min(...holdTx.keys()) : null, chat: new Set(holdChat) };
+  const txEv = new Map<number, number>();
+  let minTx: number | null = null;
+  for (const t of holdTokens) {
+    if (minTx === null || t.tx < minTx) minTx = t.tx;
+    const prev = txEv.get(t.tx);
+    if (prev === undefined || t.ev < prev) txEv.set(t.tx, t.ev);
+  }
+  hold = { tx: minTx, txEv, chat: new Set(holdChat) };
   for (const f of holdSubs) f();
 }
-/** 日志用：从第几笔起还在等骰子（之后的也一起等，免得结果先后颠倒）、哪些指令框掷骰在等 */
+/** 计算第 txIndex 笔事务当前被掷骰动画压住的起始事件下标（null = 全部可显示；k = 0..k-1 已停稳先显示，k 及之后显示「掷骰中…」） */
+export function heldEventFloor(h: DiceHold, txIndex: number): number | null {
+  if (h.tx === null || txIndex < h.tx) return null;
+  if (txIndex > h.tx) return 0;
+  return h.txEv.get(txIndex) ?? 0;
+}
+/** 日志 / 决策弹窗用：当前哪些事务的哪一段还在等骰子停稳 */
 export function useDiceHold(): DiceHold {
   return useSyncExternalStore((l) => { holdSubs.add(l); return () => holdSubs.delete(l); }, () => hold);
 }
-type HoldKey = { tx: number } | { chat: string };
+type HoldKey = { tx: number; ev?: number } | { chat: string };
 /**
  * 挂上一次等待，返回放开的函数（只放一次）和「轮到它播了」的函数。
  * 保险：轮到它之后最多再等 15 秒（动画卡住也不至于一直藏着）；还在排队时最多等 2 分钟（加载卡住）。
@@ -152,16 +187,21 @@ type HoldKey = { tx: number } | { chat: string };
  *   日志会在最后一次骰子刚扔出去时就出结果。
  */
 function holdOn(k: HoldKey): { release: () => void; started: () => void } {
-  if ('tx' in k) holdTx.set(k.tx, (holdTx.get(k.tx) ?? 0) + 1);
-  else holdChat.add(k.chat);
+  let token: TxHoldToken | null = null;
+  if ('tx' in k) {
+    token = { tx: k.tx, ev: k.ev ?? 0 };
+    holdTokens.add(token);
+  } else {
+    holdChat.add(k.chat);
+  }
   holdChanged();
   let done = false;
   const release = () => {
     if (done) return;
     done = true;
     clearTimeout(timer);
-    if ('tx' in k) { const n = (holdTx.get(k.tx) ?? 1) - 1; if (n > 0) holdTx.set(k.tx, n); else holdTx.delete(k.tx); }
-    else holdChat.delete(k.chat);
+    if (token) holdTokens.delete(token);
+    else if ('chat' in k) holdChat.delete(k.chat);
     holdChanged();
   };
   let timer = setTimeout(release, 120_000);
@@ -170,23 +210,97 @@ function holdOn(k: HoldKey): { release: () => void; started: () => void } {
 }
 /** 换了遭遇：之前的等待都不算了 */
 function clearHold(): void {
-  if (!holdTx.size && !holdChat.size) return;
-  holdTx = new Map();
+  if (!holdTokens.size && !holdChat.size) return;
+  holdTokens = new Set();
   holdChat = new Set();
   holdChanged();
 }
 
 let chain: Promise<void> = Promise.resolve();
+let inFlight = 0;
+let activeBatch: string | null = null;
+let skipLite: (() => void) | null = null;
+
+/** 跳过当前正在播放的 3D 或轻量 2D 掷骰动画 */
+export function skipDiceFx(): void {
+  loadedMod?.skipDice();
+  skipLite?.();
+}
+
+function batchOf(k?: HoldKey): string {
+  if (!k) return 'preview';
+  return 'tx' in k ? `tx:${k.tx}` : `chat:${k.chat}`;
+}
+
+/** 轻量 2D 模式：完全不加载 WebGL/Three.js，短暂滚动提示后立刻展示骰面并释放日志 */
+function playLite(req: RollRequest): Promise<void> {
+  return new Promise((resolve) => {
+    const loc = diceLocal().timing;
+    const rollMs = Math.min(420, Math.max(120, Math.round((loc?.maxRollMs ?? 1400) * 0.2)));
+    const holdMs = Math.min(1400, Math.max(200, loc?.holdMs ?? 700));
+    let settled = false;
+    let finished = false;
+    let t1: ReturnType<typeof setTimeout> | null = null;
+    let t2: ReturnType<typeof setTimeout> | null = null;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      if (t1) clearTimeout(t1);
+      if (t2) clearTimeout(t2);
+      if (skipLite === skip) skipLite = null;
+      if (!settled) { settled = true; req.onSettle?.(); }
+      resolve();
+    };
+    const skip = () => {
+      if (!settled) {
+        if (t1) clearTimeout(t1);
+        settled = true;
+        req.onSettle?.();
+        t2 = setTimeout(done, Math.min(250, holdMs));
+      } else {
+        done();
+      }
+    };
+    skipLite = skip;
+    t1 = setTimeout(() => {
+      settled = true;
+      req.onSettle?.();
+      t2 = setTimeout(done, holdMs);
+    }, rollMs);
+  });
+}
+
 /** 排队播；轮到这一次时换上它的提示条，播完收起。hold：日志里哪一笔要等它停稳 */
 function play(req: RollRequest, physics?: DicePhysics, cap?: { title: string; result?: string; detail?: string }, holdKey?: HoldKey): Promise<void> {
   if (!req.dice.length) return Promise.resolve();
   const { release, started } = holdKey ? holdOn(holdKey) : { release: () => {}, started: () => {} };
+  const batch = batchOf(holdKey);
+  inFlight++;
+  // 防堆积：新事务的骰子到来，或队列里已有 3 组以上待播时，立刻快进当前正在滚的旧动画
+  if (inFlight > 1 && ((activeBatch && activeBatch !== batch) || inFlight > 3)) {
+    skipDiceFx();
+  }
   const job = chain.then(async () => {
     started();
-    const c: DiceCaption | null = cap ? { id: ++capSeq, ...cap, settled: false } : null;
+    activeBatch = batch;
+    const lite = diceFxStyle() === 'lite';
+    const diceChips: DiceCaptionDie[] | undefined = lite
+      ? req.dice.slice(0, 24).map((d) => ({ faces: d.faces, value: d.value, dropped: d.dropped, blank: d.blank, color: d.color }))
+      : undefined;
+    const c: DiceCaption | null = cap || lite
+      ? { id: ++capSeq, title: cap?.title ?? '掷骰', result: cap?.result, detail: cap?.detail, settled: false, ...(lite ? { lite: true, dice: diceChips } : {}) }
+      : null;
     setCaption(c);
     const onSettle = () => { release(); if (c && caption?.id === c.id) setCaption({ ...c, settled: true }); };
-    try { await playNow({ ...req, onSettle }, physics); } finally { release(); if (c && caption?.id === c.id) setCaption(null); }
+    try {
+      if (lite) await playLite({ ...req, onSettle });
+      else await playNow({ ...req, onSettle }, physics);
+    } finally {
+      inFlight = Math.max(0, inFlight - 1);
+      if (inFlight === 0) activeBatch = null;
+      release();
+      if (c && caption?.id === c.id) setCaption(null);
+    }
   });
   chain = job.catch(() => {});
   return job;
@@ -295,8 +409,8 @@ export interface TapeCtx {
 /** 扫一遍事务（含正在等待决定的那笔）：tape 里新出现的、引擎掷的骰子播一下 */
 export function scanTape(s: Session, ctx: TapeCtx): void {
   const txs: Array<{ events?: ReadonlyArray<unknown>; input: { cmd: unknown; tape: Array<{ sig: string; faces: number[][]; source: string; ev?: number; dark?: boolean } | undefined> } }> = [...s.transactions];
-  const p = (s as unknown as { pending?: { input?: (typeof txs)[number]['input'] } | null }).pending;
-  if (p?.input) txs.push({ input: p.input });
+  const p = (s as unknown as { pending?: { input?: (typeof txs)[number]['input']; preview?: ReadonlyArray<unknown> } | null }).pending;
+  if (p?.input) txs.push({ input: p.input, events: p.preview });
   // 每笔事务按「第几笔 + 命令」认：服务器重启（新代码）或 DM 更新规则时整场重算，结算路径一变就从那里往后重掷，
   // 骰面全变了 —— 但那还是原来那几笔，不该重播。所以只播「新追加的」和「撤销后换了命令的」那几笔里没播过的骰子
   const ids = txs.map((t, ti) => `${ctx.encounter}|${ti}|${JSON.stringify(t.input.cmd)}`);
@@ -332,11 +446,11 @@ export function scanTape(s: Session, ctx: TapeCtx): void {
       if (SUPPORTED.has(faces)) for (const v of vals) dice.push({ faces: faces as DieSpec['faces'], value: v, color });
     });
     if (dark) {
-      void play({ dice: blankOf(dice), seed: seedOf(`${ctx.encounter}|${k.tx}|${k.i}`) }, ctx.physics, { title: `${ctx.label(t.cmd)}（暗骰）` }, { tx: k.tx });
+      void play({ dice: blankOf(dice), seed: seedOf(`${ctx.encounter}|${k.tx}|${k.i}`) }, ctx.physics, { title: `${ctx.label(t.cmd)}（暗骰）` }, { tx: k.tx, ev: e.ev });
       continue;
     }
     const ev = txs[k.tx].events;
     const detail = ev && e.ev != null && ctx.line ? ctx.line(ev, e.ev) : null;
-    void play({ dice, seed: seedOf(`${ctx.encounter}|${k.tx}|${k.i}`) }, ctx.physics, detail ?? { title: ctx.label(t.cmd) }, { tx: k.tx });
+    void play({ dice, seed: seedOf(`${ctx.encounter}|${k.tx}|${k.i}`) }, ctx.physics, detail ?? { title: ctx.label(t.cmd) }, { tx: k.tx, ev: e.ev });
   }
 }

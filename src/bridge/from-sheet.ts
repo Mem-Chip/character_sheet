@@ -279,6 +279,20 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
       }
     : undefined;
   const keys = sourceKeys(env, char);
+  // 魔法学徒所选的 1 环法术：提取出来，战斗引擎会自动为其生成专属免法术位动作（扣 freeCast 次数、不占每回合 1 法术位上限）
+  const freeSpellNames = new Set<string>();
+  for (const [dk, dv] of Object.entries((char.decisions ?? {}) as Record<string, unknown>)) {
+    if (!dk.includes('魔法学徒') || !dk.endsWith('#spell1')) continue;
+    for (const v of Array.isArray(dv) ? dv : dv ? [dv] : []) if (typeof v === 'string' && v.trim()) freeSpellNames.add(v.trim());
+  }
+  for (const [spName, from] of Object.entries((char._derived?.spellFrom ?? {}) as Record<string, string>)) {
+    if (from.includes('魔法学徒') && Number(env.store.spellByName(spName)?.level ?? 0) === 1) freeSpellNames.add(spName);
+  }
+  const freeSpells = [...freeSpellNames].map((sp) => ({
+    spell: `${env.store.spellByName(sp)?.source || 'XPHB'}:spell:${sp}`,
+    resource: 'freeCast',
+    label: '魔法学徒',
+  }));
   return {
     name: char.name || '未命名',
     size: SIZE_CN[sheet.size] || sheet.size || '中型',
@@ -287,6 +301,7 @@ export function viewFromSheet(env: SheetEnv, char: CharData, sheet: Json): Comba
     hpMax: sheet.hpMax,
     // 荒野形态：把卡上勾选的「已知形态」带进战斗，形态选择器优先列这些
     ...((char.wildShapeKnown || []).length ? { knownForms: (char.wildShapeKnown as string[]).slice() } : {}),
+    ...(freeSpells.length ? { freeSpells } : {}),
     speed: sheet.speed,
     speeds: Object.fromEntries(Object.entries((sheet.moveSpeeds ?? {}) as Record<string, number>).filter(([m, n]) => m !== 'walk' && n > 0)),
     pb: sheet.pb,

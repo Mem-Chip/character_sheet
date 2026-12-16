@@ -11,7 +11,7 @@ import { applyPending, liveEditCommands, pendingOf, type CardPending } from '../
 import {
   Session, createEncounter, defaultDiceMode, diceSourceFor, footprint, gridSpatial, measureOf, makeCombatant, makeView, chatEntry, physicalDice, type ChatRoll,
   type Area, type Positions,
-  type Command, type DispatchResult, type EngineCtx, type OverridePatch, type SessionSave, type ViewInit,
+  type Command, type DispatchResult, type EngineCtx, type OverridePatch, type SessionSave, type TxInput, type ViewInit,
 } from '../../src/combat';
 import { RULE_FILES } from '../../src/bridge/rule-files';
 import { RuleBook, encounterLayers, type HouseRule } from '../../src/combat';
@@ -150,13 +150,14 @@ export interface MapState {
    * 按视线遮挡：开着时玩家只看得到自己角色看得见的地方（墙挡），看过的地方变暗留着（存在各人浏览器里），
    * 引擎的「能不能看见」也按墙自动答。epoch：DM「重置探索」时加一，各人的探索记录作废
    */
-  vision?: { on: boolean; epoch?: number };
+  vision?: { on: boolean; epoch?: number; explored?: Record<string, string[]> };
   /** 光照（开着视线才生效）：环境光 + 光源（id → 摆在地图上的 x / y，或带在参与者身上的 on；id 是 `on:<参与者>`） */
   light?: { ambient?: 'bright' | 'dim' | 'dark'; sources?: Record<string, { x?: number; y?: number; on?: string; bright: number; dim: number; name?: string }> };
   /** 自动算掩护（攻击、敏捷豁免） */
   cover?: boolean;
 }
 interface RemoteState {
+  seq?: number;
   /** 开遭遇时抄进来的本团房规 */
   rules?: HouseRule[];
   /** 参战者各自的资料库（按加入顺序；靠后的盖前面） */
@@ -164,10 +165,32 @@ interface RemoteState {
   save: SessionSave; owners: Record<string, number>; cards: Record<string, string>; name: string; archived?: boolean;
   dice?: Record<string, DiceMode>; hidden?: string[]; map?: MapState; chat?: ChatRoll[]; actingAs?: string | null; dicePhys?: DicePhysics; diceColors?: Record<string, string>; diceOpen?: boolean; reveal?: Record<string, boolean>;
 }
+interface RemoteDelta {
+  id: string;
+  fromSeq: number;
+  seq: number;
+  fromTx: number;
+  append: TxInput[];
+  pending: TxInput | null;
+  locked?: number;
+  archived?: boolean;
+  owners: Record<string, number>;
+  cards: Record<string, string>;
+  dice?: Record<string, DiceMode>;
+  hidden?: string[];
+  actingAs?: string | null;
+  dicePhys?: DicePhysics;
+  diceColors?: Record<string, string>;
+  diceOpen?: boolean;
+  reveal?: Record<string, boolean>;
+  mapPatch?: { tokens: MapState['tokens']; trail: MapState['trail'] };
+}
 
 let ui: CombatUi = { session: null, version: 0, links: {}, dice: {}, selected: null, manySel: [], targets: [], aim: null, tp: null, formPick: null, summonFor: null, replay: null, chat: [], toast: null, remote: null, archived: false };
 let engineRef: Engine | null = null;
 let stream: EventSource | null = null;
+let remoteSeq = -1;
+let resyncing = false;
 const listeners = new Set<() => void>();
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -364,32 +387,132 @@ function act(body: Record<string, unknown>): DispatchResult {
 }
 
 /** 服务器推来的完整状态：在本地重放一遍用来画界面 */
-/** 遭遇用的规则书：官方 + 这场抄进来的本团房规 + 参战者各自的资料库（同一组层共用一本）；离开遭遇换回本地那份 */
+/** 遭遇用的规则书：官方 + 这场抄进来的本团房规 + 参战者各自的资料库（同一组层共用一本）；离开遭遇换回本地那份。返回 true 表示规则书实例发生了切换 */
 let bookKey = '';
-function useEncounterRules(engine: Engine, camp: HouseRule[] | undefined, owners: Array<{ name: string; rules: HouseRule[] }> | undefined): void {
+function useEncounterRules(engine: Engine, camp: HouseRule[] | undefined, owners: Array<{ name: string; rules: HouseRule[] }> | undefined): boolean {
   const layers = encounterLayers(camp, owners);
   const k = layers.length ? JSON.stringify(layers) : '';
-  if (k === bookKey && (k || engine.rules === engine.base)) return;
+  if (k === bookKey && (k || engine.rules === engine.base)) return false;
   bookKey = k;
   engine.rules = k ? new RuleBook(RULE_FILES, layers) : engine.base;
+  return true;
+}
+
+/** 增量失步时自动拉取一次全量快照自愈 */
+function resyncRemote(encounterId: string): void {
+  if (resyncing) return;
+  resyncing = true;
+  api<RemoteState>('GET', `encounters/${encounterId}`).then(
+    (data) => {
+      resyncing = false;
+      if (ui.remote?.id === encounterId) applyRemote(data);
+    },
+    () => { resyncing = false; },
+  );
 }
 
 function applyRemote(data: RemoteState): void {
   if (!ui.remote || !engineRef) return;
+  if (data.seq != null && data.seq < remoteSeq && ui.session) return;
   const wasArchived = !!ui.remote.archived;
-  useEncounterRules(engineRef, data.rules, data.ownerRules);
+  const rulesChanged = useEncounterRules(engineRef, data.rules, data.ownerRules);
+  const prevRemote = ui.remote;
+  const nextRemote: Remote = {
+    ...prevRemote, owners: data.owners, name: data.name, dice: data.dice ?? {}, hidden: data.hidden ?? [], map: data.map ?? prevRemote.map, chat: data.chat ?? prevRemote.chat, actingAs: data.actingAs ?? null, dicePhys: data.dicePhys ?? {}, diceColors: data.diceColors ?? {}, diceOpen: !!data.diceOpen, reveal: data.reveal ?? {}, connected: true, archived: !!data.archived,
+  };
+  // 先更新 ui.remote，确保 ctxFor(engineRef).diceFor 在重放期间读到最新的 actingAs / owners / dice
+  ui = { ...ui, remote: nextRemote };
   try {
-    const session = Session.restore(data.save, ctxFor(engineRef));
+    let session: Session;
+    if (ui.session && !rulesChanged) {
+      const mode = ui.session.syncFrom(data.save);
+      session = mode === 'base-mismatch' ? Session.restore(data.save, ctxFor(engineRef)) : ui.session;
+    } else {
+      session = Session.restore(data.save, ctxFor(engineRef));
+    }
+    if (data.seq != null) remoteSeq = data.seq;
     const st = session.state;
     const cur = st.round !== null ? st.order[st.turnIndex] : null;
     const selected = ui.selected && st.combatants[ui.selected] ? ui.selected : cur ?? Object.keys(st.combatants)[0] ?? null;
-    set({ session, links: data.cards, selected, targets: ui.targets.filter((t) => st.combatants[t]), remote: {
-      ...ui.remote, owners: data.owners, name: data.name, dice: data.dice ?? {}, hidden: data.hidden ?? [], map: data.map ?? ui.remote.map, chat: data.chat ?? ui.remote.chat, actingAs: data.actingAs ?? null, dicePhys: data.dicePhys ?? {}, diceColors: data.diceColors ?? {}, diceOpen: !!data.diceOpen, reveal: data.reveal ?? {}, connected: true, archived: !!data.archived,
-    } }, false);
+    set({ session, links: data.cards, selected, targets: ui.targets.filter((t) => st.combatants[t]), remote: nextRemote }, false);
     // 刚归档：卡已经在服务器上改好了，取回来
     if (data.archived && !wasArchived) void pullCards();
   } catch (e) {
+    ui = { ...ui, remote: prevRemote };
     toast('同步遭遇失败：' + (e as Error).message);
+  }
+}
+
+/** 增量同步：仅补跑新增事务和 pending，并局部更新地图棋子/轨迹（保留底图/画笔/迷雾/探索对象引用） */
+function applyRemoteDelta(delta: RemoteDelta): void {
+  if (!ui.remote || !engineRef || ui.remote.id !== delta.id) return;
+  if (delta.seq <= remoteSeq) return;
+  if (delta.fromSeq !== remoteSeq || !ui.session || delta.fromTx !== ui.session.transactions.length) {
+    resyncRemote(ui.remote.id);
+    return;
+  }
+  const prevRemote = ui.remote;
+  const session = ui.session;
+  const wasArchived = !!prevRemote.archived;
+  const metaRemote: Remote = {
+    ...prevRemote,
+    owners: delta.owners,
+    dice: delta.dice ?? {},
+    hidden: delta.hidden ?? [],
+    actingAs: delta.actingAs ?? null,
+    dicePhys: delta.dicePhys ?? {},
+    diceColors: delta.diceColors ?? {},
+    diceOpen: !!delta.diceOpen,
+    reveal: delta.reveal ?? {},
+    connected: true,
+    archived: !!delta.archived,
+  };
+  ui = { ...ui, remote: metaRemote };
+  try {
+    const ok = session.applyDelta({ fromTx: delta.fromTx, append: delta.append, pending: delta.pending, locked: delta.locked });
+    if (!ok) {
+      ui = { ...ui, remote: prevRemote };
+      resyncRemote(prevRemote.id);
+      return;
+    }
+    remoteSeq = delta.seq;
+    const st = session.state;
+    // 尽量保持 map 引用不变：如果棋子、轨迹、立绘都没变，MapView 几乎零重算
+    let nextMap = prevRemote.map;
+    let mapMutated = false;
+    let nextTokens = prevRemote.map.tokens;
+    let nextTrail = prevRemote.map.trail;
+    if (delta.mapPatch) {
+      if (JSON.stringify(delta.mapPatch.tokens) !== JSON.stringify(prevRemote.map.tokens)) {
+        nextTokens = delta.mapPatch.tokens;
+        mapMutated = true;
+      }
+      if (JSON.stringify(delta.mapPatch.trail ?? null) !== JSON.stringify(prevRemote.map.trail ?? null)) {
+        nextTrail = delta.mapPatch.trail;
+        mapMutated = true;
+      }
+    }
+    let nextAvatars = prevRemote.map.avatars;
+    if (nextAvatars) {
+      let pruned = false;
+      for (const id of Object.keys(nextAvatars)) {
+        if (!st.combatants[id]) { pruned = true; break; }
+      }
+      if (pruned) {
+        nextAvatars = Object.fromEntries(Object.entries(nextAvatars).filter(([id]) => !!st.combatants[id]));
+        mapMutated = true;
+      }
+    }
+    if (mapMutated) {
+      nextMap = { ...prevRemote.map, tokens: nextTokens, trail: nextTrail, ...(nextAvatars ? { avatars: nextAvatars } : {}) };
+    }
+    const cur = st.round !== null ? st.order[st.turnIndex] : null;
+    const selected = ui.selected && st.combatants[ui.selected] ? ui.selected : cur ?? Object.keys(st.combatants)[0] ?? null;
+    set({ session: ui.session, links: delta.cards, selected, targets: ui.targets.filter((t) => st.combatants[t]), remote: { ...metaRemote, map: nextMap } }, false);
+    if (delta.archived && !wasArchived) void pullCards();
+  } catch {
+    ui = { ...ui, remote: prevRemote };
+    resyncRemote(prevRemote.id);
   }
 }
 
@@ -409,6 +532,7 @@ interface Host {
   decide(value: unknown): DispatchResult;
   cancelPending(): void;
   undo(n: number): void;
+  rollbackTo(txCount: number): void;
   /** 重放最后一步：骰子照旧，关掉的可选能力重新问一遍 */
   redo(): DispatchResult;
   override(txIndex: number, patch: OverridePatch): DispatchResult;
@@ -447,6 +571,7 @@ const localHost: Host = {
   decide: (value) => after(ui.session!.decide(value)),
   cancelPending() { ui.session!.cancelPending(); set({}); },
   undo(n) { ui.session!.undo(n); after({ status: 'done', events: [] }); },
+  rollbackTo(txCount) { ui.session!.rollbackTo(txCount); after({ status: 'done', events: [] }); },
   redo: () => after(ui.session!.redoLast('all')),
   override: (txIndex, patch) => after(ui.session!.override(txIndex, patch)),
   rerollDie: (txIndex, at, o) => after(ui.session!.rerollDie(txIndex, at, o)),
@@ -471,6 +596,7 @@ const remoteHost: Host = {
   decide: (value) => act({ op: 'decide', value }),
   cancelPending() { act({ op: 'cancelPending' }); },
   undo(n) { act({ op: 'undo', n }); },
+  rollbackTo(txCount) { act({ op: 'undo', to: txCount }); },
   redo: () => act({ op: 'redo' }),
   override: (txIndex, patch) => act({ op: 'override', txIndex, patch }),
   rerollDie: (txIndex, at, o) => act({ op: 'rerollDie', txIndex, ...at, ...o }),
@@ -484,7 +610,7 @@ const remoteHost: Host = {
 /** 已归档的遭遇：只剩回放。改东西的操作一律拦下（本地的「新遭遇」、指令框、骰子设置照常） */
 function frozen(base: Host): Host {
   const no = (): DispatchResult => { toast('该遭遇已归档，仅可查看回放。'); return { status: 'rejected', reason: '已归档' }; };
-  return { ...base, dispatch: no, add: () => { no(); }, decide: no, cancelPending: () => { no(); }, undo: () => { no(); }, redo: no, override: no, rerollDie: no, reset: ui.remote ? () => { no(); } : base.reset };
+  return { ...base, dispatch: no, add: () => { no(); }, decide: no, cancelPending: () => { no(); }, undo: () => { no(); }, rollbackTo: () => { no(); }, redo: no, override: no, rerollDie: no, reset: ui.remote ? () => { no(); } : base.reset };
 }
 const host = (): Host => {
   const h = ui.remote ? remoteHost : localHost;
@@ -502,10 +628,12 @@ export const combat = {
   async join(engine: Engine, encounterId: string): Promise<void> {
     engineRef = engine;
     stream?.close();
+    remoteSeq = -1;
+    resyncing = false;
     const info = await api<RemoteState & { role: 'dm' | 'player'; me: number; campaignId: string; map: MapState }>('GET', `encounters/${encounterId}`);
     try { localStorage.setItem(LAST_KEY, encounterId); } catch { /* 无所谓 */ }
     ui = {
-      ...ui, selected: null, manySel: [], targets: [],
+      ...ui, session: null, selected: null, manySel: [], targets: [],
       remote: { id: encounterId, name: info.name, campaignId: info.campaignId, role: info.role, me: info.me, owners: info.owners, dice: {}, hidden: [], map: info.map, chat: [], actingAs: null, pings: [], dicePhys: {}, diceColors: {}, diceOpen: false, reveal: {}, connected: false },
     };
     applyRemote(info);
@@ -515,6 +643,7 @@ export const combat = {
     stream.onopen = () => music.attach(encounterId, peer);   // 断线重连后也再问一次「有人在放音乐吗」
     stream.addEventListener('rtc', (ev) => music.onSignal(JSON.parse((ev as MessageEvent).data)));
     stream.addEventListener('state', (ev) => applyRemote(JSON.parse((ev as MessageEvent).data)));
+    stream.addEventListener('delta', (ev) => applyRemoteDelta(JSON.parse((ev as MessageEvent).data)));
     stream.addEventListener('ping', (ev) => {
       if (!ui.remote) return;
       const p = { ...JSON.parse((ev as MessageEvent).data), at: Date.now() } as Ping;
@@ -530,6 +659,8 @@ export const combat = {
     music.detach();
     stream?.close();
     stream = null;
+    remoteSeq = -1;
+    resyncing = false;
     useEncounterRules(engine, undefined, undefined);
     ui = { ...ui, session: null, remote: null, links: {}, selected: null, targets: [], aim: null, formPick: null, summonFor: null };
     initCombat(engine);
@@ -712,6 +843,16 @@ export const combat = {
     const s = ui.session;
     if (s && s.transactions.length - n < s.locked) { toast(`前 ${s.locked} 笔记录已归档并锁定，无法撤销至此节点。`); return; }
     host().undo(n);
+  },
+  /** 回滚到第 txCount 笔日志之后的状态（0 = 回到第 1 笔前） */
+  rollbackTo(txCount: number): void {
+    const s = ui.session;
+    if (!s) return;
+    const target = Math.floor(txCount);
+    if (target < 0 || target >= s.transactions.length) return;
+    if (target < s.locked) { toast(`前 ${s.locked} 笔记录已归档并锁定，无法回滚至此节点。`); return; }
+    if (ui.replay !== null) ui = { ...ui, replay: null };
+    host().rollbackTo(target);
   },
   /** 重放最后一步（日志里的「重放」）：骰子照旧，连「不问我」关掉的可选能力也重新问 */
   redo(): DispatchResult {

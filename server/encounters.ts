@@ -62,10 +62,10 @@ export interface MapState {
   /** 战争迷雾：开着时，玩家只看得到揭开了的格子（"x,y"）；DM 用笔刷揭开 / 盖上 */
   fog?: { on: boolean; open: string[] };
   /**
-   * 按视线遮挡：开着时玩家只看得到自己角色看得见的地方（墙挡），看过的地方变暗留着（存在各人浏览器里），
+   * 按视线遮挡：开着时玩家只看得到自己角色看得见的地方（墙挡），看过的地方变暗留着（同步存服务器，刷新不丢），
    * 引擎的「能不能看见」也按墙自动答。epoch：DM「重置探索」时加一，各人的探索记录作废
    */
-  vision?: { on: boolean; epoch?: number };
+  vision?: { on: boolean; epoch?: number; explored?: Record<string, string[]> };
   /**
    * 光照（开着视线才生效）：环境光 + 光源。光源 id → 摆在地图上的（x / y 格子单位，中心）或带在参与者身上的（on，id 是 `on:<参与者>`）。
    * bright / dim 是尺（dim = 明亮之外再多亮多远）
@@ -144,6 +144,8 @@ interface Live {
   ownerRules: Array<{ ownerId: number; name: string; rules: HouseRule[] }>;
   ctx: EngineCtx;
   seq: number;
+  /** 上一次广播后已完成的事务数（用于增量推送 delta） */
+  lastTxCount: number;
   watchers: Set<ServerResponse>;
   /** 带编号的连接（浏览器之间的 WebRTC 握手要点对点转发：DM 共享音乐用） */
   peers: Map<string, { res: ServerResponse; userId: number; name: string; role: 'dm' | 'player' }>;
@@ -221,6 +223,7 @@ export function createEncounters(d: Deps) {
     } as unknown as Live;
     e.ctx = ctxOf(e);
     e.session = Session.restore(JSON.parse(String(r.save)) as SessionSave, e.ctx);
+    e.lastTxCount = e.session.transactions.length;
     // 第一次看到只记下现状：没人动过的老遭遇读进来，不该把卡上的数改回去
     for (const cid of Object.keys(e.cards)) e.lastPending.set(cid, pendingKey(pendingNow(e, cid)));
     live.set(id, e);
@@ -234,29 +237,56 @@ export function createEncounters(d: Deps) {
     ownerRules: e.ownerRules.map(({ name, rules: rs }) => ({ name, rules: rs })),
     save: e.session.save(),
   });
+  /** 增量推送包：不含规则书、历史输入与重地图资源（底图/画笔/迷雾/探索/立绘），大幅降低同步体积与客户端重放开销 */
+  const deltaOf = (e: Live, fromSeq: number, fromTx: number) => ({
+    id: e.id,
+    fromSeq,
+    seq: e.seq,
+    fromTx,
+    append: e.session.transactions.slice(fromTx).map((t) => t.input),
+    pending: e.session.pending ? e.session.pending.input : null,
+    locked: e.session.locked,
+    archived: e.closed,
+    owners: e.owners,
+    cards: e.cards,
+    dice: e.dice,
+    hidden: e.hidden,
+    actingAs: e.actingAs,
+    dicePhys: e.dicePhys,
+    diceColors: e.diceColors,
+    diceOpen: e.diceOpen,
+    reveal: e.reveal,
+    mapPatch: {
+      tokens: e.map.tokens,
+      trail: e.map.trail ?? null,
+    },
+  });
   const metaOf = (e: Live) => JSON.stringify({ owners: e.owners, cards: e.cards, dice: e.dice, hidden: e.hidden, map: e.map, chat: e.chat, actingAs: e.actingAs, autoHid: e.autoHid, dicePhys: e.dicePhys, diceColors: e.diceColors, diceOpen: e.diceOpen, reveal: e.reveal, rules: e.rules, ownerRules: e.ownerRules });
 
   /**
    * 参战者带着卡进来：把卡主资料库的战斗部分叠成一层，然后重放（这样他的自定义数据从进场就生效）。
    * 一个人的库只叠一次；这层规则让重放失败的话撤回去（别把整场弄坏），DM 可以点「更新规则」再试。
+   * 返回 true 表示确实叠加了新的规则层（需要全量推送）。
    */
-  function addOwnerLayer(e: Live, cardId: string): void {
-    if (!d.ownerRules) return;
+  function addOwnerLayer(e: Live, cardId: string): boolean {
+    if (!d.ownerRules) return false;
     const ownerId = Number(d.one('SELECT owner_id FROM cards WHERE id = ?', cardId)?.owner_id ?? 0);
-    if (!ownerId || e.ownerRules.some((o) => o.ownerId === ownerId)) return;
+    if (!ownerId || e.ownerRules.some((o) => o.ownerId === ownerId)) return false;
     const rs = d.ownerRules(ownerId, e.campaignId);
-    if (!rs.length) return;
+    if (!rs.length) return false;
     const name = String(d.one('SELECT name FROM users WHERE id = ?', ownerId)?.name ?? '玩家');
     const before = e.ownerRules;
     e.ownerRules = [...before, { ownerId, name, rules: rs }];
     e.ctx = ctxOf(e);
     try {
       e.session = Session.restore(e.session.save(), e.ctx);
+      return true;
     } catch (err) {
       e.ownerRules = before;
       e.ctx = ctxOf(e);
       e.session = Session.restore(e.session.save(), e.ctx);
       console.warn(`「${name}」的资料库规则叠加失败，这一场先不用它：`, (err as Error).message);
+      return false;
     }
   }
   const broadcast = (e: Live, event: string, data: unknown) => {
@@ -264,7 +294,9 @@ export function createEncounters(d: Deps) {
     for (const w of e.watchers) w.write(msg);
   };
 
-  function changed(e: Live): void {
+  function changed(e: Live, full = false): void {
+    const fromSeq = e.seq;
+    const fromTx = e.lastTxCount;
     e.seq++;
     for (const id of Object.keys(e.map.tokens)) {
       if (!e.session.state.combatants[id]) delete e.map.tokens[id];
@@ -284,7 +316,11 @@ export function createEncounters(d: Deps) {
     }
     d.run('UPDATE encounters SET save = ?, meta = ?, updated = ? WHERE id = ?', JSON.stringify(e.session.save()), metaOf(e), Date.now(), e.id);
     syncPending(e);
-    broadcast(e, 'state', stateOf(e));
+    const curTx = e.session.transactions.length;
+    const canDelta = !full && curTx >= fromTx;
+    e.lastTxCount = curTx;
+    if (canDelta) broadcast(e, 'delta', deltaOf(e, fromSeq, fromTx));
+    else broadcast(e, 'state', stateOf(e));
   }
 
   /* ───── 挂账（CARD-LIVE.md）─────
@@ -359,24 +395,33 @@ export function createEncounters(d: Deps) {
     for (const ev of r.events) {
       if (ev.type !== 'moved') continue;
       const p = ev.payload as { id: string; to: { x: number; y: number } };
-      if (e.session.state.combatants[p.id]) e.map.tokens[p.id] = { x: p.to.x, y: p.to.y };
+      if (e.session.state.combatants[p.id]) {
+        const prev = e.map.tokens[p.id];
+        e.map.tokens[p.id] = { x: p.to.x, y: p.to.y, ...(prev?.z ? { z: prev.z } : {}) };
+      }
     }
   }
 
-  /** 撤销了几笔事务：这几笔里移动过的棋子放回第一笔发起时的位置，走过的路线也退回去 */
+  /** 撤销了几笔事务：这几笔里移动过或被移出（如召唤物死亡退场）的棋子放回第一笔发起时的位置，走过的路线也退回去 */
   function undoMoves(e: Live, gone: ReadonlyArray<{ input: { cmd: Command; positions?: Positions }; events: ReadonlyArray<{ type: string; payload: unknown }> }>): void {
     const before = gone[0]?.input.positions;
     if (!before) return;
     const ids = new Set<string>();
     for (const t of gone) {
       if (t.input.cmd.type === 'move') ids.add(t.input.cmd.id);
-      for (const ev of t.events) if (ev.type === 'moved') ids.add((ev.payload as { id: string }).id);
+      for (const ev of t.events) {
+        if (ev.type === 'moved' || ev.type === 'combatantRemoved') ids.add((ev.payload as { id: string }).id);
+      }
     }
     const m = e.map;
+    // 撤销前在图上、撤销后仍留在遭遇中的棋子一并恢复到回滚点的位置（含撤销移除/死亡召唤物与中途挪过的棋子）
+    for (const id of Object.keys(before)) {
+      if (e.session.state.combatants[id]) ids.add(id);
+    }
     for (const id of ids) {
       const p = before[id];
       if (!p || !e.session.state.combatants[id]) continue;
-      m.tokens[id] = { x: p.x, y: p.y };
+      m.tokens[id] = { x: p.x, y: p.y, ...(p.z ? { z: p.z } : {}) };
       if (m.trail?.id === id) {
         const i = m.trail.cells.map((c) => c.x === p.x && c.y === p.y).lastIndexOf(true);
         m.trail = i > 0 ? { ...m.trail, cells: m.trail.cells.slice(0, i + 1) } : null;
@@ -441,8 +486,8 @@ export function createEncounters(d: Deps) {
   }
 
   /** 地图操作；返回拒绝原因 */
-  /** out.state：这次地图操作也动了战斗（扣了移动力），要整场重发 */
-  function mapOp(e: Live, u: User, role: 'dm' | 'player', b: Row, out: { state: boolean }): string | null {
+  /** out.state：这次地图操作也动了战斗（扣了移动力），要整场重发；out.quiet：只存库不向其他端广播 */
+  function mapOp(e: Live, u: User, role: 'dm' | 'player', b: Row, out: { state: boolean; quiet?: boolean }): string | null {
     const m = e.map;
     const dm = role === 'dm';
     const num = (v: unknown, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
@@ -467,7 +512,13 @@ export function createEncounters(d: Deps) {
         if (from && walls.length && !(dm && (!turn || b.free))) {
           const size = footprint(e.session.view(id).size);
           if (pathBlockedAt(walls, path, size) >= 0) {
-            const r = routeAround(walls, from, to, size, measureOf(m.grid));
+            // 玩家开着视线时，绕路只走已探索的格子，防止借自动寻路探测未探索区域的墙体轮廓
+            const exp = !dm && m.vision?.on ? new Set(m.vision.explored?.[String(u.id)] ?? []) : null;
+            const allowed = exp && exp.size
+              ? (x: number, y: number) => (x === from.x && y === from.y) || exp.has(`${x},${y}`)
+              : undefined;
+            const bounds = { x0: 0, y0: 0, x1: Math.max(0, m.grid.cols - size), y1: Math.max(0, m.grid.rows - size) };
+            const r = routeAround(walls, from, to, size, measureOf(m.grid), 20, allowed, bounds);
             if (!r) return '有墙挡着，过不去' + (dm ? '（按住 Shift 拖可以穿过）' : '');
             path = r;
             routed = true;
@@ -672,10 +723,24 @@ export function createEncounters(d: Deps) {
         return null;
       }
       case 'vision': {
-        if (!dm) return '只有 DM 能改视线设置';
         const v = (m.vision ??= { on: false });
+        // 玩家 / DM 上报自己新探索到的格子：持久化到服务器，刷新页面不丢（不广播给其他端）
+        if (b.explore != null) {
+          if (!v.on) { out.quiet = true; return null; }
+          if (!Array.isArray(b.explore) || b.explore.length > 5000) return '探索格子不对';
+          const list = b.explore.map(String);
+          if (!list.every((k) => /^-?\d{1,4},-?\d{1,4}$/.test(k))) return '探索格子不对';
+          const key = dm ? `${u.id}:dm` : String(u.id);
+          const mapExp = (v.explored ??= {});
+          const set = new Set(mapExp[key] ?? []);
+          for (const k of list) set.add(k);
+          mapExp[key] = set.size > MAX_FOG ? [...set].slice(-MAX_FOG) : [...set];
+          out.quiet = true;
+          return null;
+        }
+        if (!dm) return '只有 DM 能改视线设置';
         if (b.on != null) v.on = !!b.on;
-        if (b.reset) v.epoch = (v.epoch ?? 0) + 1;
+        if (b.reset) { v.epoch = (v.epoch ?? 0) + 1; v.explored = {}; }
         return null;
       }
       case 'cover': {
@@ -707,6 +772,10 @@ export function createEncounters(d: Deps) {
           return null;
         }
         if (!dm) return '只有 DM 能摆光源';
+        if (b.delAll) {
+          for (const [id, l] of Object.entries(src)) if (!l.on) delete src[id];
+          return null;
+        }
         const pt = (v: unknown) => Math.max(-200, Math.min(1000, Math.round((Number(v) || 0) * 100) / 100));
         if (b.id != null) {
           const l = src[String(b.id)];
@@ -855,6 +924,8 @@ export function createEncounters(d: Deps) {
       }
       for (const cardId of new Set(Object.values(e.cards))) if (!written.has(cardId)) archiveCard(e, cardId, null);
       e.closed = true;
+      e.seq++;
+      e.lastTxCount = e.session.transactions.length;
       d.run('UPDATE encounters SET closed = 1, updated = ? WHERE id = ?', Date.now(), e.id);
       broadcast(e, 'state', stateOf(e));
       d.send(res, 200, { ok: true, cards: written.size });
@@ -865,6 +936,7 @@ export function createEncounters(d: Deps) {
       const b = await d.bodyOf(req);
       const op = String(b.op ?? '');
       let r: DispatchResult = { status: 'done', events: [] };
+      let fullSync = false;
       const s = e.session;
       const reject = (reason: string) => { d.send(res, 200, { status: 'rejected', reason }); return true; };
       if (e.closed && op !== 'ping' && op !== 'chat') return reject('这场遭遇已归档，只能看回放');
@@ -901,7 +973,7 @@ export function createEncounters(d: Deps) {
           if (typeof b.cardId === 'string') {
             e.cards[cmd.combatant.id] = b.cardId;
             // 卡主自己的资料库（自定义战斗数据）从进场就生效
-            addOwnerLayer(e, b.cardId);
+            if (addOwnerLayer(e, b.cardId)) fullSync = true;
           }
           if (role === 'dm' && b.hidden) e.hidden.push(cmd.combatant.id);
         }
@@ -926,6 +998,7 @@ export function createEncounters(d: Deps) {
         if (who !== 'all' && !who.length) return reject('你在这场遭遇里没有角色');
         r = s.redoLast(who);
         applyMoves(e, r);
+        fullSync = true;
       } else if (op === 'rerollDie') {
         // 事后重骰一颗骰子：DM = 强制（哪一笔都行）；玩家 = 用自己角色的英雄激励（只能最后一笔、自己掷的，引擎检查）
         const at = { tape: Number(b.tape), term: Number(b.term), face: Number(b.face) };
@@ -941,6 +1014,7 @@ export function createEncounters(d: Deps) {
           r = s.rerollDie(txIndex, at, { by: 'heroic', who, ...(value !== undefined ? { value } : {}) });
         }
         applyMoves(e, r);
+        fullSync = true;
       } else if (op === 'refreshRules') {
         // 战役资料 / 参战者各自的资料库改了，想在这场里立刻生效：换成现在的，整场按新规则重算
         if (role !== 'dm') return reject('只有 DM 能更新规则');
@@ -955,20 +1029,28 @@ export function createEncounters(d: Deps) {
           e.ctx = ctxOf(e);
           return reject('按新规则重算失败：' + (err as Error).message);
         }
+        fullSync = true;
       } else if (op === 'undo' || op === 'override' || op === 'reset') {
         if (role !== 'dm') return reject('只有 DM 能撤销、裁定、清空');
         if (op === 'undo') {
-          const count = Math.max(1, Number(b.n ?? 1));
-          if (s.transactions.length - count < s.locked) return reject(`前 ${s.locked} 笔已经归档（写进了人物卡），不能撤销到那里`);
-          const gone = s.transactions.slice(Math.max(0, s.transactions.length - count));
-          s.undo(count);
-          undoMoves(e, gone);
-          // 撤掉的那几笔上的转明 / 转暗也去掉（不然落到之后的新事务上）
-          const n = s.transactions.length;
-          e.reveal = Object.fromEntries(Object.entries(e.reveal).filter(([k]) => Number(k.split(':')[1]) < n));
+          const target = b.to != null ? Math.floor(Number(b.to)) : s.transactions.length - Math.max(1, Number(b.n ?? 1));
+          if (!Number.isFinite(target) || target < 0 || target > s.transactions.length) return reject('回滚目标超出范围');
+          if (target < s.locked) return reject(`前 ${s.locked} 笔已经归档（写进了人物卡），不能撤销到那里`);
+          const count = s.transactions.length - target;
+          if (count > 0) {
+            const gone = s.transactions.slice(target);
+            s.undo(count);
+            undoMoves(e, gone);
+            // 撤掉的那几笔上的转明 / 转暗也去掉（不然落到之后的新事务上）
+            const n = s.transactions.length;
+            e.reveal = Object.fromEntries(Object.entries(e.reveal).filter(([k]) => Number(k.split(':')[1]) < n));
+          } else if (s.pending) {
+            s.cancelPending();
+          }
         }
         else if (op === 'override') r = s.override(Number(b.txIndex), b.patch as OverridePatch);
         else { dropPending(e); e.owners = {}; e.cards = {}; e.hidden = []; e.chat = []; e.reveal = {}; e.autoHid = []; e.map.tokens = {}; e.map.avatars = {}; e.map.trail = null; e.session = new Session(createEncounter(e.id), e.ctx); }
+        fullSync = true;
       } else if (op === 'setDice') {
         // 玩家只能改自己控制的；DM 什么都能改（包括默认 '*' 和怪物 'dm'）
         const who = String(b.user ?? '');
@@ -996,6 +1078,7 @@ export function createEncounters(d: Deps) {
           if (!c) return reject('找不到这次掷骰');
           if (role !== 'dm' && c.by !== u.id) return reject('只能改自己掷的');
           c.private = open === null ? !c.private : !open;
+          fullSync = true;
         } else {
           if (role !== 'dm') return reject('只有 DM 能改');
           const key = String(b.key ?? '');
@@ -1053,15 +1136,16 @@ export function createEncounters(d: Deps) {
         d.send(res, 200, { status: 'done' });
         return true;
       } else if (op === 'map') {
-        const out = { state: false };
+        const out = { state: false, quiet: false };
         const why = mapOp(e, u, role, b, out);
         if (why) return reject(why);
         if (out.state) changed(e);
+        else if (out.quiet) d.run('UPDATE encounters SET meta = ?, updated = ? WHERE id = ?', metaOf(e), Date.now(), e.id);
         else mapChanged(e);
         d.send(res, 200, { status: 'done' });
         return true;
       } else throw d.fail(400, '不认识的操作');
-      changed(e);
+      changed(e, fullSync);
       d.send(res, 200, r.status === 'rejected' ? { status: 'rejected', reason: r.reason } : { status: r.status });
       return true;
     }

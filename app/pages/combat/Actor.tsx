@@ -136,17 +136,22 @@ export function actionsFor(s: Session, rules: RuleBook, spells: Json[], id: stri
       // 瞬发法术：动作法术按附赠动作算代价
       const eff = s.peek((tx) => effectiveAction(tx, id, a));
       const costs = actionCosts(eff);
-      const ok = s.peek((tx) => canPay(tx, id, costs));
+      const can = s.peek((tx) => canPay(tx, id, costs));
       const slotCost = (a.cost ?? []).find((k): k is Extract<Cost, { slot: unknown }> => 'slot' in k);
+      const slotBlocked = inCombat && (a.tags ?? []).includes('spell') && !!slotCost && c.economy.slotSpellCast;
+      const ok = can && !slotBlocked;
       const group: Group = (a.tags ?? []).includes('spell') ? '法术' : (a.tags ?? []).includes('item') ? '物品' : isActionKey(key) ? '通用动作' : '特性';
       const act = typeof eff.activation === 'string' ? ACT_CN[eff.activation] + (eff !== a ? '（瞬发）' : '') : '';
       const t = a.targeting;
+      // free:<res>:<spellKey> 的悬浮查词指向原法术键
+      const termKey = key.startsWith('free:') ? key.slice(key.indexOf(':', 5) + 1) : key;
       out.push({
-        ref: `${key}#${a.id}`, group, name: a.name, term: termOfKey(key),
+        ref: `${key}#${a.id}`, group, name: a.name, term: termOfKey(termKey),
         sub: [act, ...(a.cost ?? []).map((k) => describeCost(k, names)), a.concentration ? '专注' : ''].filter(Boolean).join(' · '),
         action: a, slot: slotCost?.slot ?? null,
         needsTargets: !!t && (t.type === 'creature' || t.type === 'area'),
-        ok, why: ok ? '' : offTurn(a) ? '非当前角色的回合（回合外仅可使用反应）' : `资源不足：${costs.map((k) => describeCost(k, names)).join('、')}`,
+        ok,
+        why: ok ? '' : slotBlocked ? '本回合已消耗过法术位（免法术位法术不受限制；可在动作经济栏点击重置）' : offTurn(a) ? '非当前角色的回合（回合外仅可使用反应）' : `资源不足：${costs.map((k) => describeCost(k, names)).join('、')}`,
       });
     }
   }
@@ -198,7 +203,7 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
   const [dtype, setDtype] = useState('钝击');
   const [cond, setCond] = useState('');
   const [mark, setMark] = useState('');
-  const [roll, setRoll] = useState<{ kind: 'check' | 'save'; ability: Ability; skill: string; dc: string }>({ kind: 'save', ability: 'dex', skill: '', dc: '' });
+  const [roll, setRoll] = useState<{ kind: 'check' | 'save'; ability: Ability; skill: string; dc: string; note: string }>({ kind: 'save', ability: 'dex', skill: '', dc: '', note: '' });
   const hiddenRes = useHiddenRes(id ?? '');
 
   if (!id) return <Panel title="行动"><div className="empty">请从左侧列表选择一位参与者。</div></Panel>;
@@ -274,7 +279,14 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
             <span className={'eco' + (econ.bonus ? ' on' : '')}>附赠</span>
             <span className={'eco' + (econ.reaction ? ' on' : '')}>反应</span>
             {econ.attacksLeft > 0 && <span className="eco on">剩余攻击 {econ.attacksLeft} 次</span>}
-            {econ.slotSpellCast && <span className="eco">本回合已用法术位施法</span>}
+            {econ.slotSpellCast && (
+              <button
+                className="eco" style={{ cursor: combat.canControl(id) ? 'pointer' : 'default' }}
+                disabled={!combat.canControl(id)}
+                title="2024 规则：每回合至多消耗 1 个法术位施法。点击可手动清除此限制（房规或特殊裁定）"
+                onClick={() => combat.dispatch({ type: 'setEconomy', id, patch: { slotSpellCast: false } })}
+              >本回合已用法术位施法 ✕</button>
+            )}
           </div>
         )}
         {c.live.hp === 0 && !c.live.dead && c.kind === 'pc' && (
@@ -386,10 +398,8 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
         </div>
         <hr className="rule" />
         <div className="row">
-          <select value={roll.kind} onChange={(e) => setRoll({ ...roll, kind: e.target.value as 'check' | 'save', skill: '' })} aria-label="检定类型">
-            <option value="save">豁免</option>
-            <option value="check">检定</option>
-          </select>
+          <button className={'btn sm' + (roll.kind === 'save' ? ' on' : '')} onClick={() => setRoll({ ...roll, kind: 'save', skill: '' })}>豁免</button>
+          <button className={'btn sm' + (roll.kind === 'check' ? ' on' : '')} onClick={() => setRoll({ ...roll, kind: 'check' })}>检定</button>
           <select value={roll.ability} onChange={(e) => setRoll({ ...roll, ability: e.target.value as Ability })} aria-label="属性">
             {ABILS.map((a) => <option key={a} value={a}>{ABIL_CN[a]} {sgn(roll.kind === 'save' ? v.save[a] : v.mod[a])}</option>)}
           </select>
@@ -407,11 +417,17 @@ export function Actor({ s, ui, engine, name }: { s: Session; ui: CombatUi; engin
               {SKILLS.map(([, cn, ab]) => <option key={cn} value={cn}>{cn} {sgn(skillBonus(v, cn, ab))}</option>)}
             </select>
           )}
-          <input type="number" placeholder="DC" value={roll.dc} onChange={(e) => setRoll({ ...roll, dc: e.target.value })} aria-label="DC" />
-          <button className="btn sm" onClick={() => combat.dispatch({
-            type: 'roll', roller: id, kind: roll.kind, ability: roll.ability, skill: roll.skill || undefined,
-            dc: roll.dc ? Number(roll.dc) : undefined,
-          })}>掷骰</button>
+          <input type="number" placeholder="DC" value={roll.dc} onChange={(e) => setRoll({ ...roll, dc: e.target.value })} aria-label="DC" style={{ width: 62 }} />
+          <input type="text" placeholder="说明（可选）" value={roll.note} onChange={(e) => setRoll({ ...roll, note: e.target.value })} aria-label="检定说明" style={{ width: 110 }} />
+          <button className="btn sm" onClick={() => {
+            const note = roll.note.trim();
+            const base = `${ABIL_CN[roll.ability]}${roll.skill ? `（${roll.skill}）` : ''}${roll.kind === 'save' ? '豁免' : '检定'}`;
+            combat.dispatch({
+              type: 'roll', roller: id, kind: roll.kind, ability: roll.ability, skill: roll.skill || undefined,
+              dc: roll.dc ? Number(roll.dc) : undefined,
+              ...(note ? { label: `${base} · ${note}` } : {}),
+            });
+          }}>掷骰</button>
         </div>
       </Panel>
 

@@ -145,7 +145,8 @@ function overrideText(p: P, name: (id: unknown) => string): string {
       const dmg = p.damage as { dice: string; type: string } | undefined;
       return `${(p.ids as string[]).map(name).join('、')} 进行${p.label}${dmg ? `，失败受到 ${dmg.dice} ${dmg.type}伤害，${p.half ? '成功减半' : '成功不受伤害'}` : ''}`;
     }
-    case 'economy': return `${name(p.id)} 的${Object.entries(p.patch as Record<string, number>).map(([k, v]) => `${({ action: '动作', bonus: '附赠动作', reaction: '反应', move: '移动' } as Record<string, string>)[k] ?? k}${k === 'move' ? ` ${v} 尺` : v ? '可用' : '已用'}`).join('、')}`;
+    case 'economy': return `${name(p.id)} 的${Object.entries(p.patch as Record<string, number | boolean>).map(([k, v]) => k === 'slotSpellCast' ? (v ? '标记本回合已用法术位施法' : '清除本回合施法位限制') : `${({ action: '动作', bonus: '附赠动作', reaction: '反应', move: '移动' } as Record<string, string>)[k] ?? k}${k === 'move' ? ` ${v} 尺` : v ? '可用' : '已用'}`).join('、')}`;
+    case 'size': return `把 ${name(p.id)} 的体型改为「${p.to}」（原「${p.from}」）`;
     case 'usage': return `${name(p.id)} 的${p.slot != null ? ` ${p.slot} 环${p.pact ? '契约' : ''}法术位` : p.hitDie != null ? ` d${p.hitDie} 生命骰` : `「${p.resource}」`}已用次数改为 ${p.used}`;
     default: return String(p.what);
   }
@@ -208,6 +209,7 @@ export function txTitle(cmd: { type: string } & P, name: (id: unknown) => string
     case 'setUsage': return '调整次数';
     case 'spendHitDie': return `${name(cmd.id)} 消耗生命骰`;
     case 'setEconomy': return `${name(cmd.id)} 调整动作`;
+    case 'setSize': return `${name(cmd.id)} 改为${cmd.size}`;
     case 'endConcentration': return `${name(cmd.id)} 终止专注`;
     case 'move': return `${name(cmd.id)} 移动`;
     case 'createZone': return `DM 创建区域「${cmd.zone.name}」`;

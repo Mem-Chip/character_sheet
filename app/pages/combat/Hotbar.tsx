@@ -181,6 +181,12 @@ export function CharCard({ s, ui, engine, name, open, onOpen }: {
               </button>
             ))}
             {econ.attacksLeft > 0 && <span className="on">攻击 ×{econ.attacksLeft}</span>}
+            {econ.slotSpellCast && (
+              <button disabled={!mine} title="本回合已消耗过法术位施法（免法术位法术不受限制）。点击可手动清除限制"
+                onClick={() => combat.dispatch({ type: 'setEconomy', id, patch: { slotSpellCast: false } })}>
+                已用法术位 ✕
+              </button>
+            )}
           </div>
         )}
         {slots.length > 0 && (
@@ -273,6 +279,7 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
   const setManage = (on: boolean) => { setManageState(on); if (on) { setQuickRollState(false); if (collapsed) onToggle(); } };
   const [rollTab, setRollTab] = useState<'abil' | 'skill'>('abil');
   const [rollDc, setRollDc] = useState('');
+  const [rollNote, setRollNote] = useState('');
 
   const fold = <button className="btn ghost sm hot-fold" onClick={onToggle} title={collapsed ? '展开全部动作' : '收起全部动作，仅保留快捷栏'}>{collapsed ? '全部动作 ▴' : '收起 ▾'}</button>;
   const c = id ? s.state.combatants[id] : null;
@@ -282,7 +289,7 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
     <div className="hot-end">
       {turnButton}
       <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-        <button className={'btn sm' + (quickRoll ? ' on' : '')} style={{ flex: 1 }} disabled={!mine || combat.isSecret(id)} onClick={() => setQuickRoll(!quickRoll)} title={isPc ? '快速选择六围检定、豁免或技能检定' : '快速选择六围检定或豁免'}>掷骰</button>
+        <button className={'btn sm' + (quickRoll ? ' on' : '')} style={{ flex: 1 }} disabled={!mine || combat.isSecret(id)} onClick={() => setQuickRoll(!quickRoll)} title={isPc ? '快速进行属性检定、豁免检定或技能检定（可附带 DC 与说明）' : '快速进行属性检定或豁免检定'}>检定/豁免</button>
         <button className={'btn sm' + (manage ? ' on' : '')} style={{ flex: 1 }} disabled={!id || combat.isSecret(id)} onClick={() => setManage(!manage)} title="管理生命骰、法术位、资源次数及触发询问">资源</button>
       </div>
       {fold}
@@ -406,6 +413,8 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
   };
 
   const parsedDc = rollDc.trim() !== '' && Number.isFinite(Number(rollDc)) ? Number(rollDc) : undefined;
+  const noteText = rollNote.trim();
+  const labelWithNote = (base: string) => (noteText ? `${base} · ${noteText}` : undefined);
   const activeRollTab = isPc ? rollTab : 'abil';
 
   // 快捷栏：一直在
@@ -451,6 +460,14 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
         {isPc && <button className={activeRollTab === 'skill' ? 'on' : ''} onClick={() => setRollTab('skill')}>技能检定<small>{SKILLS.length}</small></button>}
         <span style={{ flex: 1 }} />
         <label className="row tiny faint" style={{ gap: 4, marginRight: 6 }}>
+          说明
+          <input
+            type="text" value={rollNote} placeholder="可选（如：听门后）"
+            onChange={(e) => setRollNote(e.target.value)}
+            style={{ width: 118, height: 22, padding: '0 6px' }}
+          />
+        </label>
+        <label className="row tiny faint" style={{ gap: 4, marginRight: 6 }}>
           DC
           <input
             type="number" min={1} max={40} value={rollDc} placeholder="可选"
@@ -463,26 +480,26 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
       {activeRollTab === 'abil' ? (
         <div className="hot-grid hot-roll-panel">
           <div className="hot-roll-row">
-            <span className="hot-roll-lbl">检定</span>
+            <span className="hot-roll-lbl">属性检定</span>
             {ABILS.map((a) => (
               <button
                 key={'chk-' + a} className="hot-act" disabled={!mine}
-                onClick={() => combat.dispatch({ type: 'roll', roller: id, kind: 'check', ability: a, dc: parsedDc })}
+                onClick={() => combat.dispatch({ type: 'roll', roller: id, kind: 'check', ability: a, dc: parsedDc, label: labelWithNote(`${ABIL_CN[a]}检定`) })}
                 title={`${ABIL_CN[a]}检定（${sgn(v.mod[a])}）`}
               >
-                <span>{ABIL_CN[a]}</span>
+                <span>{ABIL_CN[a]}检定</span>
                 <small>{sgn(v.mod[a])}</small>
               </button>
             ))}
           </div>
           <div className="hot-roll-row">
-            <span className="hot-roll-lbl">豁免</span>
+            <span className="hot-roll-lbl">豁免检定</span>
             {ABILS.map((a) => {
               const prof = v.save[a] !== v.mod[a];
               return (
                 <button
                   key={'sav-' + a} className={'hot-act' + (prof ? ' open' : '')} disabled={!mine}
-                  onClick={() => combat.dispatch({ type: 'roll', roller: id, kind: 'save', ability: a, dc: parsedDc })}
+                  onClick={() => combat.dispatch({ type: 'roll', roller: id, kind: 'save', ability: a, dc: parsedDc, label: labelWithNote(`${ABIL_CN[a]}豁免`) })}
                   title={`${ABIL_CN[a]}豁免（${sgn(v.save[a])}）`}
                 >
                   <span>{ABIL_CN[a]}豁免</span>
@@ -500,7 +517,7 @@ export function Hotbar({ s, ui, engine, name, turnButton, collapsed, onToggle }:
             return (
               <button
                 key={en} className={'hot-act' + (prof ? ' open' : '')} disabled={!mine}
-                onClick={() => combat.dispatch({ type: 'roll', roller: id, kind: 'check', ability: ab, skill: cn, dc: parsedDc })}
+                onClick={() => combat.dispatch({ type: 'roll', roller: id, kind: 'check', ability: ab, skill: cn, dc: parsedDc, label: labelWithNote(`${ABIL_CN[ab]}（${cn}）检定`) })}
                 title={`${cn}（${ABIL_CN[ab]}）检定：${sgn(b)}`}
               >
                 <span>{cn}</span>

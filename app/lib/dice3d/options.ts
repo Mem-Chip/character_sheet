@@ -104,9 +104,9 @@ export const DEFAULT_DICE_OPTIONS: Readonly<ResolvedDiceOptions> = {
     droppedBrightness: 0.4,
     droppedOpacity: 0.6,
     labelPosition: 'top-left',
-    maxPixelRatio: 2,
+    maxPixelRatio: 1.5,
   },
-  timing: { maxRollMs: 2300, holdMs: 1000, skipHoldMs: 650, dimMs: 300, fadeMs: 400 },
+  timing: { maxRollMs: 1400, holdMs: 700, skipHoldMs: 300, dimMs: 220, fadeMs: 250 },
   physics: {
     tableWidth: 17,
     tableDepth: 10.6,

@@ -22,15 +22,33 @@ const INSET = 1e-3;
 const WALL_TRIM = 0.02;
 const BODY_TRIM = 0.05;
 
-/** 墙两头各缩一点（线擦过墙的端点不算挡） */
+/** 墙的自由端与拐角端缩一点（线擦过墙角不算挡）；两条共线相接的墙/关门接缝不缩，避免切墙后的直墙缝漏线 */
 function trimmed(walls: Wall[]): Array<[Pt, Pt]> {
+  const dirsAt = new Map<string, Array<[number, number]>>();
+  const key = (x: number, y: number) => `${Math.round(x * 100)},${Math.round(y * 100)}`;
+  const unitVec = (ax: number, ay: number, bx: number, by: number): [number, number] | null => {
+    const len = Math.hypot(bx - ax, by - ay);
+    return len <= 2 * WALL_TRIM ? null : [(bx - ax) / len, (by - ay) / len];
+  };
+  for (const w of walls) {
+    const u = unitVec(w.a[0], w.a[1], w.b[0], w.b[1]);
+    if (!u) continue;
+    const ka = key(w.a[0], w.a[1]), kb = key(w.b[0], w.b[1]);
+    (dirsAt.get(ka) ?? (dirsAt.set(ka, []), dirsAt.get(ka)!)).push(u);
+    (dirsAt.get(kb) ?? (dirsAt.set(kb, []), dirsAt.get(kb)!)).push([-u[0], -u[1]]);
+  }
+  // 在端点 k 处是否存在反方向共线的另一段墙（点积 ≈ -1）
+  const isCollinearSeam = (k: string, outDir: [number, number]) =>
+    (dirsAt.get(k) ?? []).some(([dx, dy]) => dx * outDir[0] + dy * outDir[1] < -0.99);
   const out: Array<[Pt, Pt]> = [];
   for (const w of walls) {
     const ax = w.a[0], ay = w.a[1], bx = w.b[0], by = w.b[1];
-    const len = Math.hypot(bx - ax, by - ay);
-    if (len <= 2 * WALL_TRIM) continue;
-    const ux = (bx - ax) / len, uy = (by - ay) / len;
-    out.push([{ x: ax + ux * WALL_TRIM, y: ay + uy * WALL_TRIM }, { x: bx - ux * WALL_TRIM, y: by - uy * WALL_TRIM }]);
+    const u = unitVec(ax, ay, bx, by);
+    if (!u) continue;
+    const [ux, uy] = u;
+    const trimA = isCollinearSeam(key(ax, ay), [ux, uy]) ? 0 : WALL_TRIM;
+    const trimB = isCollinearSeam(key(bx, by), [-ux, -uy]) ? 0 : WALL_TRIM;
+    out.push([{ x: ax + ux * trimA, y: ay + uy * trimA }, { x: bx - ux * trimB, y: by - uy * trimB }]);
   }
   return out;
 }

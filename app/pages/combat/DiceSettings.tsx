@@ -8,7 +8,7 @@
 import { useState, type ReactNode } from 'react';
 import { combat, type CombatUi } from '../../lib/combat';
 import {
-  diceColor, diceDarkShow, setDiceDarkShow, type DarkShow, diceFxScope, diceLocal, diceLocalColor, diceLocalPhys, previewDice, setDiceFxScope, setDiceLocal,
+  diceColor, diceDarkShow, setDiceDarkShow, type DarkShow, diceFxScope, diceFxStyle, setDiceFxStyle, type DiceFxStyle, diceLocal, diceLocalColor, diceLocalPhys, previewDice, setDiceFxScope, setDiceLocal, warmDice,
   type DiceFxScope, type DiceLocal, type DicePhysics,
 } from '../../lib/dicefx';
 import { DEFAULT_DICE_OPTIONS as D } from '../../lib/dice3d/options';
@@ -19,6 +19,7 @@ export function DiceSettings({ ui }: { ui: CombatUi }) {
   const r = ui.remote;
   const dm = !r || r.role === 'dm';
   const [scope, setScope] = useState<DiceFxScope>(diceFxScope);
+  const [style, setStyle] = useState<DiceFxStyle>(diceFxStyle);
   const [loc, setLoc] = useState<DiceLocal>(diceLocal);
   const [dark, setDark] = useState<DarkShow>(diceDarkShow);
   const phys: DicePhysics = r ? r.dicePhys : diceLocalPhys();
@@ -59,10 +60,16 @@ export function DiceSettings({ ui }: { ui: CombatUi }) {
     <div className="optrows">
       <h4>播放</h4>
       <Row label="播谁的骰子" hint="仅作用于当前设备">
-        <select value={scope} onChange={(e) => { const v = e.target.value as DiceFxScope; setScope(v); setDiceFxScope(v); }}>
+        <select value={scope} onChange={(e) => { const v = e.target.value as DiceFxScope; setScope(v); setDiceFxScope(v); if (v !== 'off') warmDice(); }}>
           <option value="all">所有人</option>
           <option value="mine">仅自己</option>
           <option value="off">关闭</option>
+        </select>
+      </Row>
+      <Row label="显示模式" hint="轻量 2D 模式不加载 3D/WebGL，低配或核显设备更流畅">
+        <select value={style} onChange={(e) => { const v = e.target.value as DiceFxStyle; setStyle(v); setDiceFxStyle(v); if (v === '3d') warmDice(); }}>
+          <option value="3d">3D 物理骰子</option>
+          <option value="lite">轻量 2D（极速无 WebGL）</option>
         </select>
       </Row>
       <Row label="他人暗骰" hint="包括 /pr、DM 暗骰与怪物掷骰">

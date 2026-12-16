@@ -104,6 +104,7 @@ void nodeKeysComplete;
 
 const STATIC_KEYS: Record<string, readonly string[]> = {
   ac: ['bonus'], speed: ['bonus'], hpMax: ['bonus'], spellDc: ['bonus'], speedSet: ['value', 'lock'],
+  abilityScore: ['ability', 'set', 'bonus'],
   resist: ['values'], resistAll: [], immune: ['values'], vuln: ['values'], conditionImmune: ['values'], loseResist: ['values'],
 };
 const COST_KEYS: Array<[string, readonly string[]]> = [

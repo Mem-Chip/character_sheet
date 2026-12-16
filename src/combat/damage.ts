@@ -2,7 +2,7 @@ import { Dice, Unknown, runDice, runInt, type ExprSrc, type Value } from '../exp
 import { rollModsOf } from './collect';
 import { currentAction, hideMarksOfRoll, logTurn, markAction, resultOf } from './instance';
 import { controllerOf, d20Test, evaluateMods, filterMatches } from './d20';
-import { activeTemplates, applyEffect, concentrationOf, effectiveView, effectsOf, endConcentration, endEffect } from './effects';
+import { CONC_KEY, activeTemplates, applyEffect, concentrationOf, effectiveView, effectsOf, endConcentration, endEffect } from './effects';
 import { makeEnv, nameOf } from './scope';
 import { fireWindow } from './triggers';
 import type { Tx } from './tx';
@@ -391,7 +391,7 @@ export function applyDamagePacket(tx: Tx, p: DamagePacket, cause: number | null)
     if (hpBefore > 0 && hpAfter === 0) {
       const overflow = rest - hpBefore;
       if (target.kind !== 'pc') {
-        if (target.summoner || tx.state.settings.monsterAt0 === 'dead') { kill(tx, p.target, `${nameOf(tx, p.target)} 被击倒`, seq); killed = true; }
+        if (target.summoner || tx.state.settings.monsterAt0 === 'dead') { kill(tx, p.target, `${nameOf(tx, p.target)} 被击倒`, seq, true); killed = true; }
         else { knockOut(tx, p.target, seq); downed = true; }
       } else if (massive && overflow >= tv.hpMax) {
         kill(tx, p.target, `即死：溢出伤害 ${overflow} ≥ 生命值上限 ${tv.hpMax}`, seq);
@@ -449,6 +449,7 @@ export function applyDamagePacket(tx: Tx, p: DamagePacket, cause: number | null)
       cause: seq,
     });
   }
+  if (killed) dismissDeadSummon(tx, p.target, seq);
   return { byType: final, total, hpBefore, hpAfter, tempAbsorbed, downed, killed, seq };
 }
 
@@ -463,10 +464,28 @@ export function knockOut(tx: Tx, id: Id, cause: number | null): void {
   });
 }
 
-export function kill(tx: Tx, id: Id, reason: string, cause: number | null): void {
+/** 召唤物死亡后自动消散退场；若关联了施法者的专注且已无其他同源存活召唤物/效应/区域，同步结束该专注 */
+export function dismissDeadSummon(tx: Tx, id: Id, cause: number | null): void {
+  const c = tx.state.combatants[id];
+  if (!c?.summoner || !c.live.dead) return;
+  const link = c.linkEffect;
+  tx.emit('note', { text: `${c.name} 消散并离开遭遇`, owner: c.summoner }, cause);
+  tx.emit('combatantRemoved', { id }, cause);
+  if (link && tx.state.effects[link]?.key === CONC_KEY) {
+    const hasOtherSummon = Object.values(tx.state.combatants).some((x) => x.id !== id && x.linkEffect === link && !x.live.dead);
+    const hasOtherEffect = Object.values(tx.state.effects).some((e) => e.link?.concentration === link);
+    const hasOtherZone = Object.values(tx.state.zones ?? {}).some((z) => z.link === link);
+    if (!hasOtherSummon && !hasOtherEffect && !hasOtherZone) {
+      endEffect(tx, link, `${c.name} 消散`, cause);
+    }
+  }
+}
+
+export function kill(tx: Tx, id: Id, reason: string, cause: number | null, deferDismiss = false): void {
   tx.emit('deadChanged', { id, dead: true }, cause);
   tx.emit('died', { id, reason }, cause);
   endConcentration(tx, id, '死亡', cause);
+  if (!deferDismiss) dismissDeadSummon(tx, id, cause);
 }
 
 export function applyHeal(tx: Tx, id: Id, amount: number, label: string, cause: number | null): void {

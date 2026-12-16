@@ -73,7 +73,9 @@ export type StaticMod =
   | { kind: 'vuln'; values: string[] }
   | { kind: 'conditionImmune'; values: string[] }
   /** 失去这些伤害类型的抗性（元素灾厄）：盖过别处给的抗性；类型可以写 `effect.state.type` */
-  | { kind: 'loseResist'; values: string[] };
+  | { kind: 'loseResist'; values: string[] }
+  /** 临时覆写或调整六围属性值（如变形/魔法物品设力敏体为指定值或加减），联动重算调整值、豁免与技能 */
+  | { kind: 'abilityScore'; ability: Ability; set?: number; bonus?: ExprSrc };
 
 export interface Flags {
   /** 对应经济视为 0（失能） */
@@ -785,6 +787,8 @@ export interface CombatantView {
   hpMax: number;
   /** 荒野形态：角色卡上勾选的「已知形态」（战斗里的形态选择器优先列这些） */
   knownForms?: string[];
+  /** 免法术位施放的指定法术（魔法学徒等）：引擎自动为其生成消耗对应资源的免法术位动作，不占每回合 1 法术位上限 */
+  freeSpells?: Array<{ spell: string; resource: string; label?: string }>;
   speed: number;
   /** 感官（尺）：黑暗视觉、盲视、震颤感知、真实视觉、魔鬼视界。地图开着视线时引擎按它判断黑暗里看不看得见 */
   senses?: Senses;
@@ -1032,7 +1036,7 @@ export type Command =
    * 群体掷骰（指令框 /save、/check）：一笔事务里每人各掷一次（要确认骰子时一个个问，不会互相挡住）。
    * 豁免带 damage 时伤害只掷一次，没过的吃全额，过了的 half ? 吃一半 : 不受伤害
    */
-  | { type: 'groupRoll'; kind: 'save' | 'check'; ids: Id[]; ability: Ability; skill?: string; dc?: number; damage?: { dice: string; type: string }; half?: boolean }
+  | { type: 'groupRoll'; kind: 'save' | 'check'; ids: Id[]; ability: Ability; skill?: string; dc?: number; damage?: { dice: string; type: string }; half?: boolean; note?: string }
   /** 手动治疗：与法术治疗走同一条路（0 生命值时的昏迷随之结束） */
   | { type: 'heal'; id: Id; amount: number; quiet?: boolean }
   | { type: 'tempHp'; id: Id; amount: number; quiet?: boolean }
@@ -1050,7 +1054,9 @@ export type Command =
   /** 某个可选触发能力要不要问（off = 不问、直接跳过） */
   | { type: 'setTriggerOff'; id: Id; key: string; off: boolean }
   /** 手动改动作经济（DM 裁定、规则没覆盖到的额外动作）：给的那几项改成这个数 */
-  | { type: 'setEconomy'; id: Id; patch: { action?: number; bonus?: number; reaction?: number; move?: number } }
+  | { type: 'setEconomy'; id: Id; patch: { action?: number; bonus?: number; reaction?: number; move?: number; slotSpellCast?: boolean } }
+  /** DM 调整参与者体型（微型 / 小型 / 中型 / 大型 / 巨型 / 超巨型） */
+  | { type: 'setSize'; id: Id; size: string }
   | { type: 'endConcentration'; id: Id }
   /**
    * 在地图上走了 ft 尺：回合中扣移动力，不够就拒绝（force = DM 不管够不够，扣到 0 为止）。

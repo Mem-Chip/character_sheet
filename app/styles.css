@@ -326,6 +326,8 @@ details.fgroup.sub > details.feature { border-left-color: var(--accent-line); }
 .tx:last-child { border-bottom: 0; }
 .tx .hd { display: flex; gap: 8px; align-items: baseline; }
 .tx .hd .who { font-family: var(--font-display); }
+.tx .rollback-btn { margin-left: auto; height: 18px; font-size: 11px; padding: 0 5px; color: var(--ink-3); opacity: 0; transition: opacity .12s; }
+.tx:hover .rollback-btn, .tx.replaying .rollback-btn, .tx .rollback-btn:focus-visible { opacity: 1; }
 .ev { padding: 2px 0 2px 10px; border-left: 1px solid var(--line); margin-left: 2px; }
 .ev.lvl2 { margin-left: 14px; }
 .ev .evline { display: flex; align-items: baseline; gap: 6px; }
@@ -594,6 +596,7 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .hud-log-open { position: absolute; z-index: 20; top: calc(var(--g) * 2 + var(--top)); right: var(--g); box-shadow: var(--shadow-lg); }
 /* 最新一笔：放大、带底色，一眼看到刚发生了什么 */
 .tx.latest { background: var(--accent-bg); }
+.tx.pending { border-left: 3px dashed var(--accent); }
 .tx.latest .evline .txt { font-size: 14px; }
 .tx.latest .hd .who { font-weight: 700; }
 
@@ -1101,6 +1104,14 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .dice-cap .t b { font-size: 24px; }
 .dice-cap .d { font-family: var(--font-mono); font-size: 15px; color: var(--ink-3); white-space: pre-wrap; margin-top: 4px; }
 .dice-cap .tag-x { position: absolute; top: 10px; right: 12px; font-size: 15px; }
+.dice-cap.lite { cursor: pointer; }
+.dice-cap-spin { font-size: 14px; color: var(--ink-3); font-weight: 400; }
+.dice-cap-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.dice-chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 3px 9px; border-radius: var(--r-sm); border: 2px solid var(--line-2); background: var(--surface); font-family: var(--font-mono); }
+.dice-chip .f { font-size: 12px; color: var(--ink-3); }
+.dice-chip b { font-size: 16px; }
+.dice-chip.dropped { opacity: .45; text-decoration: line-through; }
+.dice-chip.rolling { opacity: .7; }
 .dice-ask { padding: 10px 12px; display: grid; gap: 8px; min-width: 280px; }
 .dice-ask .q { font-size: 14px; }
 .dice-fields { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1138,7 +1149,7 @@ body.dragging-size { cursor: grabbing; user-select: none; }
 .map-fog.dm { fill: #000; fill-opacity: .55; }
 /* 视线遮罩：没看过的全黑、看过的半暗（遮罩里画），看得见的透明；DM 预览时稍微透一点，免得什么都看不见 */
 .map-vision { fill: #050507; pointer-events: none; }
-.map-vision.dm { fill-opacity: .88; }
+.map-vision.dm { fill-opacity: .52; }
 /* 光照：DM 看到的暗处（不挡操作）、光照工具下的光源范围 */
 .map-shade path { fill: #050507; pointer-events: none; }
 .map-shade .dark { fill-opacity: .45; }

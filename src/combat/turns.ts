@@ -217,6 +217,11 @@ export function endTurn(tx: Tx, id: Id, cause: number | null): void {
   fireWindow(tx, { event: 'turnEnded', window: 'after', actor: id, scope: {}, cause: seq });
   zonesOnTurn(tx, id, 'turnEnd', seq);
   expireGrants(tx, seq);
+  // 2024 规则「每回合至多消耗 1 个法术位」是按单个生物的回合计算的，不是整轮：
+  // 回合结束时清空所有人的标记，避免挡住下一个生物回合里的反应法术（护盾术、银光锐语、法术反制等）
+  for (const x of Object.values(tx.state.combatants)) {
+    if (x.economy.slotSpellCast) tx.emit('economyChanged', { id: x.id, patch: { slotSpellCast: false } }, seq);
+  }
   tx.emit('turnEnded', { id }, seq);
 }
 

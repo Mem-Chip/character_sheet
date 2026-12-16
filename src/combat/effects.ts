@@ -1,6 +1,6 @@
 import { run, runBool, runInt, Unknown, type Ability, type Question } from '../expr';
 import { kill, normType } from './damage';
-import { runNodes } from './exec';
+import { freeSpellEntry, runNodes } from './exec';
 import { zonesOfConcentration } from './space';
 import { makeEnv, nameOf } from './scope';
 import { fireWindow } from './triggers';
@@ -491,6 +491,9 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
     let hpMaxBonus = 0;
     let speedSet: number | null = null;
     let resistAll = false;
+    /** 临时属性覆写（set 取后者，bonus 累加） */
+    const scoreSet: Partial<Record<Ability, number>> = {};
+    const scoreBonus: Partial<Record<Ability, number>> = {};
     /** 失去的抗性（元素灾厄）：最后从抗性里去掉，盖过别的效应给的 */
     const lose = new Set<string>();
     /** 把一批静态修正并进 v（效应模板和灵光共用同一套解释） */
@@ -512,6 +515,10 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
           case 'speed': speedBonus += num(m.bonus); break;
           case 'hpMax': hpMaxBonus += num(m.bonus); break;
           case 'speedSet': speedSet = speedSet === null ? m.value : Math.min(speedSet, m.value); break;
+          case 'abilityScore':
+            if (m.set !== undefined) scoreSet[m.ability] = m.set;
+            if (m.bonus !== undefined) scoreBonus[m.ability] = (scoreBonus[m.ability] ?? 0) + num(m.bonus);
+            break;
           case 'resist': v.resist.push(...types(m.values)); break;
           case 'resistAll': resistAll = true; break;
           case 'immune': v.immune.push(...types(m.values)); break;
@@ -532,6 +539,30 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
       }
       applyStatics(g.aura.grant.statics, g.holder, undefined);
     }
+    if (Object.keys(scoreSet).length || Object.keys(scoreBonus).length) {
+      v.score = { ...v.score };
+      v.mod = { ...v.mod };
+      v.save = { ...v.save };
+      v.skill = { ...v.skill };
+      for (const ab of ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const) {
+        if (scoreSet[ab] === undefined && !scoreBonus[ab]) continue;
+        const oldMod = v.mod[ab];
+        const nextScore = Math.max(1, Math.min(30, (scoreSet[ab] ?? v.score[ab]) + (scoreBonus[ab] ?? 0)));
+        const nextMod = Math.floor((nextScore - 10) / 2);
+        const diff = nextMod - oldMod;
+        v.score[ab] = nextScore;
+        v.mod[ab] = nextMod;
+        if (diff) {
+          v.save[ab] += diff;
+          for (const [en, cn, sab] of SKILL_DEFS) {
+            if (sab !== ab) continue;
+            if (v.skill[en] !== undefined) v.skill[en] += diff;
+            if (v.skill[cn] !== undefined) v.skill[cn] += diff;
+            if (en === 'survival' && v.skill['求生'] !== undefined) v.skill['求生'] += diff;
+          }
+        }
+      }
+    }
     v.ac += acBonus;
     if (hpMaxBonus) v.hpMax = Math.max(1, v.hpMax + hpMaxBonus);
     if (v.spell && dcBonus) v.spell = { ...v.spell, dc: v.spell.dc + dcBonus };
@@ -548,6 +579,16 @@ export function effectiveView(tx: Tx, id: Id): CombatantView {
       v.entries = { ...(v.entries ?? {}) };
       for (const [key, g] of Object.entries(grants)) v.entries[key] = g.entry;
       v.sources = [...v.sources, ...Object.keys(grants).filter((k) => !v.sources.includes(k))];
+    }
+    // 指定法术的免法术位施放（魔法学徒等）：动态生成专属免位动作，消耗指定资源、不占每回合 1 法术位上限
+    if (v.freeSpells?.length) {
+      for (const fs of v.freeSpells) {
+        const key = `free:${fs.resource}:${fs.spell}`;
+        const built = freeSpellEntry(tx, fs.spell, fs.resource, fs.label ?? '免费', v.entries?.[fs.spell]);
+        if (!built) continue;
+        v.entries = { ...(v.entries ?? {}), [key]: built };
+        if (!v.sources.includes(key)) v.sources = [...v.sources, key];
+      }
     }
     // 条目自己声明的次数池（`resources: [{ id, name, formula, recovery }]`，和人物卡那边同一个写法）也进战斗：
     // 不然 `cost: [{ resource: '<id>' }]` 会被判成「没有这个资源」（上限算不出来的先不登记）

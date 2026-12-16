@@ -58,6 +58,29 @@ export const lineBlocked = (walls: Wall[], p: Pt, q: Pt, proper = false) => wall
   return segHit(p, q, a, b, proper);
 });
 
+/** 棋子停在 at 时，自身占用的空间会不会骑在墙上（大型生物两格之间夹着墙，或自由移动时身体压住墙） */
+function boxStraddlesWall(walls: Wall[], at: Pt, s: number): boolean {
+  const n = Math.max(1, Math.round(s));
+  if (n > 1) {
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        const c = { x: at.x + i + 0.5, y: at.y + j + 0.5 };
+        if (i + 1 < n && lineBlocked(walls, c, { x: c.x + 1, y: c.y })) return true;
+        if (j + 1 < n && lineBlocked(walls, c, { x: c.x, y: c.y + 1 })) return true;
+      }
+    }
+  }
+  if (!Number.isInteger(at.x) || !Number.isInteger(at.y)) {
+    const pad = 0.15;
+    const x0 = at.x + pad, y0 = at.y + pad, x1 = at.x + s - pad, y1 = at.y + s - pad;
+    if (x1 > x0 && y1 > y0) {
+      if (lineBlocked(walls, { x: x0, y: y0 }, { x: x1, y: y1 })) return true;
+      if (lineBlocked(walls, { x: x1, y: y0 }, { x: x0, y: y1 })) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * 体型 s 的棋子从 a 走到 b（左上角坐标）会不会穿墙。walls 只传挡移动的。
  * 按格子走的一步（横竖斜一格）按上面说的斜角规则；别的（自由移动、跨好几格）按直线。
@@ -66,6 +89,7 @@ export function stepBlocked(walls: Wall[], a: Pt, b: Pt, s = 1): boolean {
   if (!walls.length) return false;
   const dx = b.x - a.x, dy = b.y - a.y;
   if (!dx && !dy) return false;
+  if (boxStraddlesWall(walls, b, s)) return true;
   const unit = [a.x, a.y, b.x, b.y].every(Number.isInteger) && Math.abs(dx) <= 1 && Math.abs(dy) <= 1;
   const n = Math.max(1, Math.round(s));
   for (let i = 0; i < n; i++) {
@@ -99,10 +123,22 @@ export function pathBlockedAt(walls: Wall[], path: Pt[], s = 1): number {
  * 只在起点终点外扩 margin 格的方框里找（墙围起来的房间外面绕很远的路不找）。
  * 5-10-5 规则下斜走的单双数也算进去（同一格「已经斜走过单数次」和「双数次」当两个状态）。
  */
-export function routeAround(walls: Wall[], from: Pt, to: Pt, s = 1, diagonal: Diagonal = '5', margin = 20): Pt[] | null {
+export function routeAround(
+  walls: Wall[], from: Pt, to: Pt, s = 1, diagonal: Diagonal = '5', margin = 20,
+  allowed?: (x: number, y: number) => boolean,
+  bounds?: { x0: number; y0: number; x1: number; y1: number },
+): Pt[] | null {
   if (![from.x, from.y, to.x, to.y].every(Number.isInteger)) return null;
-  const x0 = Math.min(from.x, to.x) - margin, x1 = Math.max(from.x, to.x) + margin;
-  const y0 = Math.min(from.y, to.y) - margin, y1 = Math.max(from.y, to.y) + margin;
+  if (boxStraddlesWall(walls, to, s)) return null;
+  let x0 = Math.min(from.x, to.x) - margin, x1 = Math.max(from.x, to.x) + margin;
+  let y0 = Math.min(from.y, to.y) - margin, y1 = Math.max(from.y, to.y) + margin;
+  if (bounds) {
+    // 寻路不越出地图边界，避免从地图外围（如 x=-1 / y=-1）绕过贴边房间的墙
+    x0 = Math.max(x0, Math.min(bounds.x0, from.x, to.x));
+    y0 = Math.max(y0, Math.min(bounds.y0, from.y, to.y));
+    x1 = Math.min(x1, Math.max(bounds.x1, from.x, to.x));
+    y1 = Math.min(y1, Math.max(bounds.y1, from.y, to.y));
+  }
   const W = x1 - x0 + 1, H = y1 - y0 + 1;
   const alt = diagonal === '5-10-5';
   const states = W * H * (alt ? 2 : 1);
@@ -159,6 +195,7 @@ export function routeAround(walls: Wall[], from: Pt, to: Pt, s = 1, diagonal: Di
         if (!dx && !dy) continue;
         const nx = cur.x + dx, ny = cur.y + dy;
         if (nx < x0 || nx > x1 || ny < y0 || ny > y1) continue;
+        if (allowed && !(nx === to.x && ny === to.y) && !allowed(nx, ny)) continue;
         if (stepBlocked(walls, cur, { x: nx, y: ny }, s)) continue;
         const diag = dx && dy;
         // 一样远的几条路里挑斜走少的（斜着多加一点点），免得最后几步无故拐来拐去；真正的尺数由调用方按 pathFeet 算
@@ -211,6 +248,36 @@ export const distToWall = (w: Wall, p: Pt): number => {
   const [a, b] = wallPts(w);
   return ptSeg(p, a, b);
 };
+
+/**
+ * 画门 / 窗时，如果它恰好叠在一段共线的墙上，把那段墙切开让出门 / 窗的位置（免得开着的门下面还压着一道隐形墙，继续挡移动、视线和掩护）。
+ * 没重叠返回 null；有重叠返回切剩下的 0 / 1 / 2 段墙。
+ */
+export function splitWallByOpening(
+  wall: Pick<Wall, 'a' | 'b'>,
+  opening: Pick<Wall, 'a' | 'b'>,
+): Array<{ a: [number, number]; b: [number, number] }> | null {
+  const [ax, ay] = wall.a, [bx, by] = wall.b;
+  const ux = bx - ax, uy = by - ay;
+  const len2 = ux * ux + uy * uy;
+  if (len2 < 1e-8) return null;
+  const len = Math.sqrt(len2);
+  const [cx, cy] = opening.a, [dx, dy] = opening.b;
+  // 门 / 窗两端都要落在这道墙所在的直线上（留一点 Alt 不吸附的容差）
+  const distLine = (px: number, py: number) => Math.abs((px - ax) * uy - (py - ay) * ux) / len;
+  if (distLine(cx, cy) > 0.05 || distLine(dx, dy) > 0.05) return null;
+  const t1 = ((cx - ax) * ux + (cy - ay) * uy) / len2;
+  const t2 = ((dx - ax) * ux + (dy - ay) * uy) / len2;
+  const lo = Math.max(0, Math.min(t1, t2));
+  const hi = Math.min(1, Math.max(t1, t2));
+  if (hi - lo <= 1e-4) return null;
+  const r = (v: number) => Math.round(v * 100) / 100;
+  const lerp = (t: number): [number, number] => [r(ax + ux * t), r(ay + uy * t)];
+  const out: Array<{ a: [number, number]; b: [number, number] }> = [];
+  if (lo > 1e-4) out.push({ a: wall.a, b: lerp(lo) });
+  if (1 - hi > 1e-4) out.push({ a: lerp(hi), b: wall.b });
+  return out;
+}
 
 /* ------------------------------ 视线 ------------------------------ */
 

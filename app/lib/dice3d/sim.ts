@@ -26,18 +26,18 @@ export interface SimResult {
 
 const RECORD_DT = 1 / 60;
 /** 从这个时间起逐渐加大阻尼，让骰子尽快停下来（只影响尾巴，看不出来） */
-const SETTLE_START = 1.0;
-const SETTLE_FULL = 2.0;
-const MAX_TIME = 3;
+const SETTLE_START = 0.75;
+const SETTLE_FULL = 1.5;
+const MAX_TIME = 2.4;
 /**
  * 判定“停稳”：速度、角速度都很小，连续若干帧。
- * 平放的骰子 8 帧就算停稳；没平放的（压在棱上、靠着别的骰子）要静止更久才算，
+ * 平放的骰子 6 帧就算停稳；没平放的（压在棱上、靠着别的骰子）要静止更久才算，
  * 免得把正在慢慢翻倒的骰子冻在斜角上。
  */
 const REST_SPEED = 0.15;
 const REST_SPIN = 0.3;
-const REST_FRAMES_FLAT = 8;
-const REST_FRAMES_TILTED = 20;
+const REST_FRAMES_FLAT = 6;
+const REST_FRAMES_TILTED = 15;
 /** 底面法线和正下方的夹角余弦超过这个值，就算“平放”（约 4°） */
 const FLAT_DOT = 0.9975;
 /** 最后把斜靠着的骰子放平所用的时间 */
@@ -96,7 +96,7 @@ export function simulate(shapes: DieShape[], rng: () => number, opts: SimOptions
   // 不用 cannon 自带的睡眠：它只看速度，会把正在慢慢翻过棱的骰子冻在半空的斜角上
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -42, 0), allowSleep: false });
   world.broadphase = new CANNON.NaiveBroadphase();
-  (world.solver as CANNON.GSSolver).iterations = 12;
+  (world.solver as CANNON.GSSolver).iterations = 8;
 
   const diceMat = new CANNON.Material('dice');
   const floorMat = new CANNON.Material('floor');

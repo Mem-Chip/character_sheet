@@ -10,7 +10,7 @@ import { getApp, actions } from '../../lib/store';
 import { termOfEffect, termOfKey } from '../../lib/terms';
 import { Term } from '../../components/Term';
 import { NumInput } from '../../components/ui';
-import { LIGHT_PRESETS, avatarOf, cropAvatarFile, effectLabel, type Namer } from './shared';
+import { CREATURE_SIZES, LIGHT_PRESETS, avatarOf, cropAvatarFile, effectLabel, type Namer } from './shared';
 import { isConditionKey, nameOfKey } from '../../../src/keys';
 
 let open: { id: string; x: number; y: number } | null = null;
@@ -158,6 +158,18 @@ export function TokenMenu({ s, ui, engine, name }: { s: Session; ui: CombatUi; e
           <NumInput value={z} min={-500} max={5000} onChange={(n) => combat.setElevation(m.id, n)} />
           <button className="btn ghost sm" onClick={() => combat.setElevation(m.id, z + 5)} aria-label="升高 5 尺">+</button>
           <span className="faint">尺</span>
+        </div>
+      )}
+      {/* DM 调整棋子体型（微型 1×1 ~ 超巨型 4×4） */}
+      {dm && (
+        <div className="ctx-elev" title="调整该单位的体型（决定地图上棋子所占格数，记入日志且可撤销）">
+          <span>体型</span>
+          <select value={c.base.size || '中型'} onChange={(e) => {
+            combat.dispatch({ type: 'setSize', id: m.id, size: e.target.value });
+            close();
+          }}>
+            {CREATURE_SIZES.map((sz) => <option key={sz} value={sz}>{sz}</option>)}
+          </select>
         </div>
       )}
       {/* 带在身上的光源（火把、光亮术）：跟着棋子走，开着视线时照亮周围 */}

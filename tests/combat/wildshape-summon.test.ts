@@ -401,9 +401,10 @@ describe('召唤与伙伴系统', () => {
     expect(s.state.order).toEqual(['d', 's1', 'g']);
     expect(s.state.combatants.s1.initiative).toBe(s.state.combatants.d.initiative);
 
-    // 即使遭遇设置 monsterAt0 为 unconscious，召唤物降到 0 HP 也直接死亡/消散
+    // 即使遭遇设置 monsterAt0 为 unconscious，召唤物降到 0 HP 也直接死亡/消散并离开遭遇
     done(s.dispatch({ type: 'damage', id: 's1', amount: 5, damageType: '挥砍' }));
-    expect(s.state.combatants.s1.live.dead).toBe(true);
+    expect(s.state.combatants.s1).toBeUndefined();
+    expect(s.state.order).not.toContain('s1');
     expect(has(s, 's1', '昏迷')).toBe(false);
   });
 });

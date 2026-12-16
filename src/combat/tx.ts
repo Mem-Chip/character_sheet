@@ -401,8 +401,13 @@ function freeGap(p: { x: number; y: number; s: number; z?: number }, q: { x: num
   return Math.round(ft / 5) * 5;
 }
 
-/** 体型 → 占几格（微型、小型、中型都是 1 格） */
+/** 体型 → 占几格（微型、小型、中型都是 1 格；兼容中英文缩写与带括号说明） */
 export function footprint(size: string | undefined): number {
-  return size === '大型' ? 2 : size === '巨型' ? 3 : size === '超巨型' ? 4 : 1;
+  const s = (size ?? '').trim();
+  if (!s) return 1;
+  if (s === 'L' || s.startsWith('大型') || /^large\b/i.test(s)) return 2;
+  if (s === 'H' || s.startsWith('巨型') || /^huge\b/i.test(s)) return 3;
+  if (s === 'G' || s.startsWith('超巨型') || /^gargantuan\b/i.test(s)) return 4;
+  return 1;
 }
 

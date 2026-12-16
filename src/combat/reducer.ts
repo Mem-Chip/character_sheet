@@ -119,6 +119,10 @@ export function applyEvent(s: EncounterState, ev: GameEvent): void {
       cb.live.hp = Math.min(cb.live.hp, cb.base.hpMax);
       break;
     }
+    case 'sizeChanged': {
+      c(p.id as string).base.size = String(p.size);
+      break;
+    }
     case 'combatantRemoved': {
       const id = p.id as string;
       delete s.combatants[id];

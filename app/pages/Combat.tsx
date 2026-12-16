@@ -18,7 +18,7 @@ import { Log } from './combat/Log';
 import { MapView } from './combat/MapView';
 import { EncounterHub } from './combat/Hub';
 import { TokenMenu } from './combat/TokenMenu';
-import { diceColor, diceLocalColor, diceLocalPhys, scanChat, scanTape, warmDice } from '../lib/dicefx';
+import { diceColor, diceLocalColor, diceLocalPhys, scanChat, scanTape, skipDiceFx, useDiceHold, warmDice } from '../lib/dicefx';
 import { describe, txTitle } from '../lib/events';
 import type { GameEvent } from '../../src/combat';
 import { DiceCaption } from './combat/DiceCaption';
@@ -48,6 +48,7 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
   const leave = () => { combat.leave(engine); setLocal(false); };
   /** DM 代玩家回答：记下是哪个决定，换了决定就自动收起 */
   const [proxy, setProxy] = useState<string | null>(null);
+  const hold = useDiceHold();
   // 战役遭遇默认用地图布局
   const [showMap, setShowMap] = useState(true);
   const [drawer, setDrawer] = useState<Drawer>(null);
@@ -151,7 +152,7 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
       },
     });
     scanChat(enc, r ? r.chat : ui.chat, r ? r.me : 0, phys, colors);
-  });
+  }, [ui.version, ui.remote?.id, ui.remote?.connected, ui.remote?.chat.length, ui.chat.length, ui.replay]);
 
   const fullS = ui.session;
   if (!fullS) return <div className="page empty">正在准备遭遇…</div>;
@@ -184,6 +185,9 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
     const cards = linked ? `关联的 ${linked} 张人物卡在本场中的生命值、资源、法术位及效应变化将写入原卡。` : '';
     if (confirm(`归档本场遭遇？${cards}归档后仅可查看回放，无法继续操作或撤销。`)) void combat.archive();
   };
+  // 战斗中若先攻里已无存活的敌方单位，醒目提醒 DM 结束战斗，避免忘关战斗模式锁死玩家移动
+  const allEnemiesDown = inCombat && s.state.order.some((id) => s.state.combatants[id]?.side === 'party')
+    && !s.state.order.some((id) => { const c = s.state.combatants[id]; return c && c.side === 'enemy' && !c.live.dead && c.live.hp > 0; });
   const endCombat = () => {
     if (!confirm('结束战斗？')) return;
     const r = combat.dispatch({ type: 'endCombat' });
@@ -207,8 +211,16 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
         ? <button className="btn primary" onClick={() => combat.dispatch({ type: 'nextTurn' })}>下一回合</button>
         : <button className="btn primary" disabled={!myTurn} onClick={() => combat.dispatch({ type: 'nextTurn' })} title={myTurn ? '' : '尚未轮到你的回合'}>结束我的回合</button>;
 
+  // 骰子仍在空中滚动时，暂缓弹出后续反应/决定弹窗与「等待某人决定」提示，避免提前剧透掷骰结果；停稳瞬间同步出现
+  const diceWaiting = ui.replay === null && !!fullS.pending && hold.tx !== null;
   const prompts = ui.replay === null && <>
-    {fullS.pending && !combat.isMyDecision() && proxy !== pendingKey && (
+    {diceWaiting && (
+      <div className={battle ? 'prompt-wait panel' : 'toast'} role="status">
+        掷骰中…
+        <button className="btn sm" style={{ marginLeft: 8 }} onClick={skipDiceFx} title="立即停稳骰子并显示后续决策">跳过动画</button>
+      </div>
+    )}
+    {!diceWaiting && fullS.pending && !combat.isMyDecision() && proxy !== pendingKey && (
       <div className={battle ? 'prompt-wait panel' : 'toast'} role="status">
         等待 {name(fullS.pending.decision.to)} {fullS.pending.decision.kind === 'physicalDice' ? '掷骰' : '决定'}：{fullS.pending.decision.prompt}
         {fullS.pending.decision.options.length > 0 && <span className="faint">（可选：{fullS.pending.decision.options.map((o) => o.label).join('、')}）</span>}
@@ -225,8 +237,8 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
         )}
       </div>
     )}
-    {fullS.pending && combat.isMyDecision() && <DecisionDialog key={pendingKey} s={fullS} name={name} docked={battle} />}
-    {fullS.pending && !combat.isMyDecision() && dm && proxy === pendingKey && <DecisionDialog key={pendingKey} s={fullS} name={name} docked={battle} onClose={() => setProxy(null)} />}
+    {!diceWaiting && fullS.pending && combat.isMyDecision() && <DecisionDialog key={pendingKey} s={fullS} name={name} docked={battle} />}
+    {!diceWaiting && fullS.pending && !combat.isMyDecision() && dm && proxy === pendingKey && <DecisionDialog key={pendingKey} s={fullS} name={name} docked={battle} onClose={() => setProxy(null)} />}
   </>;
 
   const dialogs = <>
@@ -297,7 +309,11 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
             <button onClick={() => setShowMap(false)}>切换为列表布局</button>
             {dm && !inCombat && !archived && count > 0 && <button onClick={() => combat.dispatch({ type: 'rest', kind: 'short' })}>全队短休</button>}
             {dm && !inCombat && !archived && count > 0 && <button onClick={() => combat.dispatch({ type: 'rest', kind: 'long' })}>全队长休</button>}
-            {dm && inCombat && !archived && <button onClick={endCombat}>结束战斗</button>}
+            {dm && inCombat && !archived && (
+              <button className={allEnemiesDown ? 'btn primary' : undefined} onClick={endCombat} title={allEnemiesDown ? '场上已无存活敌人，点击结束战斗以解除回合移动限制' : undefined}>
+                {allEnemiesDown ? '结束战斗（敌人已清）' : '结束战斗'}
+              </button>
+            )}
             {dm && !archived && <button onClick={confirmArchive} title="将人物卡进度写入原卡，遭遇转为只读回放">归档遭遇</button>}
             {dm && <button onClick={() => { if (confirm('将最新规则数据应用到本场遭遇？将重新加载战役与参战者的规则库，并重算当前战斗状态。')) combat.refreshRules(); }} title="重新同步战役与各参战者的规则库快照以使最新修改生效">更新规则</button>}
             {dm && !archived && <button className="danger" onClick={confirmReset}>清空遭遇</button>}
@@ -380,7 +396,11 @@ export function CombatPage({ engine, inSplit = false }: { engine: Engine; inSpli
             <button className="btn" onClick={() => combat.dispatch({ type: 'rest', kind: 'long' })}>长休</button>
           </>
         )}
-        {inCombat && dm && !archived && <button className="btn" onClick={endCombat}>结束战斗</button>}
+        {inCombat && dm && !archived && (
+          <button className={'btn' + (allEnemiesDown ? ' primary' : '')} onClick={endCombat} title={allEnemiesDown ? '场上已无存活敌人，点击结束战斗以解除回合移动限制' : undefined}>
+            {allEnemiesDown ? '结束战斗（敌人已清）' : '结束战斗'}
+          </button>
+        )}
         {dm && !archived && <button className="btn" onClick={confirmArchive} title="将人物卡进度写入原卡，遭遇转为只读回放">归档</button>}
         {remote && <button className="btn" onClick={() => setShowMap(true)}>地图布局</button>}
         {!inSplit && <button className={'btn' + (notesOpen ? ' on' : '')} onClick={() => setNotesOpen((v) => !v)}>备团</button>}

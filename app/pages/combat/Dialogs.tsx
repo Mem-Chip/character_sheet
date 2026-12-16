@@ -10,7 +10,7 @@ import { DiceSettings } from './DiceSettings';
 import { BestiaryPicker, TextMonster } from './Bestiary';
 import { useApp } from '../../lib/store';
 import { previewLines } from './Log';
-import { CREATURE_TYPES, DAMAGE_TYPES, type Namer } from './shared';
+import { CREATURE_SIZES, CREATURE_TYPES, DAMAGE_TYPES, type Namer } from './shared';
 
 /* ------------------------------ 决定 ------------------------------ */
 
@@ -215,7 +215,7 @@ export function AddPcDialog({ engine, ui, onClose }: { engine: Engine; ui: Comba
 /* ------------------------------ 加怪物 ------------------------------ */
 
 interface MonsterForm {
-  name: string; count: number; side: string; type: string;
+  name: string; count: number; side: string; size: string; type: string;
   ac: number; hp: number; init: number; speed: number;
   atkName: string; atkBonus: number; atkDamage: string; atkType: string; perAction: number; ranged: boolean;
 }
@@ -239,10 +239,10 @@ const OBJECT_PRESETS: Array<[string, number, number]> = [['木门', 15, 18], ['�
 const OBJECT_COND_IMMUNE = ['目盲', '魅惑', '耳聋', '力竭', '恐慌', '受擒', '失能', '麻痹', '石化', '中毒', '倒地', '束缚', '震慑', '昏迷'];
 
 function ObjectForm({ canHide, onAdd }: { canHide?: boolean; onAdd: (view: ViewInit, count: number, hidden: boolean) => void }) {
-  const [f, setF] = useState({ name: '木门', ac: 15, hp: 18, count: 1, hidden: false });
+  const [f, setF] = useState({ name: '木门', size: '中型', ac: 15, hp: 18, count: 1, hidden: false });
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const add = () => onAdd({
-    name: f.name.trim() || '物件', type: '物件', ac: f.ac, hpMax: Math.max(1, f.hp), speed: 0,
+    name: f.name.trim() || '物件', size: f.size, type: '物件', ac: f.ac, hpMax: Math.max(1, f.hp), speed: 0,
     score: { str: 1, dex: 1, con: 1, int: 1, wis: 1, cha: 1 }, attacks: [],
     immune: ['毒素', '心灵'], conditionImmune: OBJECT_COND_IMMUNE,
   }, Math.max(1, Math.min(20, f.count)), f.hidden);
@@ -255,6 +255,11 @@ function ObjectForm({ canHide, onAdd }: { canHide?: boolean; onAdd: (view: ViewI
       <div className="formgrid">
         <Field label="名称"><input value={f.name} onChange={(e) => set({ name: e.target.value })} /></Field>
         <Field label="数量"><NumInput min={1} max={20} value={f.count} onChange={(n) => set({ count: n })} /></Field>
+        <Field label="体型">
+          <select value={f.size} onChange={(e) => set({ size: e.target.value })}>
+            {CREATURE_SIZES.map((sz) => <option key={sz}>{sz}</option>)}
+          </select>
+        </Field>
         <Field label="材质（定 AC）">
           <select value="" onChange={(e) => e.target.value && set({ ac: Number(e.target.value) })}>
             <option value="">选材质…</option>
@@ -262,10 +267,16 @@ function ObjectForm({ canHide, onAdd }: { canHide?: boolean; onAdd: (view: ViewI
           </select>
         </Field>
         <Field label="AC"><NumInput value={f.ac} onChange={(n) => set({ ac: n })} /></Field>
-        <Field label="体型（定生命值）">
-          <select value="" onChange={(e) => e.target.value && set({ hp: Number(e.target.value) })}>
-            <option value="">选体型…</option>
-            {OBJECT_HP.map(([m, hp]) => <option key={m} value={hp}>{m}（{hp}）</option>)}
+        <Field label="体型预设（定生命值）">
+          <select value="" onChange={(e) => {
+            if (!e.target.value) return;
+            const idx = Number(e.target.value);
+            const [label, hp] = OBJECT_HP[idx];
+            const sz = label.split(' ')[0];
+            set({ hp, ...(CREATURE_SIZES.includes(sz as typeof CREATURE_SIZES[number]) ? { size: sz } : {}) });
+          }}>
+            <option value="">选预设…</option>
+            {OBJECT_HP.map(([m, hp], i) => <option key={m} value={i}>{m}（{hp}）</option>)}
           </select>
         </Field>
         <Field label="生命值"><NumInput min={1} value={f.hp} onChange={(n) => set({ hp: n })} /></Field>
@@ -286,13 +297,13 @@ export function AddMonsterDialog({ onClose, canHide, loadMonsters }: { onClose: 
   const [monsters, setMonsters] = useState<unknown[] | null>(null);
   useEffect(() => { void loadMonsters?.().then(setMonsters, () => setMonsters([])); }, []);
   const [f, setF] = useState<MonsterForm>({
-    name: '杂兵', count: 1, side: 'enemy', type: '类人生物', ac: 13, hp: 7, init: 2, speed: 30,
+    name: '杂兵', count: 1, side: 'enemy', size: '中型', type: '类人生物', ac: 13, hp: 7, init: 2, speed: 30,
     atkName: '短剑', atkBonus: 4, atkDamage: '1d6 + 2', atkType: '穿刺', perAction: 1, ranged: false,
   });
   const set = (p: Partial<MonsterForm>) => setF({ ...f, ...p });
   const add = () => {
     const view: ViewInit = {
-      name: f.name.trim() || '怪物', type: f.type, ac: f.ac, hpMax: Math.max(1, f.hp), speed: f.speed,
+      name: f.name.trim() || '怪物', size: f.size, type: f.type, ac: f.ac, hpMax: Math.max(1, f.hp), speed: f.speed,
       score: { dex: 10 + 2 * f.init }, initiative: f.init, attacksPerAction: Math.max(1, f.perAction),
       attacks: f.atkName.trim() ? [{
         id: 'a1', name: f.atkName.trim(), bonus: f.atkBonus, damage: f.atkDamage, damageType: f.atkType,
@@ -354,6 +365,7 @@ export function AddMonsterDialog({ onClose, canHide, loadMonsters }: { onClose: 
             <option value="neutral">中立</option>
           </select>
         </Field>
+        <Field label="体型"><select value={f.size} onChange={(e) => set({ size: e.target.value })}>{CREATURE_SIZES.map((sz) => <option key={sz}>{sz}</option>)}</select></Field>
         <Field label="类型"><select value={f.type} onChange={(e) => set({ type: e.target.value })}>{CREATURE_TYPES.map((t) => <option key={t}>{t}</option>)}</select></Field>
         <Field label="AC"><NumInput value={f.ac} onChange={(n) => set({ ac: n })} /></Field>
         <Field label="生命值"><NumInput min={1} value={f.hp} onChange={(n) => set({ hp: n })} /></Field>
@@ -753,13 +765,13 @@ export function SummonDialog({ s, summonerId, loadMonsters, onClose }: { s: Sess
   const [monsters, setMonsters] = useState<unknown[] | null>(null);
   useEffect(() => { void loadMonsters?.().then(setMonsters, () => setMonsters([])); }, []);
   const [f, setF] = useState<MonsterForm>({
-    name: '召唤生物', count: 1, side: summoner?.side ?? 'party', type: '野兽', ac: 13, hp: 20, init: 2, speed: 30,
+    name: '召唤生物', count: 1, side: summoner?.side ?? 'party', size: '中型', type: '野兽', ac: 13, hp: 20, init: 2, speed: 30,
     atkName: '猛击', atkBonus: 5, atkDamage: '1d8 + 3', atkType: '钝击', perAction: 1, ranged: false,
   });
   const set = (p: Partial<MonsterForm>) => setF({ ...f, ...p });
   const add = () => {
     const view: ViewInit = {
-      name: f.name.trim() || '召唤生物', type: f.type, ac: f.ac, hpMax: Math.max(1, f.hp), speed: f.speed,
+      name: f.name.trim() || '召唤生物', size: f.size, type: f.type, ac: f.ac, hpMax: Math.max(1, f.hp), speed: f.speed,
       score: { dex: 10 + 2 * f.init }, initiative: f.init, attacksPerAction: Math.max(1, f.perAction),
       attacks: f.atkName.trim() ? [{
         id: 'a1', name: f.atkName.trim(), bonus: f.atkBonus, damage: f.atkDamage, damageType: f.atkType,
@@ -804,6 +816,7 @@ export function SummonDialog({ s, summonerId, loadMonsters, onClose }: { s: Sess
       <div className="formgrid">
         <Field label="名字"><input value={f.name} onChange={(e) => set({ name: e.target.value })} /></Field>
         <Field label="数量"><NumInput min={1} max={20} value={f.count} onChange={(n) => set({ count: n })} /></Field>
+        <Field label="体型"><select value={f.size} onChange={(e) => set({ size: e.target.value })}>{CREATURE_SIZES.map((sz) => <option key={sz}>{sz}</option>)}</select></Field>
         <Field label="类型"><select value={f.type} onChange={(e) => set({ type: e.target.value })}>{CREATURE_TYPES.map((t) => <option key={t}>{t}</option>)}</select></Field>
         <Field label="AC"><NumInput value={f.ac} onChange={(n) => set({ ac: n })} /></Field>
         <Field label="生命值"><NumInput min={1} value={f.hp} onChange={(n) => set({ hp: n })} /></Field>

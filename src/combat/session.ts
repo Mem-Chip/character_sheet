@@ -7,7 +7,7 @@ import { engineDice } from './dice';
 import { executeAction, findAction, onlyOneSpent } from './exec';
 import { difficultExtra, dragAlong, editZone, dragCostMult, fearBlocks, grappledBy, ignoresDifficult, placeSummon, placeZone, relocateZone, removeZone, travel } from './space';
 import { nameOf } from './scope';
-import { moveWalls, nearWall, pathBlockedAt, type Wall } from './walls';
+import { moveWalls, nearWall, pathBlockedAt, splitWallByOpening, type Wall } from './walls';
 import { ZONE_LIGHTS as LIGHTS } from './light';
 import { advanceTime, isObject, joinByFight, joinInitiative, leaveCombat, nextTurn, rest, setOrder, startCombat } from './turns';
 import { NeedDecision, Rejected, Tx, setPostEmit, type EngineCtx, type TapeEntry, type TxInput } from './tx';
@@ -214,7 +214,9 @@ function handle(tx: Tx, cmd: Command): void {
       const ids = [...new Set(cmd.ids)].filter((id) => tx.state.combatants[id]);
       if (!ids.length) throw new Rejected('没有要掷骰的人');
       const save = cmd.kind === 'save';
-      const label = `${ABIL_CN[cmd.ability]}${cmd.skill ? `（${cmd.skill}）` : ''}${save ? '豁免' : '检定'}`; // DC 不写进来：掷骰那行自己会写「对 DC n」
+      const note = cmd.note?.trim();
+      const baseLabel = `${ABIL_CN[cmd.ability]}${cmd.skill ? `（${cmd.skill}）` : ''}${save ? '豁免' : '检定'}`; // DC 不写进来：掷骰那行自己会写「对 DC n」
+      const label = note ? `${baseLabel} · ${note}` : baseLabel;
       const seq = tx.emit('manualOverride', { what: 'groupRoll', kind: cmd.kind, ids, label: label + (cmd.dc ? ` DC ${cmd.dc}` : ''), ...(save && cmd.damage ? { damage: cmd.damage, half: !!cmd.half } : {}) });
       // 伤害只掷一次，所有人共用这一次（和火球术一样）
       let comp: DamageComponent | null = null;
@@ -327,13 +329,25 @@ function handle(tx: Tx, cmd: Command): void {
     }
     case 'setEconomy': {
       if (!tx.state.combatants[cmd.id]) throw new Rejected(`没有参与者 ${cmd.id}`);
-      const patch: Record<string, number> = {};
+      const patch: Record<string, number | boolean> = {};
       for (const k of ['action', 'bonus', 'reaction', 'move'] as const) {
         const v = cmd.patch[k];
         if (typeof v === 'number' && Number.isFinite(v)) patch[k] = Math.max(0, Math.min(k === 'move' ? 1000 : 9, Math.round(v)));
       }
+      if (typeof cmd.patch.slotSpellCast === 'boolean') patch.slotSpellCast = cmd.patch.slotSpellCast;
+      if (!Object.keys(patch).length) return;
       const seq = tx.emit('manualOverride', { what: 'economy', id: cmd.id, patch });
       tx.emit('economyChanged', { id: cmd.id, patch }, seq);
+      return;
+    }
+    case 'setSize': {
+      const c = tx.state.combatants[cmd.id];
+      if (!c) throw new Rejected(`没有参与者 ${cmd.id}`);
+      const VALID_SIZES = ['微型', '小型', '中型', '大型', '巨型', '超巨型'];
+      if (!VALID_SIZES.includes(cmd.size)) throw new Rejected(`未知体型「${cmd.size}」`);
+      if (c.base.size === cmd.size) return;
+      const seq = tx.emit('manualOverride', { what: 'size', id: cmd.id, from: c.base.size, to: cmd.size });
+      tx.emit('sizeChanged', { id: cmd.id, size: cmd.size }, seq);
       return;
     }
     case 'endConcentration':
@@ -416,15 +430,42 @@ function handle(tx: Tx, cmd: Command): void {
     }
     case 'setWalls': {
       const ok = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 10000;
+      const removeSet = new Set((cmd.remove ?? []).filter((id) => tx.state.walls?.[id]));
       const add: Wall[] = [];
+      // 尚未被删掉的墙（含本次新加且可能被后续门 / 窗切开的）
+      const activeWalls = new Map<string, Wall>();
+      if (!cmd.clear) {
+        for (const [id, w] of Object.entries(tx.state.walls ?? {})) if (!removeSet.has(id)) activeWalls.set(id, w);
+      }
       for (const w of cmd.add ?? []) {
         if (![...w.a, ...w.b].every(ok)) throw new Rejected('墙的坐标不对');
         if (w.a[0] === w.b[0] && w.a[1] === w.b[1]) continue;
         const kind = w.kind === 'door' || w.kind === 'window' || w.kind === 'low' ? w.kind : 'wall';
         const r = (v: number) => Math.round(v * 100) / 100;
-        add.push({ id: tx.nextId('w'), a: [r(w.a[0]), r(w.a[1])], b: [r(w.b[0]), r(w.b[1])], kind });
+        const created: Wall = { id: tx.nextId('w'), a: [r(w.a[0]), r(w.a[1])], b: [r(w.b[0]), r(w.b[1])], kind };
+        // 画门 / 窗叠在已有墙段上时，自动把底下的墙切开，避免开着的门仍被墙挡住移动、视线或掩护
+        if (kind === 'door' || kind === 'window') {
+          for (const [wid, existing] of [...activeWalls.entries()]) {
+            if (existing.kind !== 'wall') continue;
+            const pieces = splitWallByOpening(existing, created);
+            if (!pieces) continue;
+            activeWalls.delete(wid);
+            if (tx.state.walls?.[wid]) removeSet.add(wid);
+            else {
+              const idx = add.findIndex((x) => x.id === wid);
+              if (idx >= 0) add.splice(idx, 1);
+            }
+            for (const p of pieces) {
+              const nw: Wall = { id: tx.nextId('w'), a: p.a, b: p.b, kind: 'wall' };
+              add.push(nw);
+              activeWalls.set(nw.id, nw);
+            }
+          }
+        }
+        add.push(created);
+        activeWalls.set(created.id, created);
       }
-      const remove = (cmd.remove ?? []).filter((id) => tx.state.walls?.[id]);
+      const remove = [...removeSet];
       if (!add.length && !remove.length && !cmd.clear) return;
       tx.emit('wallsChanged', { add, remove, ...(cmd.clear ? { clear: true } : {}) });
       return;
@@ -432,7 +473,8 @@ function handle(tx: Tx, cmd: Command): void {
     case 'door': {
       const d = tx.state.walls?.[cmd.id];
       if (!d || d.kind !== 'door') throw new Rejected('没有这扇门');
-      const open = cmd.open ?? !d.open;
+      // 只改锁状态（如 DM 按住 Shift 点击门）时，保持原有开关状态不变
+      const open = cmd.open !== undefined ? cmd.open : cmd.locked !== undefined ? !!d.open : !d.open;
       const locked = cmd.locked ?? !!d.locked;
       if (cmd.by) {
         const who = tx.state.combatants[cmd.by];
@@ -485,11 +527,27 @@ export interface SessionSave {
   locked?: number;
 }
 
+/** 增量同步包：仅包含自 fromTx 以来新增的事务与最新 pending */
+export interface SessionDelta {
+  /** 客户端当前已有的事务数（与本地 transactions.length 不一致时应回退全量同步） */
+  fromTx: number;
+  /** 新增的已完成事务输入 */
+  append: TxInput[];
+  /** 当前等待中的事务输入（null = 无等待） */
+  pending: TxInput | null;
+  /** 已归档锁定点 */
+  locked?: number;
+}
+
 export class Session {
   private readonly base: EncounterState;
+  private baseKey: string | null = null;
   private txs: TxRecord[] = [];
+  private txKeys: string[] = [];
   /** 事后裁定导致重跑时，排在暂停事务后面、还没重跑的事务 */
   private queue: TxInput[] = [];
+  /** view() 只读缓存：复用同一个只读 Tx 命中 effectiveView 的 WeakMap，避免每次 view() 都 structuredClone 整场状态 */
+  private viewTxCache: { state: EncounterState; seq: number; tx: Tx } | null = null;
   state: EncounterState;
   pending: { input: TxInput; decision: Decision; preview: GameEvent[] } | null = null;
   /** 前几笔已归档：撤销、事后裁定、重骰、重放最后一步都不能碰到它们 */
@@ -502,8 +560,13 @@ export class Session {
 
   /** 某个参与者当前的有效数值（基础 + 效应的静态部分）—— 界面和测试用 */
   view(id: string): CombatantView {
-    const tx = new Tx(structuredClone(this.state), { cmd: { type: 'endCombat' }, by: 'view', tape: [], answers: {}, overrides: [] }, this.ctx);
-    return effectiveView(tx, id);
+    let hit = this.viewTxCache;
+    if (!hit || hit.state !== this.state || hit.seq !== this.state.seq) {
+      const tx = new Tx(this.state, { cmd: { type: 'endCombat' }, by: 'view', tape: [], answers: {}, overrides: [] }, this.ctx);
+      hit = { state: this.state, seq: this.state.seq, tx };
+      this.viewTxCache = hit;
+    }
+    return effectiveView(hit.tx, id);
   }
 
   /** 在当前状态上做只读查询（has / 有效数值 / 收集修正…） */
@@ -578,6 +641,84 @@ export class Session {
     return s;
   }
 
+  /**
+   * 增量应用远端推送的新事务与 pending：只跑 append 里的事务和新的 pending，不从第 0 笔重放。
+   * 返回 false 表示本地与远端不连续或重放出现分歧，调用方应回退拉取全量快照。
+   */
+  applyDelta(delta: SessionDelta): boolean {
+    if (delta.fromTx !== this.txs.length) return false;
+    if (delta.locked !== undefined && delta.locked < this.locked) return false;
+    const nextPendingKey = delta.pending ? JSON.stringify(delta.pending) : null;
+    if (!delta.append.length) {
+      const curPendingKey = this.pending ? JSON.stringify(this.pending.input) : null;
+      if (curPendingKey !== nextPendingKey) {
+        this.pending = null;
+        this.queue = [];
+        if (delta.pending) {
+          const r = this.run(structuredClone(delta.pending));
+          if (r.status !== 'pending') return false;
+        }
+      }
+      if (delta.locked !== undefined) this.lock(delta.locked);
+      return true;
+    }
+    this.pending = null;
+    this.queue = [];
+    for (const input of delta.append) {
+      const r = this.run(structuredClone(input));
+      if (r.status !== 'done') return false;
+    }
+    if (delta.pending) {
+      const r = this.run(structuredClone(delta.pending));
+      if (r.status !== 'pending') return false;
+    }
+    if (delta.locked !== undefined) this.lock(delta.locked);
+    return true;
+  }
+
+  /**
+   * 与完整存档同步：若起点与已有前缀一致，仅增量补跑新增事务 / 更新 pending；
+   * 若历史被撤销、裁定或重骰改写，则自动回退全量重放。起点不同返回 'base-mismatch'。
+   */
+  syncFrom(save: SessionSave): 'incremental' | 'full' | 'base-mismatch' {
+    if (this.getBaseKey() !== JSON.stringify(save.base)) return 'base-mismatch';
+    const nextLocked = save.locked ?? 0;
+    let prefixMatch = save.inputs.length >= this.txs.length && nextLocked >= this.locked;
+    if (prefixMatch) {
+      for (let i = 0; i < this.txs.length; i++) {
+        if (this.getTxKey(i) !== JSON.stringify(save.inputs[i])) {
+          prefixMatch = false;
+          break;
+        }
+      }
+    }
+    if (prefixMatch) {
+      const ok = this.applyDelta({
+        fromTx: this.txs.length,
+        append: save.inputs.slice(this.txs.length),
+        pending: save.pending,
+        locked: nextLocked,
+      });
+      if (ok) return 'incremental';
+    }
+    this.pending = null;
+    this.locked = 0;
+    this.rebuild(structuredClone(save.inputs));
+    if (save.pending && !this.pending) this.run(structuredClone(save.pending));
+    this.lock(nextLocked);
+    return 'full';
+  }
+
+  private getBaseKey(): string {
+    if (this.baseKey === null) this.baseKey = JSON.stringify(this.base);
+    return this.baseKey;
+  }
+
+  private getTxKey(i: number): string {
+    if (this.txKeys[i] === undefined) this.txKeys[i] = JSON.stringify(this.txs[i].input);
+    return this.txKeys[i];
+  }
+
   /** 回放：从起点只重跑前 n 笔事务（0 <= n <= transactions.length），返回那一刻的只读会话快照 */
   replayTo(n: number): Session {
     const k = Math.max(0, Math.min(this.txs.length, Math.floor(n)));
@@ -620,6 +761,18 @@ export class Session {
     this.cancelPending();
     const keep = this.txs.slice(0, Math.max(this.locked, this.txs.length - count)).map((t) => t.input);
     this.rebuild(keep);
+  }
+
+  /** 回滚到第 txCount 笔之后的状态（0 = 回到第 1 笔前；不能越过已归档锁定点）。返回实际撤回的笔数 */
+  rollbackTo(txCount: number): number {
+    const target = Math.max(this.locked, Math.min(this.txs.length, Math.floor(txCount)));
+    const diff = this.txs.length - target;
+    if (diff <= 0) {
+      if (this.pending) this.cancelPending();
+      return 0;
+    }
+    this.undo(diff);
+    return diff;
   }
 
   /** DM 事后改某笔事务里的结果（§15.3）：从那笔事务开始，带着裁定重跑后面所有事务 */
@@ -677,6 +830,8 @@ export class Session {
 
   private rebuild(inputs: TxInput[]): DispatchResult {
     this.txs = [];
+    this.txKeys = [];
+    this.viewTxCache = null;
     this.state = structuredClone(this.base);
     this.queue = inputs.slice();
     return this.drain();

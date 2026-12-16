@@ -28,12 +28,18 @@ const RECOVERY_CN: Record<string, string> = { short: '短休', long: '长休', i
 
 interface Props { engine: Engine; id: string; char: CharData; sheet: Record<string, Json> }
 
-function AbilitiesPanel({ sheet }: Props) {
+function AbilitiesPanel({ id, sheet }: Props) {
+  const inEnc = encounterOfCard(id);
   return (
-    <Panel title="属性" flush>
+    <Panel title="属性" aside={inEnc ? <span className="tiny faint">点击掷属性检定（豁免在下方）</span> : undefined} flush>
       <div className="abilities">
         {ABILS.map((a) => (
-          <div className="ability" key={a}>
+          <div
+            className="ability" key={a}
+            style={inEnc ? { cursor: 'pointer' } : undefined}
+            title={inEnc ? `点击在遭遇「${inEnc.encounter.name}」中掷${ABIL_CN[a]}检定` : undefined}
+            onClick={inEnc ? () => void sendForCard(id, [{ type: 'roll', roller: inEnc.combatantId, kind: 'check', ability: a }]) : undefined}
+          >
             <div className="k">{ABIL_CN[a]}</div>
             <div className="m">{sgn(sheet['mod:' + a])}</div>
             <div className="s">{sheet['score:' + a]}</div>
@@ -44,16 +50,22 @@ function AbilitiesPanel({ sheet }: Props) {
   );
 }
 
-function SavesSkills({ sheet }: Props) {
+function SavesSkills({ id, sheet }: Props) {
+  const inEnc = encounterOfCard(id);
   return (
     <>
-      <Panel title="豁免" flush>
+      <Panel title="豁免" aside={inEnc ? <span className="tiny faint">点击掷豁免</span> : undefined} flush>
         {/* 两列：力敏 / 体智 / 感魅 */}
         <div className="saves2">
           {ABILS.map((a) => {
             const s = sheet.saves?.[a];
             return (
-              <div key={a} className={s?.prof ? 'on' : ''}>
+              <div
+                key={a} className={s?.prof ? 'on' : ''}
+                style={inEnc ? { cursor: 'pointer' } : undefined}
+                title={inEnc ? `点击在遭遇「${inEnc.encounter.name}」中掷${ABIL_CN[a]}豁免` : undefined}
+                onClick={inEnc ? () => void sendForCard(id, [{ type: 'roll', roller: inEnc.combatantId, kind: 'save', ability: a }]) : undefined}
+              >
                 <span className={'dot' + (s?.prof ? ' on' : '')} />
                 <span>{ABIL_CN[a]}</span>
                 <b className="num serif">{sgn(s?.total)}</b>
@@ -66,7 +78,12 @@ function SavesSkills({ sheet }: Props) {
         <table className="rows">
           <tbody>
             {Object.entries(sheet.skills || {}).map(([k, s]: [string, Json]) => (
-              <tr key={k} className={s.prof ? '' : 'dim'}>
+              <tr
+                key={k} className={s.prof ? '' : 'dim'}
+                style={inEnc ? { cursor: 'pointer' } : undefined}
+                title={inEnc ? `点击在遭遇「${inEnc.encounter.name}」中掷${s.cn}检定` : undefined}
+                onClick={inEnc ? () => void sendForCard(id, [{ type: 'roll', roller: inEnc.combatantId, kind: 'check', ability: s.ability, skill: s.cn }]) : undefined}
+              >
                 <td style={{ width: 16 }}><span className={'dot' + (s.prof ? ' on' : '') + (s.exp ? ' double' : '')} /></td>
                 <td><Term kind="skill" name={s.cn} /> <span className="faint tiny">{ABBR[s.ability]}</span></td>
                 <td className="r num serif">{sgn(s.total)}</td>
